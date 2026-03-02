@@ -198,6 +198,7 @@ npm run dev
 - [done] `My Characters` row action order updated so the visibility switch is positioned immediately left of `Copy Link`.
 - [done] On character view pages (`/character/:id`) for owned characters, the header action now switches from `Continue Building` to `Edit` and opens that exact character in builder edit mode.
 - [done] Rules API auth outage hotfix (2026-03-02): `character-api` env loading now supports both legacy (`/hdd/sites/stuartpringle/whisperspace/.env`) and current rules-api `.env` paths; the prior hardcoded path regression caused `GET /character-api/auth/session` and OAuth routes to throw 500 before route handling.
+- [done] Rules API OAuth callback compatibility fix (2026-03-02): character auth now supports legacy Laravel `users` table schemas (`id` bigint + `password`) so Google login callbacks no longer fail on UUID/password_hash-only assumptions.
 
 ## Integration Quick Reference
 - Public app URL: `https://builder.whisperspace.com/`
