@@ -197,6 +197,7 @@ npm run dev
 - [done] Character visibility control on `My Characters` now uses a real switch toggle (matching Acquire/Buy control language) with state label (`Private`/`Public`), and visibility updates bypass optimistic-lock headers to avoid CORS preflight rejection on `If-Unmodified-Since`.
 - [done] `My Characters` row action order updated so the visibility switch is positioned immediately left of `Copy Link`.
 - [done] On character view pages (`/character/:id`) for owned characters, the header action now switches from `Continue Building` to `Edit` and opens that exact character in builder edit mode.
+- [done] Rules API auth outage hotfix (2026-03-02): `character-api` env loading now supports both legacy (`/hdd/sites/stuartpringle/whisperspace/.env`) and current rules-api `.env` paths; the prior hardcoded path regression caused `GET /character-api/auth/session` and OAuth routes to throw 500 before route handling.
 
 ## Integration Quick Reference
 - Public app URL: `https://builder.whisperspace.com/`
@@ -218,6 +219,7 @@ npm run dev
 
 ## Auth Expectations
 - Browser-session auth uses cookies (`credentials: include` on auth/character endpoints).
+- Google OAuth requires `WS_OAUTH_GOOGLE_CLIENT_ID`, `WS_OAUTH_GOOGLE_CLIENT_SECRET`, and `WS_OAUTH_GOOGLE_REDIRECT_URI` in a loaded server `.env`; if unset, `GET /character-api/auth/oauth/google` now returns JSON `{ "error": "oauth_unconfigured" }` instead of a generic 500.
 - `GET /character-api/auth/session` returns both user session and CSRF material:
   - unauthenticated: `{ "user": null, "csrfToken": "<token>" }`
   - authenticated: `{ "user": { "id": "<uuid>", "email": "<email>" }, "csrfToken": "<token>" }`
