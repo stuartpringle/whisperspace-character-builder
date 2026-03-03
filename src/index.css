@@ -288,6 +288,40 @@ header p {
   font-weight: 700;
 }
 
+.character-group-sections {
+  display: grid;
+  gap: 14px;
+}
+
+.character-group-section {
+  border: 1px dashed rgba(119, 154, 219, 0.42);
+  border-radius: 14px;
+  padding: 12px;
+  background: rgba(8, 16, 32, 0.66);
+}
+
+.character-group-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.character-group-section-head h3 {
+  margin: 0;
+  font-size: 0.96rem;
+}
+
+.character-group-section-head span {
+  color: #cde2ff;
+  font-weight: 700;
+}
+
+.character-group-section-hint {
+  margin: 0 0 10px;
+}
+
 .character-table {
   display: grid;
   gap: 10px;

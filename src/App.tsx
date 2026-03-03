@@ -4651,7 +4651,118 @@ export default function App() {
     );
   }
 
+  const renderCharacterRow = (entry: CharacterSummaryEntry) => {
+    const full = characterSheetsById[entry.id];
+    const rowTags = characterTagsById[entry.id] ?? [];
+    const shareUrl = `${window.location.origin}/character/${entry.id}`;
+    const rowVisibility = entry.visibility === "public" ? "public" : "private";
+    const visibilitySaving = characterVisibilitySavingId === entry.id;
+    return (
+      <div
+        className="character-row"
+        key={entry.id}
+        draggable
+        onDragStart={(event) => {
+          event.dataTransfer.effectAllowed = "move";
+          event.dataTransfer.setData("text/character-id", entry.id);
+          setDraggedCharacterId(entry.id);
+        }}
+        onDragEnd={() => setDraggedCharacterId(null)}
+      >
+        <a className="character-name-link" href={shareUrl}>
+          {entry.name || "Unnamed Character"}
+        </a>
+        <span>{entry.updatedAt ? new Date(entry.updatedAt).toLocaleString() : "-"}</span>
+        <span className="num">{full?.skillPoints ?? 0}</span>
+        <span className="num">{full?.attributes?.phys ?? 0}</span>
+        <span className="num">{full?.attributes?.ref ?? 0}</span>
+        <span className="num">{full?.attributes?.soc ?? 0}</span>
+        <span className="num">{full?.attributes?.ment ?? 0}</span>
+        <span>{full?.weapons?.[0]?.name ?? "-"}</span>
+        <span>{full?.armour?.name ?? "-"}</span>
+        <div className="inline character-row-actions">
+          <div className="character-row-groups" aria-label="Character groups">
+            {rowTags.length > 0 ? rowTags.map((group) => (
+              <span key={`${entry.id}-${group}`} className="tag-chip">
+                {group}
+              </span>
+            )) : <span className="muted tag-empty">Ungrouped</span>}
+          </div>
+          <div className="switch-wrap visibility-toggle" aria-label="Character visibility">
+            <label className="switch">
+              <input
+                type="checkbox"
+                checked={rowVisibility === "public"}
+                onChange={() =>
+                  void toggleCharacterVisibility({
+                    id: entry.id,
+                    visibility: rowVisibility,
+                    name: entry.name || "Unnamed Character",
+                  })
+                }
+                disabled={visibilitySaving}
+              />
+              <span className="slider round" />
+            </label>
+            <span className="mode-active visibility-state">
+              {visibilitySaving ? "Saving..." : rowVisibility === "public" ? "Public" : "Private"}
+            </span>
+          </div>
+          <span className="copy-link-wrap">
+            <button
+              className="ghost"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard?.writeText(shareUrl);
+                  setCopiedCharacterId(entry.id);
+                  window.setTimeout(() => setCopiedCharacterId((current) => (current === entry.id ? null : current)), 1400);
+                } catch {
+                  setCharacterListError("Failed to copy link");
+                }
+              }}
+            >
+              {"Copy\u00A0Link"}
+            </button>
+            {copiedCharacterId === entry.id ? <span className="copy-link-tooltip">Copied</span> : null}
+          </span>
+          <button
+            className="ghost"
+            onClick={() =>
+              beginEditorAction({
+                type: "edit",
+                id: entry.id,
+                name: entry.name || "Unnamed Character",
+              })
+            }
+          >
+            Edit
+          </button>
+          <button
+            className="ghost danger"
+            onClick={async () => {
+              const ok = window.confirm(`Delete ${entry.name || "this character"}? This cannot be undone.`);
+              if (!ok) return;
+              try {
+                await deleteCharacter(entry.id);
+                await refreshCharacterList();
+              } catch {
+                setCharacterListError("Failed to delete character");
+              }
+            }}
+          >
+            Delete
+          </button>
+        </div>
+      </div>
+    );
+  };
+
   if (page === "characters") {
+    const ungroupedCharacters = sortedFilteredCharacters.filter((entry) => (characterTagsById[entry.id] ?? []).length === 0);
+    const visibleGroups =
+      characterGroupFilter === "all"
+        ? availableCharacterGroups
+        : availableCharacterGroups.filter((group) => group === characterGroupFilter);
     return (
       <div className="app">
         {renderHeader(
@@ -4701,165 +4812,79 @@ export default function App() {
               </button>
             </div>
           </div>
-          <div className="character-groups-board">
-            <div
-              className="character-group-column"
-              onDragOver={(event) => event.preventDefault()}
-              onDrop={handleUngroupedDrop}
-            >
-              <div className="character-group-head">
-                <h3>Ungrouped</h3>
-                <span>{sortedFilteredCharacters.filter((entry) => (characterTagsById[entry.id] ?? []).length === 0).length}</span>
-              </div>
-              <p className="muted">Drop here to clear all groups from a character.</p>
-            </div>
-            {availableCharacterGroups.map((group) => (
-              <div
-                key={group}
-                className="character-group-column"
-                onDragOver={(event) => event.preventDefault()}
-                onDrop={(event) => handleGroupDrop(event, group)}
-              >
-                <div className="character-group-head">
-                  <h3>{group}</h3>
-                  <span>{characterGroupMembers[group]?.length ?? 0}</span>
-                </div>
-                {(characterGroupMembers[group]?.length ?? 0) > 0 ? (
-                  <p className="muted">
-                    {characterGroupMembers[group]
-                      .slice(0, 2)
-                      .map((entry) => entry.name || "Unnamed Character")
-                      .join(", ")}
-                    {(characterGroupMembers[group]?.length ?? 0) > 2 ? "..." : ""}
-                  </p>
-                ) : (
-                  <p className="muted">Drop characters here to assign group.</p>
-                )}
-              </div>
-            ))}
-          </div>
         </section>
         <section className="card cut-corner-padded">
           {characterListError ? <p className="error">{characterListError}</p> : null}
           {characterListLoading ? <p className="muted">Loading characters...</p> : null}
-          <div className="character-table">
-            <div className="character-table-head">
-              <button className="ghost" onClick={() => toggleSort("name")}>{sortHeaderLabel("Name", "name")}</button>
-              <button className="ghost" onClick={() => toggleSort("updatedAt")}>{sortHeaderLabel("Last Saved", "updatedAt")}</button>
-              <button className="ghost" onClick={() => toggleSort("skillPoints")}>{sortHeaderLabel("Skill Points", "skillPoints")}</button>
-              <button className="ghost" onClick={() => toggleSort("phys")}>{sortHeaderLabel("Phys", "phys")}</button>
-              <button className="ghost" onClick={() => toggleSort("ref")}>{sortHeaderLabel("Ref", "ref")}</button>
-              <button className="ghost" onClick={() => toggleSort("soc")}>{sortHeaderLabel("Soc", "soc")}</button>
-              <button className="ghost" onClick={() => toggleSort("ment")}>{sortHeaderLabel("Ment", "ment")}</button>
-              <button className="ghost" onClick={() => toggleSort("weapon")}>{sortHeaderLabel("Weapon", "weapon")}</button>
-              <button className="ghost" onClick={() => toggleSort("armour")}>{sortHeaderLabel("Armour", "armour")}</button>
-              <span>Actions</span>
-            </div>
-            {sortedFilteredCharacters.map((entry) => {
-              const full = characterSheetsById[entry.id];
-              const rowTags = characterTagsById[entry.id] ?? [];
-              const shareUrl = `${window.location.origin}/character/${entry.id}`;
-              const rowVisibility = entry.visibility === "public" ? "public" : "private";
-              const visibilitySaving = characterVisibilitySavingId === entry.id;
-              return (
-                <div
-                  className="character-row"
-                  key={entry.id}
-                  draggable
-                  onDragStart={(event) => {
-                    event.dataTransfer.effectAllowed = "move";
-                    event.dataTransfer.setData("text/character-id", entry.id);
-                    setDraggedCharacterId(entry.id);
-                  }}
-                  onDragEnd={() => setDraggedCharacterId(null)}
-                >
-                  <a className="character-name-link" href={shareUrl}>
-                    {entry.name || "Unnamed Character"}
-                  </a>
-                  <span>{entry.updatedAt ? new Date(entry.updatedAt).toLocaleString() : "-"}</span>
-                  <span className="num">{full?.skillPoints ?? 0}</span>
-                  <span className="num">{full?.attributes?.phys ?? 0}</span>
-                  <span className="num">{full?.attributes?.ref ?? 0}</span>
-                  <span className="num">{full?.attributes?.soc ?? 0}</span>
-                  <span className="num">{full?.attributes?.ment ?? 0}</span>
-                  <span>{full?.weapons?.[0]?.name ?? "-"}</span>
-                  <span>{full?.armour?.name ?? "-"}</span>
-                  <div className="inline character-row-actions">
-                    <div className="character-row-groups" aria-label="Character groups">
-                      {rowTags.length > 0 ? rowTags.map((group) => (
-                        <span key={`${entry.id}-${group}`} className="tag-chip">
-                          {group}
-                        </span>
-                      )) : <span className="muted tag-empty">Ungrouped</span>}
-                    </div>
-                    <div className="switch-wrap visibility-toggle" aria-label="Character visibility">
-                      <label className="switch">
-                        <input
-                          type="checkbox"
-                          checked={rowVisibility === "public"}
-                          onChange={() =>
-                            void toggleCharacterVisibility({
-                              id: entry.id,
-                              visibility: rowVisibility,
-                              name: entry.name || "Unnamed Character",
-                            })
-                          }
-                          disabled={visibilitySaving}
-                        />
-                        <span className="slider round" />
-                      </label>
-                      <span className="mode-active visibility-state">
-                        {visibilitySaving ? "Saving..." : rowVisibility === "public" ? "Public" : "Private"}
-                      </span>
-                    </div>
-                    <span className="copy-link-wrap">
-                      <button
-                        className="ghost"
-                        onClick={async () => {
-                          try {
-                            await navigator.clipboard?.writeText(shareUrl);
-                            setCopiedCharacterId(entry.id);
-                            window.setTimeout(() => setCopiedCharacterId((current) => (current === entry.id ? null : current)), 1400);
-                          } catch {
-                            setCharacterListError("Failed to copy link");
-                          }
-                        }}
-                      >
-                        {"Copy\u00A0Link"}
-                      </button>
-                      {copiedCharacterId === entry.id ? <span className="copy-link-tooltip">Copied</span> : null}
-                    </span>
-                    <button
-                      className="ghost"
-                      onClick={() =>
-                        beginEditorAction({
-                          type: "edit",
-                          id: entry.id,
-                          name: entry.name || "Unnamed Character",
-                        })
-                      }
-                    >
-                      Edit
-                    </button>
-                    <button
-                      className="ghost danger"
-                      onClick={async () => {
-                        const ok = window.confirm(`Delete ${entry.name || "this character"}? This cannot be undone.`);
-                        if (!ok) return;
-                        try {
-                          await deleteCharacter(entry.id);
-                          await refreshCharacterList();
-                        } catch {
-                          setCharacterListError("Failed to delete character");
-                        }
-                      }}
-                    >
-                      Delete
-                    </button>
-                  </div>
+          <div className="character-group-sections">
+            {characterGroupFilter === "all" ? (
+              <div
+                className="character-group-section"
+                onDragOver={(event) => event.preventDefault()}
+                onDrop={handleUngroupedDrop}
+              >
+                <div className="character-group-section-head">
+                  <h3>Ungrouped</h3>
+                  <span>{ungroupedCharacters.length}</span>
                 </div>
-              );
-            })}
+                <p className="muted character-group-section-hint">Drop here to remove group membership.</p>
+                <div className="character-table">
+                  <div className="character-table-head">
+                    <button className="ghost" onClick={() => toggleSort("name")}>{sortHeaderLabel("Name", "name")}</button>
+                    <button className="ghost" onClick={() => toggleSort("updatedAt")}>{sortHeaderLabel("Last Saved", "updatedAt")}</button>
+                    <button className="ghost" onClick={() => toggleSort("skillPoints")}>{sortHeaderLabel("Skill Points", "skillPoints")}</button>
+                    <button className="ghost" onClick={() => toggleSort("phys")}>{sortHeaderLabel("Phys", "phys")}</button>
+                    <button className="ghost" onClick={() => toggleSort("ref")}>{sortHeaderLabel("Ref", "ref")}</button>
+                    <button className="ghost" onClick={() => toggleSort("soc")}>{sortHeaderLabel("Soc", "soc")}</button>
+                    <button className="ghost" onClick={() => toggleSort("ment")}>{sortHeaderLabel("Ment", "ment")}</button>
+                    <button className="ghost" onClick={() => toggleSort("weapon")}>{sortHeaderLabel("Weapon", "weapon")}</button>
+                    <button className="ghost" onClick={() => toggleSort("armour")}>{sortHeaderLabel("Armour", "armour")}</button>
+                    <span>Actions</span>
+                  </div>
+                  {ungroupedCharacters.length > 0 ? (
+                    ungroupedCharacters.map((entry) => renderCharacterRow(entry))
+                  ) : (
+                    <p className="muted">No ungrouped characters.</p>
+                  )}
+                </div>
+              </div>
+            ) : null}
+            {visibleGroups.map((group) => (
+              <div
+                key={group}
+                className="character-group-section"
+                onDragOver={(event) => event.preventDefault()}
+                onDrop={(event) => handleGroupDrop(event, group)}
+              >
+                <div className="character-group-section-head">
+                  <h3>{group}</h3>
+                  <span>{characterGroupMembers[group]?.length ?? 0}</span>
+                </div>
+                <p className="muted character-group-section-hint">Drop here to assign to this group.</p>
+                <div className="character-table">
+                  <div className="character-table-head">
+                    <button className="ghost" onClick={() => toggleSort("name")}>{sortHeaderLabel("Name", "name")}</button>
+                    <button className="ghost" onClick={() => toggleSort("updatedAt")}>{sortHeaderLabel("Last Saved", "updatedAt")}</button>
+                    <button className="ghost" onClick={() => toggleSort("skillPoints")}>{sortHeaderLabel("Skill Points", "skillPoints")}</button>
+                    <button className="ghost" onClick={() => toggleSort("phys")}>{sortHeaderLabel("Phys", "phys")}</button>
+                    <button className="ghost" onClick={() => toggleSort("ref")}>{sortHeaderLabel("Ref", "ref")}</button>
+                    <button className="ghost" onClick={() => toggleSort("soc")}>{sortHeaderLabel("Soc", "soc")}</button>
+                    <button className="ghost" onClick={() => toggleSort("ment")}>{sortHeaderLabel("Ment", "ment")}</button>
+                    <button className="ghost" onClick={() => toggleSort("weapon")}>{sortHeaderLabel("Weapon", "weapon")}</button>
+                    <button className="ghost" onClick={() => toggleSort("armour")}>{sortHeaderLabel("Armour", "armour")}</button>
+                    <span>Actions</span>
+                  </div>
+                  {(characterGroupMembers[group]?.length ?? 0) > 0 ? (
+                    (characterGroupMembers[group] ?? []).map((entry) => renderCharacterRow(entry))
+                  ) : (
+                    <p className="muted">No characters in this group yet.</p>
+                  )}
+                </div>
+              </div>
+            ))}
+            {characterGroupFilter !== "all" && visibleGroups.length === 0 ? (
+              <p className="muted">This group does not exist yet.</p>
+            ) : null}
           </div>
         </section>
         {renderFooter()}
