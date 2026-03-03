@@ -665,6 +665,24 @@ export default function App() {
   const previousUserRef = useRef<AuthUser | null>(null);
   const activeSessionUserIdRef = useRef<string | null>(null);
   const previousCharacterListUserIdRef = useRef<string | null>(null);
+  const modalBackdropPressStartedOutside = useRef<boolean>(false);
+
+  const handleModalBackdropPointerDown = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+    modalBackdropPressStartedOutside.current = event.target === event.currentTarget;
+  }, []);
+
+  const handleModalBackdropPointerCancel = useCallback(() => {
+    modalBackdropPressStartedOutside.current = false;
+  }, []);
+
+  const handleModalBackdropPointerUp = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>, onClose: () => void) => {
+      const endedOutside = event.target === event.currentTarget;
+      if (modalBackdropPressStartedOutside.current && endedOutside) onClose();
+      modalBackdropPressStartedOutside.current = false;
+    },
+    []
+  );
 
   const diceRoller = useMemo(() => {
     const roller = new ModularDiceRoller();
@@ -4677,7 +4695,12 @@ export default function App() {
         </section>
         {renderFooter()}
       {unsavedPromptOpen ? (
-          <div className="modal" onClick={() => setUnsavedPromptOpen(false)}>
+          <div
+            className="modal"
+            onPointerDown={handleModalBackdropPointerDown}
+            onPointerUp={(event) => handleModalBackdropPointerUp(event, () => setUnsavedPromptOpen(false))}
+            onPointerCancel={handleModalBackdropPointerCancel}
+          >
             <div className="modal-card cut-corner-padded" onClick={(event) => event.stopPropagation()}>
               <div className="modal-header">
                 <h2>You have unsaved changes</h2>
@@ -5051,7 +5074,12 @@ export default function App() {
                 </div>
 
                 {nanomancyAddOpen ? (
-                  <div className="modal" onClick={() => setNanomancyAddOpen(false)}>
+                  <div
+                    className="modal"
+                    onPointerDown={handleModalBackdropPointerDown}
+                    onPointerUp={(event) => handleModalBackdropPointerUp(event, () => setNanomancyAddOpen(false))}
+                    onPointerCancel={handleModalBackdropPointerCancel}
+                  >
                     <div className="modal-card cut-corner-padded" onClick={(event) => event.stopPropagation()}>
                       <div className="modal-header">
                         <h3>Add Nanomantic Effect</h3>
@@ -6903,7 +6931,12 @@ export default function App() {
       {renderFooter()}
 
       {saveMenuOpen ? (
-        <div className="modal" onClick={() => setSaveMenuOpen(false)}>
+        <div
+          className="modal"
+          onPointerDown={handleModalBackdropPointerDown}
+          onPointerUp={(event) => handleModalBackdropPointerUp(event, () => setSaveMenuOpen(false))}
+          onPointerCancel={handleModalBackdropPointerCancel}
+        >
           <div className="modal-card cut-corner-padded" onClick={(event) => event.stopPropagation()}>
             <div className="modal-header">
               <h2>Save Character</h2>
@@ -6938,10 +6971,17 @@ export default function App() {
       ) : null}
 
       {authDialogOpen ? (
-        <div className="modal" onClick={() => {
-          setAuthDialogOpen(false);
-          setAuthPostLoginAction("none");
-        }}>
+        <div
+          className="modal"
+          onPointerDown={handleModalBackdropPointerDown}
+          onPointerUp={(event) =>
+            handleModalBackdropPointerUp(event, () => {
+              setAuthDialogOpen(false);
+              setAuthPostLoginAction("none");
+            })
+          }
+          onPointerCancel={handleModalBackdropPointerCancel}
+        >
           <div className="modal-card cut-corner-padded" onClick={(event) => event.stopPropagation()}>
             <div className="modal-header">
               <h2>Log In / Sign Up</h2>
@@ -7059,7 +7099,12 @@ export default function App() {
       ) : null}
 
       {saveOptionsOpen ? (
-        <div className="modal" onClick={() => setSaveOptionsOpen(false)}>
+        <div
+          className="modal"
+          onPointerDown={handleModalBackdropPointerDown}
+          onPointerUp={(event) => handleModalBackdropPointerUp(event, () => setSaveOptionsOpen(false))}
+          onPointerCancel={handleModalBackdropPointerCancel}
+        >
           <div className="modal-card cut-corner-padded" onClick={(event) => event.stopPropagation()}>
             <div className="modal-header">
               <h2>{saveTarget === "cloud" ? "Save" : "Save (LocalStorage)"}</h2>
@@ -7105,7 +7150,12 @@ export default function App() {
       ) : null}
 
       {importDialogOpen ? (
-        <div className="modal" onClick={() => setImportDialogOpen(false)}>
+        <div
+          className="modal"
+          onPointerDown={handleModalBackdropPointerDown}
+          onPointerUp={(event) => handleModalBackdropPointerUp(event, () => setImportDialogOpen(false))}
+          onPointerCancel={handleModalBackdropPointerCancel}
+        >
           <div className="modal-card cut-corner-padded" onClick={(event) => event.stopPropagation()}>
             <div className="modal-header">
               <h2>Import Character</h2>
@@ -7145,7 +7195,12 @@ export default function App() {
       ) : null}
 
       {catalogPreview ? (
-        <div className="modal" onClick={() => setCatalogPreview(null)}>
+        <div
+          className="modal"
+          onPointerDown={handleModalBackdropPointerDown}
+          onPointerUp={(event) => handleModalBackdropPointerUp(event, () => setCatalogPreview(null))}
+          onPointerCancel={handleModalBackdropPointerCancel}
+        >
           <div className="modal-card cut-corner-padded preview-modal-card" onClick={(event) => event.stopPropagation()}>
             <div className="modal-header">
               <h2>{catalogPreview.title}</h2>
@@ -7180,7 +7235,12 @@ export default function App() {
       ) : null}
 
       {creditsModalOpen ? (
-        <div className="modal" onClick={() => setCreditsModalOpen(false)}>
+        <div
+          className="modal"
+          onPointerDown={handleModalBackdropPointerDown}
+          onPointerUp={(event) => handleModalBackdropPointerUp(event, () => setCreditsModalOpen(false))}
+          onPointerCancel={handleModalBackdropPointerCancel}
+        >
           <div className="modal-card cut-corner-padded credits-modal-card" onClick={(event) => event.stopPropagation()}>
             <div className="modal-header">
               <h2>Adjust Credits</h2>
@@ -7211,10 +7271,14 @@ export default function App() {
       {skillPointsModalOpen ? (
         <div
           className="modal"
-          onClick={() => {
-            setSkillPointsModalOpen(false);
-            setSkillPointsAdjustError("");
-          }}
+          onPointerDown={handleModalBackdropPointerDown}
+          onPointerUp={(event) =>
+            handleModalBackdropPointerUp(event, () => {
+              setSkillPointsModalOpen(false);
+              setSkillPointsAdjustError("");
+            })
+          }
+          onPointerCancel={handleModalBackdropPointerCancel}
         >
           <div className="modal-card cut-corner-padded credits-modal-card" onClick={(event) => event.stopPropagation()}>
             <div className="modal-header">
@@ -7257,7 +7321,12 @@ export default function App() {
 
 
       {unsavedPromptOpen ? (
-        <div className="modal" onClick={() => setUnsavedPromptOpen(false)}>
+        <div
+          className="modal"
+          onPointerDown={handleModalBackdropPointerDown}
+          onPointerUp={(event) => handleModalBackdropPointerUp(event, () => setUnsavedPromptOpen(false))}
+          onPointerCancel={handleModalBackdropPointerCancel}
+        >
           <div className="modal-card cut-corner-padded" onClick={(event) => event.stopPropagation()}>
             <div className="modal-header">
               <h2>You have unsaved changes</h2>

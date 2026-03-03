@@ -201,6 +201,7 @@ npm run dev
 - [done] Rules API auth outage hotfix (2026-03-02): `character-api` env loading now supports both legacy (`/hdd/sites/stuartpringle/whisperspace/.env`) and current rules-api `.env` paths; the prior hardcoded path regression caused `GET /character-api/auth/session` and OAuth routes to throw 500 before route handling.
 - [done] Rules API OAuth callback compatibility fix (2026-03-02): character auth now supports legacy Laravel `users` table schemas (`id` bigint + `password`) so Google login callbacks no longer fail on UUID/password_hash-only assumptions.
 - [done] OBR export CSRF compatibility fix (2026-03-02): character-api session/CSRF cookies now use `SameSite=None` + `Secure` to support embedded OBR export requests with `credentials: include`.
+- [done] Modal dismissal safety fix: backdrop-close now requires pointer down and pointer up both on the backdrop, preventing accidental close when dragging out from inside modal content.
 
 ## Integration Quick Reference
 - Public app URL: `https://builder.whisperspace.com/`
