@@ -3565,6 +3565,8 @@ export default function App() {
       return;
     }
     setCustomCharacterGroups((current) => normalizeCharacterTags([...current, normalized]));
+    setCharacterListViewMode("grouped");
+    setCharacterGroupFilter("all");
     setCharacterGroupDraft("");
   };
 
@@ -4983,7 +4985,7 @@ export default function App() {
                 className="ghost"
                 onClick={() => setCharacterListViewMode((current) => (current === "grouped" ? "all" : "grouped"))}
               >
-                {effectiveListViewMode === "grouped" ? "View all" : "View Grouped"}
+                {effectiveListViewMode === "grouped" ? "View All" : "View Grouped"}
               </button>
             </div>
           ) : null}

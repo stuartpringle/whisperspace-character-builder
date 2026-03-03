@@ -327,6 +327,10 @@ header p {
   margin: 2px 2px 0;
 }
 
+.character-view-toggle-wrap {
+  margin-top: 12px;
+}
+
 .character-table {
   display: grid;
   gap: 10px;
