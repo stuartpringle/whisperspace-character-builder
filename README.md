@@ -164,7 +164,7 @@ npm run dev
 - [done] Added canonical character-record `nanomancy` payload support (`primaryField`, `knownEffects[]`, `preferredND`) so cloud saves no longer require metadata hacks.
 
 - [done] Character list now includes `Delete` actions, `Copy Link` click feedback (`Copied` tooltip), and auth modal Enter-to-login behavior on the password field; auth now returns to Save only when login was initiated from Save flow.
-- [done] Character list now supports synchronized organizational lists/tags per character (for example `npc`, `campaign-alpha`) with inline add/remove chips, list-filter dropdown (`All Lists` + tag values), and search matching on name + tag text.
+- [done] Character list organizational UX now uses `Groups`: add groups once in a shared toolbar, filter by `All Groups` + group values, and drag/drop character rows into group columns to assign membership (drop into `Ungrouped` to clear all groups).
 - [done] `/characters` polish pass: primary CTA label is now `New Character`, the account submenu stays expanded with correct active highlighting on submenu routes (`/characters`, `/settings`), and character rows now use the same hover highlight treatment as other equipment/list rows.
 - [done] Non-builder headers now label the builder return action as `Continue Building`; default landing preference fallback is now `My Characters`; and Skills now include an `Add / Remove` modal (mirroring credits adjustments) with guardrails that block removing points already spent and show an inline warning.
 - [done] Skills layout polish: removed the large direct `Total` points input, added a `Skill Points` heading for the budget block, and moved `Learning Focus` to sit just below the skill-points section.
@@ -245,7 +245,7 @@ npm run dev
 - Public characters are intended for view-by-link; private characters are scoped to the owner.
 - Gameplay-effect tags are stored on gear/feat entries and normalized into a top-level `gameplayEffects` array for calc requests (`derive-*` and `validate-sheet`); entity payloads are sent without embedded `gameplayEffects` fields for compatibility with current deployed calc behavior.
 - Character API persistence schema currently rejects `gameplayEffects` on weapon/gear/feat records; cloud saves remove those transient UI fields before submit.
-- Character list tags/lists are part of the shared `CharacterRecordV1` schema as optional `tags: string[]`; they persist through character API save/load and sync across devices for authenticated users.
+- Character groups are persisted via the shared `CharacterRecordV1` optional field `tags: string[]`; the UI labels this as `Groups`, and values sync through character API save/load for authenticated users.
 - During schema migration, the builder can read/write legacy `armour` and new `armours` + `equippedArmourId` fields.
 - [done] Catalog action rows now use tighter no-wrap action-group layout so `Preview` + `Buy ...` controls avoid awkward line breaks (with mobile wrap fallback).
 
