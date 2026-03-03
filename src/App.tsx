@@ -322,6 +322,7 @@ const STEP_KEY = "ws_builder_step";
 const LOCAL_SAVED_KEY = "ws_character_saved_local_v1";
 const LAST_SAVED_KEY = "ws_character_last_saved_v1";
 const CHARACTER_VISIBILITY_PREFS_KEY = "ws_character_visibility_preferences_v1";
+const CHARACTER_GROUPS_KEY = "ws_character_groups_v1";
 const SHARED_NAV_SRC = "https://whisperspace.com/nav/main-menu.v1.json";
 const SHARED_NAV_FALLBACK: SharedNavItem[] = [
   { id: "home", label: "Home", href: "https://whisperspace.com/#home" },
@@ -494,8 +495,11 @@ export default function App() {
   const [nanomancyNetDice, setNanomancyNetDice] = useState<-2 | -1 | 0 | 1 | 2>(0);
   const [nanomancyEffectsKnown, setNanomancyEffectsKnown] = useState<number>(2);
   const [nanomancyConfigs, setNanomancyConfigs] = useState<Record<string, NanomancyEffectConfig>>({});
+  const [nanomancyExpanded, setNanomancyExpanded] = useState<Record<string, boolean>>({});
+  const [nanomancyTargets, setNanomancyTargets] = useState<Record<string, string>>({});
   const [nanomancyAddOpen, setNanomancyAddOpen] = useState<boolean>(false);
   const [nanomancyAddEffectId, setNanomancyAddEffectId] = useState<string>("");
+  const [nanomancyUseEffectId, setNanomancyUseEffectId] = useState<string>("");
   const [nanomancyRollResult, setNanomancyRollResult] = useState<string>("");
   const [importError, setImportError] = useState<string>("");
   const [saveStatus, setSaveStatus] = useState<string>("");
@@ -569,11 +573,12 @@ export default function App() {
   const [characterListLoading, setCharacterListLoading] = useState<boolean>(false);
   const [characterListError, setCharacterListError] = useState<string>("");
   const [characterVisibilitySavingId, setCharacterVisibilitySavingId] = useState<string | null>(null);
-  const [characterTagSavingId, setCharacterTagSavingId] = useState<string | null>(null);
   const [characterSearch, setCharacterSearch] = useState<string>("");
-  const [characterTagFilter, setCharacterTagFilter] = useState<string>("all");
+  const [characterGroupFilter, setCharacterGroupFilter] = useState<string>("all");
   const [characterTagsById, setCharacterTagsById] = useState<Record<string, string[]>>({});
-  const [characterTagDraftById, setCharacterTagDraftById] = useState<Record<string, string>>({});
+  const [customCharacterGroups, setCustomCharacterGroups] = useState<string[]>([]);
+  const [characterGroupDraft, setCharacterGroupDraft] = useState<string>("");
+  const [draggedCharacterId, setDraggedCharacterId] = useState<string | null>(null);
   const [characterSortKey, setCharacterSortKey] = useState<CharacterSortKey>("name");
   const [characterSortDirection, setCharacterSortDirection] = useState<SortDirection>("asc");
   const [copiedCharacterId, setCopiedCharacterId] = useState<string | null>(null);
@@ -765,6 +770,24 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem(STEP_KEY, step);
   }, [step]);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(CHARACTER_GROUPS_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as unknown;
+      if (!Array.isArray(parsed)) return;
+      setCustomCharacterGroups(
+        normalizeCharacterTags(parsed.map((value) => String(value)))
+      );
+    } catch {
+      setCustomCharacterGroups([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem(CHARACTER_GROUPS_KEY, JSON.stringify(customCharacterGroups));
+  }, [customCharacterGroups]);
 
   useEffect(() => {
     if (step !== "nanomancy") return;
@@ -1844,16 +1867,19 @@ export default function App() {
     skillLabelById[target] ??
     target;
 
-  const availableCharacterTags = useMemo(
-    () => Array.from(new Set(Object.values(characterTagsById).flat())).sort((a, b) => a.localeCompare(b)),
-    [characterTagsById]
+  const availableCharacterGroups = useMemo(
+    () =>
+      Array.from(
+        new Set([...Object.values(characterTagsById).flat(), ...customCharacterGroups])
+      ).sort((a, b) => a.localeCompare(b)),
+    [characterTagsById, customCharacterGroups]
   );
 
   const sortedFilteredCharacters = useMemo(() => {
     const query = characterSearch.trim().toLowerCase();
     const filtered = characterSummaries.filter((entry) => {
       const tags = characterTagsById[entry.id] ?? [];
-      if (characterTagFilter !== "all" && !tags.includes(characterTagFilter)) return false;
+      if (characterGroupFilter !== "all" && !tags.includes(characterGroupFilter)) return false;
       if (!query) return true;
       const name = (entry.name || "Unnamed Character").toLowerCase();
       if (name.includes(query)) return true;
@@ -1885,12 +1911,27 @@ export default function App() {
   }, [
     characterSummaries,
     characterTagsById,
-    characterTagFilter,
+    characterGroupFilter,
     characterSheetsById,
     characterSearch,
     characterSortKey,
     characterSortDirection,
   ]);
+
+  const characterGroupMembers = useMemo(() => {
+    const grouped: Record<string, CharacterSummaryEntry[]> = {};
+    availableCharacterGroups.forEach((group) => {
+      grouped[group] = [];
+    });
+    sortedFilteredCharacters.forEach((entry) => {
+      const groups = characterTagsById[entry.id] ?? [];
+      groups.forEach((group) => {
+        if (!grouped[group]) grouped[group] = [];
+        grouped[group].push(entry);
+      });
+    });
+    return grouped;
+  }, [availableCharacterGroups, characterTagsById, sortedFilteredCharacters]);
 
   const goNext = () => {
     if (currentStepIndex < visibleSteps.length - 1) {
@@ -2985,6 +3026,62 @@ export default function App() {
     return `DC ${effect.dc === "9-nd" ? "9 - ND" : effect.dc === "counter" ? "counter roll" : effect.dc}, Range ${effect.range}, Stress ${effect.stressBase}${effect.stressPerAction ? ` + ${effect.stressPerAction}/action` : ""}, Actions ${effect.actionLabel}`;
   };
 
+  const resolveNanomancyTarget = (effectId: string) => (nanomancyTargets[effectId] ?? "").trim();
+
+  const deriveNanomancyStats = (effect: NanomancyEffect, config: NanomancyEffectConfig) => {
+    const baseNd = clampInt(Number(sheet.nanomancy?.preferredND ?? 2), 0, 4);
+    const rangeDelta = Math.max(0, toBandIndex(config.rangeBand) - toBandIndex(effect.range));
+    const effectiveNd = Math.max(0, baseNd - rangeDelta);
+    const actions = clampInt(config.actionsUsed, effect.actionMin, effect.actionMax);
+    const stressCost = Math.max(0, effect.stressBase + effect.stressPerAction * actions);
+    const dc = resolveNanomancyDC(effect.dc, effectiveNd, config.counterDc);
+    const isOffField =
+      !!sheet.nanomancy?.primaryField && sheet.nanomancy?.primaryField !== effect.field;
+    const netDice = clampInt(nanomancyNetDice + (isOffField ? -1 : 0), -3, 3);
+    return {
+      baseNd,
+      rangeDelta,
+      effectiveNd,
+      actions,
+      stressCost,
+      dc,
+      isOffField,
+      netDice,
+    };
+  };
+
+  const resolveNanomancyUseSummary = (effect: NanomancyEffect, effectiveNd: number, actions: number) => {
+    const halfNdUp = Math.ceil(effectiveNd / 2);
+    switch (effect.id) {
+      case "thermal-bloom":
+        return `Burst of heat. Deal ${halfNdUp} damage within Very Near of the target location.`;
+      case "absolute-zero":
+        return `Remove heat. Deal ${2 * effectiveNd} damage within melee range of the target location.`;
+      case "static-burst":
+        return `Chain electricity. Deal ${effectiveNd} to first target and ${halfNdUp} to others; apply EMP ${effectiveNd}.`;
+      case "nullify":
+        return "Counter another Nanomantic Effect. DC equals the incoming Nanomancy roll.";
+      case "regenerative-cloud":
+        return `Area healing over rounds. Heal ${halfNdUp} light wounds each turn in area.`;
+      case "knit-together":
+        return `Heal ${1 + halfNdUp} light/moderate wounds (heavy on extreme success).`;
+      case "exsanguinate":
+        return `Give target Bleeding ${effectiveNd}.`;
+      case "horrifying-hallucinations":
+        return `Impose Blinded for ${effectiveNd} rounds; target gains stress each turn while affected.`;
+      case "push-pull":
+        return `Move object up to ${10 * effectiveNd} ft; collision deals ${effectiveNd} damage.`;
+      case "crush":
+        return `Deal ${1 + effectiveNd} damage (double if target is Immobile).`;
+      case "hold":
+        return `Impose Immobile for ${effectiveNd} rounds; target can check to break free.`;
+      case "shrapnel":
+        return `Deal ${1 + effectiveNd} damage in area; actions used ${actions} (extra actions increase effect range by bands).`;
+      default:
+        return effect.summary;
+    }
+  };
+
   const knownNanomancyEffects = useMemo(() => {
     const known = new Set(sheet.nanomancy?.knownEffects ?? []);
     return NANOMANCY_EFFECTS.filter((effect) => known.has(effect.id));
@@ -3046,6 +3143,22 @@ export default function App() {
   const removeKnownNanomancyEffect = (effectId: string) => {
     const next = (sheet.nanomancy?.knownEffects ?? []).filter((id) => id !== effectId);
     updateNanomancy({ knownEffects: next });
+    setNanomancyExpanded((prev) => {
+      const updated = { ...prev };
+      delete updated[effectId];
+      return updated;
+    });
+    setNanomancyTargets((prev) => {
+      const updated = { ...prev };
+      delete updated[effectId];
+      return updated;
+    });
+    setNanomancyConfigs((prev) => {
+      const updated = { ...prev };
+      delete updated[effectId];
+      return updated;
+    });
+    setNanomancyUseEffectId((prev) => (prev === effectId ? "" : prev));
   };
 
   const rollNanomancyEffect = (effectId: string) => {
@@ -3059,15 +3172,8 @@ export default function App() {
       return;
     }
     const config = getNanomancyConfig(effect);
-    const baseNd = clampInt(Number(sheet.nanomancy?.preferredND ?? 2), 0, 4);
-    const rangeDelta = Math.max(0, toBandIndex(config.rangeBand) - toBandIndex(effect.range));
-    const effectiveNd = Math.max(0, baseNd - rangeDelta);
-    const actions = clampInt(config.actionsUsed, effect.actionMin, effect.actionMax);
-    const stressCost = Math.max(0, effect.stressBase + effect.stressPerAction * actions);
-    const dc = resolveNanomancyDC(effect.dc, effectiveNd, config.counterDc);
-    const isOffField =
-      !!sheet.nanomancy?.primaryField && sheet.nanomancy?.primaryField !== effect.field;
-    const netDice = clampInt(nanomancyNetDice + (isOffField ? -1 : 0), -3, 3);
+    const { baseNd, rangeDelta, effectiveNd, stressCost, dc, isOffField, netDice } =
+      deriveNanomancyStats(effect, config);
     const rollCount = 1 + Math.abs(netDice);
     const rolls = Array.from({ length: rollCount }, () => Math.floor(Math.random() * 12) + 1);
     const kept = netDice > 0 ? Math.max(...rolls) : netDice < 0 ? Math.min(...rolls) : rolls[0];
@@ -3248,6 +3354,18 @@ export default function App() {
     localStorage.setItem(CHARACTER_VISIBILITY_PREFS_KEY, JSON.stringify(prefs));
   };
 
+  const readSavedCharacterGroups = (): string[] => {
+    try {
+      const raw = localStorage.getItem(CHARACTER_GROUPS_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw) as unknown;
+      if (!Array.isArray(parsed)) return [];
+      return normalizeCharacterTags(parsed.map((value) => String(value)));
+    } catch {
+      return [];
+    }
+  };
+
   const normalizeCharacterTag = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
   const normalizeCharacterTags = (value: string[] | undefined) =>
     Array.from(new Set((value ?? []).map((tag) => normalizeCharacterTag(String(tag))).filter(Boolean)));
@@ -3289,8 +3407,7 @@ export default function App() {
         if (tags.length > 0) summaryTags[entry.id] = tags;
       });
       setCharacterTagsById(summaryTags);
-      setCharacterTagDraftById({});
-      setCharacterTagFilter((current) => {
+      setCharacterGroupFilter((current) => {
         if (current === "all") return "all";
         return Object.values(summaryTags).some((tags) => tags.includes(current)) ? current : "all";
       });
@@ -3321,9 +3438,17 @@ export default function App() {
         if (tags.length > 0) detailTags[id] = tags;
       });
       setCharacterTagsById(detailTags);
-      setCharacterTagFilter((current) => {
+      setCharacterGroupFilter((current) => {
         if (current === "all") return "all";
         return Object.values(detailTags).some((tags) => tags.includes(current)) ? current : "all";
+      });
+      setCustomCharacterGroups((current) => {
+        const merged = normalizeCharacterTags([
+          ...current,
+          ...readSavedCharacterGroups(),
+          ...Object.values(detailTags).flat(),
+        ]);
+        return merged;
       });
     } catch (err) {
       if (activeSessionUserIdRef.current !== ownerUserId) return;
@@ -3335,20 +3460,15 @@ export default function App() {
     }
   };
 
-  const updateCharacterTagDraft = (characterId: string, value: string) => {
-    setCharacterTagDraftById((current) => ({ ...current, [characterId]: value }));
-  };
-
   const saveCharacterTags = async (characterId: string, tags: string[]) => {
     const nextTags = normalizeCharacterTags(tags);
     const current = characterSheetsById[characterId];
     if (!current) {
-      setCharacterListError("Unable to update lists right now. Reload and try again.");
+      setCharacterListError("Unable to update groups right now. Reload and try again.");
       return;
     }
 
     setCharacterListError("");
-    setCharacterTagSavingId(characterId);
     setCharacterTagsById((prev) => {
       if (nextTags.length === 0) {
         const { [characterId]: _removed, ...rest } = prev;
@@ -3376,10 +3496,10 @@ export default function App() {
             }
             return { ...prev, [characterId]: conflictTags };
           });
-          setCharacterListError("Character changed elsewhere. Lists were refreshed to latest.");
+          setCharacterListError("Character changed elsewhere. Groups were refreshed to latest.");
           return;
         }
-        setCharacterListError("Failed to update lists.");
+        setCharacterListError("Failed to update groups.");
         await refreshCharacterList();
         return;
       }
@@ -3404,31 +3524,49 @@ export default function App() {
         }
         return { ...prev, [characterId]: persistedTags };
       });
+      setCustomCharacterGroups((current) =>
+        normalizeCharacterTags([...current, ...persistedTags])
+      );
     } catch {
-      setCharacterListError("Failed to update lists.");
+      setCharacterListError("Failed to update groups.");
       await refreshCharacterList();
-    } finally {
-      setCharacterTagSavingId((currentId) => (currentId === characterId ? null : currentId));
     }
   };
 
-  const addCharacterTag = (characterId: string) => {
-    const raw = characterTagDraftById[characterId] ?? "";
-    const normalized = normalizeCharacterTag(raw);
+  const addCharacterGroup = () => {
+    const normalized = normalizeCharacterTag(characterGroupDraft);
     if (!normalized) return;
-    const current = characterTagsById[characterId] ?? [];
-    void saveCharacterTags(characterId, [...current, normalized]);
-    setCharacterTagDraftById((currentDrafts) => ({ ...currentDrafts, [characterId]: "" }));
+    setCustomCharacterGroups((current) => normalizeCharacterTags([...current, normalized]));
+    setCharacterGroupDraft("");
   };
 
-  const removeCharacterTag = (characterId: string, tag: string) => {
-    const normalizedTag = normalizeCharacterTag(tag);
+  const assignCharacterToGroup = (characterId: string, group: string) => {
+    const normalizedGroup = normalizeCharacterTag(group);
+    if (!normalizedGroup) return;
     const current = characterTagsById[characterId] ?? [];
-    void saveCharacterTags(
-      characterId,
-      current.filter((entry) => entry !== normalizedTag)
-    );
-    setCharacterTagFilter((currentFilter) => (currentFilter === normalizedTag ? "all" : currentFilter));
+    if (current.includes(normalizedGroup)) return;
+    setCustomCharacterGroups((saved) => normalizeCharacterTags([...saved, normalizedGroup]));
+    void saveCharacterTags(characterId, [...current, normalizedGroup]);
+  };
+
+  const removeAllCharacterGroups = (characterId: string) => {
+    void saveCharacterTags(characterId, []);
+  };
+
+  const handleGroupDrop = (event: React.DragEvent<HTMLDivElement>, group: string) => {
+    event.preventDefault();
+    const characterId = event.dataTransfer.getData("text/character-id") || draggedCharacterId;
+    setDraggedCharacterId(null);
+    if (!characterId) return;
+    assignCharacterToGroup(characterId, group);
+  };
+
+  const handleUngroupedDrop = (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const characterId = event.dataTransfer.getData("text/character-id") || draggedCharacterId;
+    setDraggedCharacterId(null);
+    if (!characterId) return;
+    removeAllCharacterGroups(characterId);
   };
 
   const applyEditorAction = async (action: { type: "add" } | { type: "edit"; id: string; name: string }) => {
@@ -3530,9 +3668,8 @@ export default function App() {
         setCharacterSummaries([]);
         setCharacterSheetsById({});
         setCharacterTagsById({});
-        setCharacterTagDraftById({});
-        setCharacterTagFilter("all");
-        setCharacterTagSavingId(null);
+        setCharacterGroupFilter("all");
+        setDraggedCharacterId(null);
         setCharacterListError("");
         localStorage.removeItem("ws_auth_session");
         localStorage.removeItem("ws_auth_session_at");
@@ -3925,9 +4062,8 @@ export default function App() {
     setCharacterSummaries([]);
     setCharacterSheetsById({});
     setCharacterTagsById({});
-    setCharacterTagDraftById({});
-    setCharacterTagFilter("all");
-    setCharacterTagSavingId(null);
+    setCharacterGroupFilter("all");
+    setDraggedCharacterId(null);
     setCharacterListError("");
     setCharacterListLoading(false);
   }, [user]);
@@ -4534,20 +4670,73 @@ export default function App() {
             <input
               value={characterSearch}
               onChange={(e) => setCharacterSearch(e.target.value)}
-              placeholder="Search by name or tag"
+              placeholder="Search by name or group"
             />
             <select
-              value={characterTagFilter}
-              onChange={(e) => setCharacterTagFilter(e.target.value)}
-              aria-label="Filter by tag"
+              value={characterGroupFilter}
+              onChange={(e) => setCharacterGroupFilter(e.target.value)}
+              aria-label="Filter by group"
             >
-              <option value="all">All Lists</option>
-              {availableCharacterTags.map((tag) => (
-                <option key={tag} value={tag}>
-                  {tag}
+              <option value="all">All Groups</option>
+              {availableCharacterGroups.map((group) => (
+                <option key={group} value={group}>
+                  {group}
                 </option>
               ))}
             </select>
+            <div className="character-group-add">
+              <input
+                value={characterGroupDraft}
+                onChange={(e) => setCharacterGroupDraft(e.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter") return;
+                  event.preventDefault();
+                  addCharacterGroup();
+                }}
+                placeholder="New group (npc, campaign-alpha)"
+                aria-label="New group name"
+              />
+              <button className="ghost" onClick={addCharacterGroup}>
+                Add Group
+              </button>
+            </div>
+          </div>
+          <div className="character-groups-board">
+            <div
+              className="character-group-column"
+              onDragOver={(event) => event.preventDefault()}
+              onDrop={handleUngroupedDrop}
+            >
+              <div className="character-group-head">
+                <h3>Ungrouped</h3>
+                <span>{sortedFilteredCharacters.filter((entry) => (characterTagsById[entry.id] ?? []).length === 0).length}</span>
+              </div>
+              <p className="muted">Drop here to clear all groups from a character.</p>
+            </div>
+            {availableCharacterGroups.map((group) => (
+              <div
+                key={group}
+                className="character-group-column"
+                onDragOver={(event) => event.preventDefault()}
+                onDrop={(event) => handleGroupDrop(event, group)}
+              >
+                <div className="character-group-head">
+                  <h3>{group}</h3>
+                  <span>{characterGroupMembers[group]?.length ?? 0}</span>
+                </div>
+                {(characterGroupMembers[group]?.length ?? 0) > 0 ? (
+                  <p className="muted">
+                    {characterGroupMembers[group]
+                      .slice(0, 2)
+                      .map((entry) => entry.name || "Unnamed Character")
+                      .join(", ")}
+                    {(characterGroupMembers[group]?.length ?? 0) > 2 ? "..." : ""}
+                  </p>
+                ) : (
+                  <p className="muted">Drop characters here to assign group.</p>
+                )}
+              </div>
+            ))}
           </div>
         </section>
         <section className="card cut-corner-padded">
@@ -4572,9 +4761,18 @@ export default function App() {
               const shareUrl = `${window.location.origin}/character/${entry.id}`;
               const rowVisibility = entry.visibility === "public" ? "public" : "private";
               const visibilitySaving = characterVisibilitySavingId === entry.id;
-              const tagSaving = characterTagSavingId === entry.id;
               return (
-                <div className="character-row" key={entry.id}>
+                <div
+                  className="character-row"
+                  key={entry.id}
+                  draggable
+                  onDragStart={(event) => {
+                    event.dataTransfer.effectAllowed = "move";
+                    event.dataTransfer.setData("text/character-id", entry.id);
+                    setDraggedCharacterId(entry.id);
+                  }}
+                  onDragEnd={() => setDraggedCharacterId(null)}
+                >
                   <a className="character-name-link" href={shareUrl}>
                     {entry.name || "Unnamed Character"}
                   </a>
@@ -4587,41 +4785,12 @@ export default function App() {
                   <span>{full?.weapons?.[0]?.name ?? "-"}</span>
                   <span>{full?.armour?.name ?? "-"}</span>
                   <div className="inline character-row-actions">
-                    <div className="character-tags-wrap">
-                      <div className="character-tags" aria-label="Character lists">
-                        {rowTags.length > 0 ? (
-                          rowTags.map((tag) => (
-                            <button
-                              key={`${entry.id}-${tag}`}
-                              className="ghost tag-chip"
-                              title="Remove list tag"
-                              onClick={() => removeCharacterTag(entry.id, tag)}
-                              disabled={tagSaving}
-                            >
-                              {tag}
-                            </button>
-                          ))
-                        ) : (
-                          <span className="muted tag-empty">No lists</span>
-                        )}
-                      </div>
-                      <div className="character-tag-input">
-                        <input
-                          value={characterTagDraftById[entry.id] ?? ""}
-                          onChange={(e) => updateCharacterTagDraft(entry.id, e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key !== "Enter") return;
-                            e.preventDefault();
-                            addCharacterTag(entry.id);
-                          }}
-                          placeholder="Add list (npc, campaign-alpha)"
-                          aria-label="Add list tag"
-                          disabled={tagSaving}
-                        />
-                        <button className="ghost" onClick={() => addCharacterTag(entry.id)} disabled={tagSaving}>
-                          {tagSaving ? "Saving..." : "Add"}
-                        </button>
-                      </div>
+                    <div className="character-row-groups" aria-label="Character groups">
+                      {rowTags.length > 0 ? rowTags.map((group) => (
+                        <span key={`${entry.id}-${group}`} className="tag-chip">
+                          {group}
+                        </span>
+                      )) : <span className="muted tag-empty">Ungrouped</span>}
                     </div>
                     <div className="switch-wrap visibility-toggle" aria-label="Character visibility">
                       <label className="switch">
@@ -5011,59 +5180,122 @@ export default function App() {
                     <div className="stack">
                       {knownNanomancyEffects.map((effect) => {
                         const cfg = getNanomancyConfig(effect);
+                        const derived = deriveNanomancyStats(effect, cfg);
+                        const expanded = Boolean(nanomancyExpanded[effect.id]);
+                        const targetName = resolveNanomancyTarget(effect.id);
                         return (
                           <div key={effect.id} className="reset-block">
-                            <div className="inline wrap" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
-                              <div>
-                                <h4 style={{ marginBottom: 6 }}>{effect.name}</h4>
-                                <p className="muted">{nanomancyEffectMeta(effect)}</p>
-                                <p className="muted">{effect.summary}</p>
+                            <div
+                              className="inline wrap"
+                              style={{ justifyContent: "space-between", alignItems: "center", cursor: "pointer" }}
+                              onClick={(event) => {
+                                const target = event.target as HTMLElement;
+                                if (target.closest("[data-no-expand='true']")) return;
+                                setNanomancyExpanded((prev) => ({ ...prev, [effect.id]: !expanded }));
+                              }}
+                            >
+                              <div className="inline wrap" style={{ gap: 10 }}>
+                                <h4 style={{ marginBottom: 0 }}>{effect.name}</h4>
+                                <span className="muted">DC {derived.dc}</span>
+                                <span className="muted">{cfg.rangeBand}</span>
+                                <span className="muted">{expanded ? "▾" : "▸"}</span>
                               </div>
-                            </div>
-                            <div className="grid two">
-                              <div>
-                                <label>Target Range Band</label>
-                                <select
-                                  value={cfg.rangeBand}
-                                  onChange={(e) => patchNanomancyConfig(effect, { rangeBand: e.target.value as RangeBand })}
+                              <div className="inline wrap" data-no-expand="true" style={{ justifyContent: "flex-end" }}>
+                                {targetName ? (
+                                  <>
+                                    <button
+                                      className="ghost"
+                                      onClick={() =>
+                                        setNanomancyTargets((prev) => ({ ...prev, [effect.id]: "" }))
+                                      }
+                                    >
+                                      Untarget
+                                    </button>
+                                    <span className="muted">{targetName}</span>
+                                  </>
+                                ) : null}
+                                <button
+                                  className="ghost icon-only"
+                                  onClick={() => setNanomancyUseEffectId(effect.id)}
+                                  title={`Use ${effect.name}`}
+                                  aria-label={`Use ${effect.name}`}
                                 >
-                                  {RANGE_BANDS.map((band) => (
-                                    <option key={band} value={band}>
-                                      {band}
-                                    </option>
-                                  ))}
-                                </select>
+                                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                                    <path
+                                      d="M12 3v6M12 15v6M4.2 7.8l4.2 4.2M15.6 15.6l4.2 4.2M3 12h6M15 12h6M4.2 16.2 8.4 12M15.6 8.4 19.8 4.2"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      strokeWidth="2"
+                                      strokeLinecap="round"
+                                    />
+                                  </svg>
+                                </button>
+                                <button className="ghost danger" onClick={() => removeKnownNanomancyEffect(effect.id)}>
+                                  Remove
+                                </button>
                               </div>
-                              <div>
-                                <label>Actions Used</label>
-                                <input
-                                  type="number"
-                                  min={effect.actionMin}
-                                  max={effect.actionMax}
-                                  value={cfg.actionsUsed}
-                                  onChange={(e) => patchNanomancyConfig(effect, { actionsUsed: Number(e.target.value || effect.actionMin) })}
-                                />
-                              </div>
-                              {effect.dc === "counter" ? (
-                                <div>
-                                  <label>Counter DC</label>
-                                  <input
-                                    type="number"
-                                    min={0}
-                                    value={cfg.counterDc}
-                                    onChange={(e) => patchNanomancyConfig(effect, { counterDc: Number(e.target.value || 0) })}
-                                  />
+                            </div>
+                            {expanded ? (
+                              <div className="stack" style={{ marginTop: 10 }}>
+                                <div className="grid two">
+                                  <div>
+                                    <label>Target Range Band</label>
+                                    <select
+                                      value={cfg.rangeBand}
+                                      onChange={(e) =>
+                                        patchNanomancyConfig(effect, { rangeBand: e.target.value as RangeBand })
+                                      }
+                                    >
+                                      {RANGE_BANDS.map((band) => (
+                                        <option key={band} value={band}>
+                                          {band}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </div>
+                                  <div>
+                                    <label>Actions Used</label>
+                                    <input
+                                      type="number"
+                                      min={effect.actionMin}
+                                      max={effect.actionMax}
+                                      value={cfg.actionsUsed}
+                                      onChange={(e) =>
+                                        patchNanomancyConfig(effect, {
+                                          actionsUsed: Number(e.target.value || effect.actionMin),
+                                        })
+                                      }
+                                    />
+                                  </div>
+                                  {effect.dc === "counter" ? (
+                                    <div>
+                                      <label>Counter DC</label>
+                                      <input
+                                        type="number"
+                                        min={0}
+                                        value={cfg.counterDc}
+                                        onChange={(e) =>
+                                          patchNanomancyConfig(effect, { counterDc: Number(e.target.value || 0) })
+                                        }
+                                      />
+                                    </div>
+                                  ) : null}
+                                  <div>
+                                    <label>Target Token</label>
+                                    <input
+                                      value={nanomancyTargets[effect.id] ?? ""}
+                                      placeholder="No target selected"
+                                      onChange={(e) =>
+                                        setNanomancyTargets((prev) => ({ ...prev, [effect.id]: e.target.value }))
+                                      }
+                                    />
+                                  </div>
                                 </div>
-                              ) : null}
-                            </div>
-                            <div className="inline wrap">
-                              <button className="ghost" onClick={() => rollNanomancyEffect(effect.id)}>
-                                Use
-                              </button>
-                              <button className="ghost danger" onClick={() => removeKnownNanomancyEffect(effect.id)}>
-                                Remove
-                              </button>
-                            </div>
+                                <p className="muted">
+                                  Stress +{derived.stressCost}. Effective ND {derived.effectiveNd}.
+                                </p>
+                              </div>
+                            ) : null}
                           </div>
                         );
                       })}
@@ -5123,6 +5355,58 @@ export default function App() {
                       </div>
                     </div>
                   </div>
+                ) : null}
+                {nanomancyUseEffectId ? (
+                  (() => {
+                    const effect = NANOMANCY_EFFECTS.find((entry) => entry.id === nanomancyUseEffectId);
+                    if (!effect) return null;
+                    const cfg = getNanomancyConfig(effect);
+                    const derived = deriveNanomancyStats(effect, cfg);
+                    const targetName = resolveNanomancyTarget(effect.id);
+                    return (
+                      <div
+                        className="modal"
+                        onPointerDown={handleModalBackdropPointerDown}
+                        onPointerUp={(event) => handleModalBackdropPointerUp(event, () => setNanomancyUseEffectId(""))}
+                        onPointerCancel={handleModalBackdropPointerCancel}
+                      >
+                        <div className="modal-card cut-corner-padded" onClick={(event) => event.stopPropagation()}>
+                          <div className="modal-header">
+                            <h3>Use {effect.name}</h3>
+                            <button className="ghost" onClick={() => setNanomancyUseEffectId("")}>Close</button>
+                          </div>
+                          <div className="stack">
+                            <p>{resolveNanomancyUseSummary(effect, derived.effectiveNd, derived.actions)}</p>
+                            <p className="muted">
+                              Using {effect.name} on {targetName || "no target"} at {cfg.rangeBand} range. DC {derived.dc}.
+                            </p>
+                            <p className="muted">
+                              Range: effect {effect.range}; configured {cfg.rangeBand}; {targetName ? `target ${targetName}.` : "no target selected."}
+                            </p>
+                            <div className="inline wrap">
+                              <button
+                                className="ghost"
+                                onClick={() => {
+                                  rollNanomancyEffect(effect.id);
+                                  setNanomancyUseEffectId("");
+                                }}
+                              >
+                                Use
+                              </button>
+                              {targetName ? (
+                                <button
+                                  className="ghost"
+                                  onClick={() => setNanomancyTargets((prev) => ({ ...prev, [effect.id]: "" }))}
+                                >
+                                  Untarget
+                                </button>
+                              ) : null}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()
                 ) : null}
               </>
             )}
