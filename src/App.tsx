@@ -541,6 +541,10 @@ export default function App() {
   const [resetPassword, setResetPassword] = useState<string>("");
   const [resetToken, setResetToken] = useState<string>("");
   const [saveMenuOpen, setSaveMenuOpen] = useState<boolean>(false);
+  const [randomWizardOpen, setRandomWizardOpen] = useState<boolean>(false);
+  const [randomWizardSkillPoints, setRandomWizardSkillPoints] = useState<number>(20);
+  const [randomWizardFocus, setRandomWizardFocus] = useState<LearningFocus>("combat");
+  const [randomWizardError, setRandomWizardError] = useState<string>("");
   const [authDialogOpen, setAuthDialogOpen] = useState<boolean>(false);
   const [authPostLoginAction, setAuthPostLoginAction] = useState<"none" | "save">("none");
   const [saveOptionsOpen, setSaveOptionsOpen] = useState<boolean>(false);
@@ -2190,6 +2194,149 @@ export default function App() {
         : Math.max(0, (sheet.credits ?? 0) - delta);
     updateSheet({ ...sheet, credits: next });
     setCreditsAdjustAmount(0);
+  };
+
+  const openRandomWizard = () => {
+    setRandomWizardSkillPoints(Math.max(0, sheet.skillPoints ?? 20));
+    setRandomWizardFocus((sheet.learningFocus ?? "combat") as LearningFocus);
+    setRandomWizardError("");
+    setRandomWizardOpen(true);
+  };
+
+  const generateRandomCharacter = () => {
+    if (!skillsData) {
+      setRandomWizardError("Skills data is still loading.");
+      return;
+    }
+    const totalPoints = Math.max(0, Math.trunc(Number(randomWizardSkillPoints) || 0));
+    const focus = randomWizardFocus;
+    const inherentIds = skillsData.inherent.map((skill) => skill.id);
+    const focusSkillIds = (skillsData.learned[focus] ?? []).map((skill) => skill.id);
+    const offFocusSkillIds = (Object.entries(skillsData.learned) as Array<[LearningFocus, SkillEntry[]]>)
+      .filter(([entryFocus]) => entryFocus !== focus)
+      .flatMap(([, list]) => list.map((skill) => skill.id));
+    const nextSkills: Record<string, number> = {};
+    let remaining = totalPoints;
+    const spendFromPool = (pool: string[], maxRank: number, requested: number) => {
+      let left = Math.max(0, requested);
+      while (left > 0) {
+        const candidates = pool.filter((id) => (nextSkills[id] ?? 0) < maxRank);
+        if (candidates.length <= 0) break;
+        const id = pick(candidates);
+        nextSkills[id] = (nextSkills[id] ?? 0) + 1;
+        left -= 1;
+      }
+      return left;
+    };
+
+    const focusTargetRatio = focus === "combat" ? 0.72 : 0.62;
+    const focusBudget = Math.min(remaining, Math.round(totalPoints * focusTargetRatio));
+    remaining = spendFromPool(focusSkillIds, MAX_RANK_ON_FOCUS, focusBudget);
+    const inherentBudget = Math.min(remaining, Math.round(totalPoints * 0.2));
+    remaining = spendFromPool(inherentIds, MAX_RANK_INHERENT, inherentBudget);
+
+    let guard = 0;
+    while (remaining > 0 && guard < 10000) {
+      guard += 1;
+      const weighted: Array<{ id: string; max: number; weight: number }> = [];
+      focusSkillIds.forEach((id) => weighted.push({ id, max: MAX_RANK_ON_FOCUS, weight: 5 }));
+      offFocusSkillIds.forEach((id) => weighted.push({ id, max: MAX_RANK_OFF_FOCUS, weight: 2 }));
+      inherentIds.forEach((id) => weighted.push({ id, max: MAX_RANK_INHERENT, weight: 3 }));
+      const candidates = weighted.filter((entry) => (nextSkills[entry.id] ?? 0) < entry.max);
+      if (candidates.length <= 0) break;
+      const totalWeight = candidates.reduce((sum, entry) => sum + entry.weight, 0);
+      let roll = Math.random() * totalWeight;
+      let selected = candidates[candidates.length - 1];
+      for (const candidate of candidates) {
+        roll -= candidate.weight;
+        if (roll <= 0) {
+          selected = candidate;
+          break;
+        }
+      }
+      nextSkills[selected.id] = (nextSkills[selected.id] ?? 0) + 1;
+      remaining -= 1;
+    }
+
+    const baseline = createBlankCharacter();
+    const generatedName = generateSciFiName();
+    const motivation = motivationOptions.length > 0 ? pick(motivationOptions).name : "Survive the next contract";
+    const backgroundEntry =
+      backgroundOptions.length > 0 ? pick(backgroundOptions) : { name: "Spacer", description: "Independent contractor." };
+    const startingCredits = (Math.floor(Math.random() * 12) + 1) * 50 + 800;
+    const generatedWeapon =
+      focus === "combat" && gearData?.weapons?.weapons?.length
+        ? pick(gearData.weapons.weapons)
+        : null;
+    const generatedArmour =
+      focus === "combat" && gearData?.armour?.armor?.length
+        ? pick(gearData.armour.armor)
+        : null;
+    const generatedItem = gearData?.items?.items?.length ? pick(gearData.items.items) : null;
+
+    const generated: CharacterSheet = {
+      ...baseline,
+      name: generatedName,
+      motivation,
+      background: `${backgroundEntry.name}: ${backgroundEntry.description}`,
+      learningFocus: focus,
+      skillPoints: totalPoints,
+      skills: nextSkills,
+      credits: startingCredits,
+      weapons: generatedWeapon
+        ? [{
+            id: generatedWeapon.id ?? crypto.randomUUID(),
+            name: generatedWeapon.name,
+            skillId: generatedWeapon.skillId,
+            useDC: generatedWeapon.useDC,
+            damage: generatedWeapon.damage,
+            range: generatedWeapon.range,
+            ammo: generatedWeapon.ammo,
+            bulk: generatedWeapon.bulk,
+            req: generatedWeapon.req,
+            cost: generatedWeapon.cost,
+            keywords: [...(generatedWeapon.keywords ?? [])],
+          }]
+        : [],
+      armours: generatedArmour
+        ? [{
+            id: crypto.randomUUID(),
+            name: generatedArmour.name,
+            protection: generatedArmour.protection,
+            durability: {
+              current: generatedArmour.durability,
+              max: generatedArmour.durability,
+            },
+            bulk: generatedArmour.bulk,
+            req: generatedArmour.req,
+            cost: generatedArmour.cost,
+            special: generatedArmour.special,
+            keywords: [...(generatedArmour.keywords ?? [])],
+          }]
+        : [],
+      equippedArmourId: undefined,
+      inventory: generatedItem
+        ? [{
+            id: crypto.randomUUID(),
+            type: "item",
+            name: generatedItem.name,
+            quantity: 1,
+            uses: generatedItem.uses,
+            bulk: generatedItem.bulk,
+            effect: generatedItem.effect,
+            cost: generatedItem.cost,
+          }]
+        : [],
+      notes: "Generated character draft. Tweak as needed.",
+    };
+    if (generated.armours?.[0]?.id) {
+      generated.equippedArmourId = generated.armours[0].id;
+    }
+    updateSheet(generated);
+    setBaselineSheetJson(JSON.stringify(generated));
+    setRandomWizardOpen(false);
+    setStep("review");
+    setRandomWizardError("");
   };
 
   const addInventoryItem = (
@@ -4329,6 +4476,9 @@ export default function App() {
             <div className="builder-title-actions">
               <button className="primary" onClick={() => void openSaveMenu()}>
                 Save
+              </button>
+              <button className="ghost" onClick={openRandomWizard}>
+                Random
               </button>
               <button className="ghost" onClick={() => setImportDialogOpen(true)}>
                 Import
@@ -7480,6 +7630,61 @@ export default function App() {
 
 
       {renderFooter()}
+
+      {randomWizardOpen ? (
+        <div
+          className="modal"
+          onPointerDown={handleModalBackdropPointerDown}
+          onPointerUp={(event) => handleModalBackdropPointerUp(event, () => setRandomWizardOpen(false))}
+          onPointerCancel={handleModalBackdropPointerCancel}
+        >
+          <div className="modal-card cut-corner-padded" onClick={(event) => event.stopPropagation()}>
+            <div className="modal-header">
+              <h2>Random Character Wizard</h2>
+              <button className="ghost" onClick={() => setRandomWizardOpen(false)}>
+                Close
+              </button>
+            </div>
+            <p className="muted">
+              Generate a full draft character from skill budget + learning focus.
+            </p>
+            <div className="grid two">
+              <div>
+                <label>Skill Points To Spend</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={randomWizardSkillPoints}
+                  onChange={(event) => setRandomWizardSkillPoints(Math.max(0, Math.trunc(Number(event.target.value) || 0)))}
+                />
+              </div>
+              <div>
+                <label>Learning Focus</label>
+                <select
+                  value={randomWizardFocus}
+                  onChange={(event) => setRandomWizardFocus(event.target.value as LearningFocus)}
+                >
+                  <option value="combat">Combat</option>
+                  <option value="education">Education</option>
+                  <option value="vehicles">Vehicles</option>
+                </select>
+              </div>
+            </div>
+            <p className="muted">
+              Focused skills receive most of the points; combat focus is weighted most heavily.
+            </p>
+            {randomWizardError ? <p className="error">{randomWizardError}</p> : null}
+            <div className="inline wrap">
+              <button className="ghost" onClick={() => setRandomWizardOpen(false)}>
+                Cancel
+              </button>
+              <button className="primary" onClick={generateRandomCharacter}>
+                Generate Character
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {saveMenuOpen ? (
         <div
