@@ -584,7 +584,11 @@ export default function App() {
   const [draggedCharacterId, setDraggedCharacterId] = useState<string | null>(null);
   const [characterSortKey, setCharacterSortKey] = useState<CharacterSortKey>("name");
   const [characterSortDirection, setCharacterSortDirection] = useState<SortDirection>("asc");
-  const [characterListViewMode, setCharacterListViewMode] = useState<"grouped" | "all">("grouped");
+  const [characterListViewMode, setCharacterListViewMode] = useState<"grouped" | "all">(() => {
+    if (!window.location.pathname.startsWith("/characters")) return "grouped";
+    const groupedParam = new URLSearchParams(window.location.search).get("grouped");
+    return groupedParam === "false" ? "all" : "grouped";
+  });
   const [copiedCharacterId, setCopiedCharacterId] = useState<string | null>(null);
   const [groupRemovalTarget, setGroupRemovalTarget] = useState<string | null>(null);
   const [groupRemovalBusy, setGroupRemovalBusy] = useState<boolean>(false);
@@ -694,6 +698,18 @@ export default function App() {
     },
     []
   );
+
+  const syncCharacterViewModeQuery = useCallback((mode: "grouped" | "all") => {
+    if (!window.location.pathname.startsWith("/characters")) return;
+    const url = new URL(window.location.href);
+    if (mode === "all") {
+      url.searchParams.set("grouped", "false");
+    } else {
+      url.searchParams.delete("grouped");
+    }
+    const next = `${url.pathname}${url.search}${url.hash}`;
+    window.history.replaceState({}, "", next);
+  }, []);
 
   const diceRoller = useMemo(() => {
     const roller = new ModularDiceRoller();
@@ -1889,9 +1905,13 @@ export default function App() {
   }, [characterTagsById, customCharacterGroups]);
 
   useEffect(() => {
-    if (availableCharacterGroups.length > 0) return;
-    setCharacterGroupFilter("all");
-    setCharacterListViewMode("all");
+    const groupedParam = new URLSearchParams(window.location.search).get("grouped");
+    if (availableCharacterGroups.length <= 0) {
+      setCharacterGroupFilter("all");
+      setCharacterListViewMode("all");
+      return;
+    }
+    setCharacterListViewMode(groupedParam === "false" ? "all" : "grouped");
   }, [availableCharacterGroups.length]);
 
   const sortedSearchedCharacters = useMemo(() => {
@@ -3566,6 +3586,7 @@ export default function App() {
     }
     setCustomCharacterGroups((current) => normalizeCharacterTags([...current, normalized]));
     setCharacterListViewMode("grouped");
+    syncCharacterViewModeQuery("grouped");
     setCharacterGroupFilter("all");
     setCharacterGroupDraft("");
   };
@@ -4983,7 +5004,13 @@ export default function App() {
             <div className="character-view-toggle-wrap">
               <button
                 className="ghost"
-                onClick={() => setCharacterListViewMode((current) => (current === "grouped" ? "all" : "grouped"))}
+                onClick={() =>
+                  setCharacterListViewMode((current) => {
+                    const next = current === "grouped" ? "all" : "grouped";
+                    syncCharacterViewModeQuery(next);
+                    return next;
+                  })
+                }
               >
                 {effectiveListViewMode === "grouped" ? "View All" : "View Grouped"}
               </button>
