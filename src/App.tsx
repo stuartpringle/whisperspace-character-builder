@@ -578,6 +578,9 @@ export default function App() {
   const [characterTagsById, setCharacterTagsById] = useState<Record<string, string[]>>({});
   const [customCharacterGroups, setCustomCharacterGroups] = useState<string[]>([]);
   const [characterGroupDraft, setCharacterGroupDraft] = useState<string>("");
+  const [groupsManagerOpen, setGroupsManagerOpen] = useState<boolean>(false);
+  const [draggingGroupName, setDraggingGroupName] = useState<string | null>(null);
+  const [groupDragOverName, setGroupDragOverName] = useState<string | null>(null);
   const [draggedCharacterId, setDraggedCharacterId] = useState<string | null>(null);
   const [characterSortKey, setCharacterSortKey] = useState<CharacterSortKey>("name");
   const [characterSortDirection, setCharacterSortDirection] = useState<SortDirection>("asc");
@@ -1870,13 +1873,26 @@ export default function App() {
     skillLabelById[target] ??
     target;
 
-  const availableCharacterGroups = useMemo(
-    () =>
-      Array.from(
-        new Set([...Object.values(characterTagsById).flat(), ...customCharacterGroups])
-      ).sort((a, b) => a.localeCompare(b)),
-    [characterTagsById, customCharacterGroups]
-  );
+  const availableCharacterGroups = useMemo(() => {
+    const fromTags = Array.from(new Set(Object.values(characterTagsById).flat())).sort((a, b) => a.localeCompare(b));
+    const ordered: string[] = [];
+    customCharacterGroups.forEach((group) => {
+      const normalized = String(group).trim().replace(/\s+/g, " ").toLowerCase();
+      if (!normalized || ordered.includes(normalized)) return;
+      ordered.push(normalized);
+    });
+    fromTags.forEach((group) => {
+      if (ordered.includes(group)) return;
+      ordered.push(group);
+    });
+    return ordered;
+  }, [characterTagsById, customCharacterGroups]);
+
+  useEffect(() => {
+    if (availableCharacterGroups.length > 0) return;
+    setCharacterGroupFilter("all");
+    setCharacterListViewMode("all");
+  }, [availableCharacterGroups.length]);
 
   const sortedSearchedCharacters = useMemo(() => {
     const query = characterSearch.trim().toLowerCase();
@@ -3552,6 +3568,17 @@ export default function App() {
     setCharacterGroupDraft("");
   };
 
+  const reorderCharacterGroups = (fromGroup: string, toGroup: string) => {
+    if (!fromGroup || !toGroup || fromGroup === toGroup) return;
+    const order = [...availableCharacterGroups];
+    const fromIndex = order.indexOf(fromGroup);
+    const toIndex = order.indexOf(toGroup);
+    if (fromIndex < 0 || toIndex < 0) return;
+    const [moved] = order.splice(fromIndex, 1);
+    order.splice(toIndex, 0, moved);
+    setCustomCharacterGroups(order);
+  };
+
   const assignCharacterToGroup = (characterId: string, group: string) => {
     const normalizedGroup = normalizeCharacterTag(group);
     if (!normalizedGroup) return;
@@ -4809,6 +4836,10 @@ export default function App() {
     const removeGroupCharacterCount = groupRemovalTarget
       ? characterSummaries.filter((entry) => (characterTagsById[entry.id] ?? []).includes(groupRemovalTarget)).length
       : 0;
+    const groupCountsByName = availableCharacterGroups.reduce<Record<string, number>>((acc, group) => {
+      acc[group] = characterSummaries.filter((entry) => (characterTagsById[entry.id] ?? []).includes(group)).length;
+      return acc;
+    }, {});
     return (
       <div className="app">
         {renderHeader(
@@ -4829,34 +4860,25 @@ export default function App() {
               onChange={(e) => setCharacterSearch(e.target.value)}
               placeholder="Search by name or group"
             />
-            <select
-              value={characterGroupFilter}
-              onChange={(e) => setCharacterGroupFilter(e.target.value)}
-              aria-label="Filter by group"
-            >
-              <option value="all">All Groups</option>
-              {availableCharacterGroups.map((group) => (
-                <option key={group} value={group}>
-                  {group}
-                </option>
-              ))}
-            </select>
-            <div className="character-group-add">
-              <input
-                value={characterGroupDraft}
-                onChange={(e) => setCharacterGroupDraft(e.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key !== "Enter") return;
-                  event.preventDefault();
-                  addCharacterGroup();
-                }}
-                placeholder="New group (npc, campaign-alpha)"
-                aria-label="New group name"
-              />
-              <button className="ghost" onClick={addCharacterGroup}>
-                Add Group
-              </button>
-            </div>
+            {hasCustomGroups ? (
+              <select
+                value={characterGroupFilter}
+                onChange={(e) => setCharacterGroupFilter(e.target.value)}
+                aria-label="Filter by group"
+              >
+                <option value="all">All Groups</option>
+                {availableCharacterGroups.map((group) => (
+                  <option key={group} value={group}>
+                    {group}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <div />
+            )}
+            <button className="ghost" onClick={() => setGroupsManagerOpen(true)}>
+              Groups
+            </button>
           </div>
         </section>
         <section className="card cut-corner-padded">
@@ -4891,20 +4913,12 @@ export default function App() {
                   onDragOver={(event) => event.preventDefault()}
                   onDrop={(event) => handleGroupDrop(event, group)}
                 >
-                  <div className="character-group-section-head">
-                    <h3>{group}</h3>
-                    <div className="character-group-section-actions">
-                      <span>{characterGroupMembers[group]?.length ?? 0}</span>
-                      <button
-                        className="ghost danger"
-                        onClick={() => setGroupRemovalTarget(group)}
-                        aria-label={`Remove group ${group}`}
-                        title="Remove group"
-                      >
-                        Remove
-                      </button>
-                    </div>
+                <div className="character-group-section-head">
+                  <h3>{group}</h3>
+                  <div className="character-group-section-actions">
+                    <span>{characterGroupMembers[group]?.length ?? 0}</span>
                   </div>
+                </div>
                   <div className="character-table">
                     <div className="character-table-head">
                       <button className="ghost" onClick={() => toggleSort("name")}>{sortHeaderLabel("Name", "name")}</button>
@@ -4975,6 +4989,85 @@ export default function App() {
           ) : null}
         </section>
         {renderFooter()}
+      {groupsManagerOpen ? (
+          <div
+            className="modal"
+            onPointerDown={handleModalBackdropPointerDown}
+            onPointerUp={(event) => handleModalBackdropPointerUp(event, () => setGroupsManagerOpen(false))}
+            onPointerCancel={handleModalBackdropPointerCancel}
+          >
+            <div className="modal-card cut-corner-padded" onClick={(event) => event.stopPropagation()}>
+              <div className="modal-header">
+                <h2>Groups</h2>
+                <button className="ghost" onClick={() => setGroupsManagerOpen(false)}>
+                  Close
+                </button>
+              </div>
+              <div className="character-group-modal-add">
+                <input
+                  value={characterGroupDraft}
+                  onChange={(e) => setCharacterGroupDraft(e.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key !== "Enter") return;
+                    event.preventDefault();
+                    addCharacterGroup();
+                  }}
+                  placeholder="New group (npc, campaign-alpha)"
+                  aria-label="New group name"
+                />
+                <button className="ghost" onClick={addCharacterGroup}>
+                  Add Group
+                </button>
+              </div>
+              {availableCharacterGroups.length > 0 ? (
+                <div className="character-group-manager-list">
+                  {availableCharacterGroups.map((group) => (
+                    <div
+                      key={group}
+                      className={`character-group-manager-row ${groupDragOverName === group ? "drag-over" : ""}`}
+                      draggable
+                      onDragStart={(event) => {
+                        event.dataTransfer.effectAllowed = "move";
+                        event.dataTransfer.setData("text/group-name", group);
+                        setDraggingGroupName(group);
+                      }}
+                      onDragEnd={() => {
+                        setDraggingGroupName(null);
+                        setGroupDragOverName(null);
+                      }}
+                      onDragOver={(event) => {
+                        event.preventDefault();
+                        setGroupDragOverName(group);
+                      }}
+                      onDrop={(event) => {
+                        event.preventDefault();
+                        const from = event.dataTransfer.getData("text/group-name") || draggingGroupName;
+                        if (from) reorderCharacterGroups(from, group);
+                        setDraggingGroupName(null);
+                        setGroupDragOverName(null);
+                      }}
+                    >
+                      <div className="character-group-manager-main">
+                        <strong>{group}</strong>
+                        <span className="muted">{groupCountsByName[group] ?? 0} character(s)</span>
+                      </div>
+                      <button
+                        className="ghost danger"
+                        onClick={() => setGroupRemovalTarget(group)}
+                        aria-label={`Remove group ${group}`}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="muted">No groups yet.</p>
+              )}
+              <p className="muted">Drag rows to reorder group display.</p>
+            </div>
+          </div>
+        ) : null}
       {groupRemovalTarget ? (
           <div
             className="modal"

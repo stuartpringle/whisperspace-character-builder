@@ -245,47 +245,9 @@ header p {
 
 .character-list-toolbar {
   display: grid;
-  grid-template-columns: auto minmax(220px, 1fr) minmax(170px, 0.42fr) minmax(260px, 0.75fr);
+  grid-template-columns: auto minmax(220px, 1fr) minmax(170px, 0.42fr) auto;
   gap: 12px;
   align-items: center;
-}
-
-.character-group-add {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 8px;
-}
-
-.character-groups-board {
-  margin-top: 14px;
-  display: grid;
-  gap: 10px;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-}
-
-.character-group-column {
-  border: 1px dashed rgba(119, 154, 219, 0.45);
-  border-radius: 12px;
-  padding: 12px;
-  background: rgba(9, 18, 36, 0.68);
-  min-height: 86px;
-}
-
-.character-group-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-}
-
-.character-group-head h3 {
-  margin: 0;
-  font-size: 0.95rem;
-}
-
-.character-group-head span {
-  color: #cde2ff;
-  font-weight: 700;
 }
 
 .character-group-sections {
@@ -324,10 +286,41 @@ header p {
   gap: 8px;
 }
 
-.character-group-section-actions .ghost {
-  padding: 5px 8px;
-  min-height: 30px;
-  font-size: 0.76rem;
+.character-group-modal-add {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+
+.character-group-manager-list {
+  display: grid;
+  gap: 8px;
+}
+
+.character-group-manager-row {
+  border: 1px solid rgba(104, 133, 191, 0.34);
+  border-radius: 10px;
+  background: rgba(10, 22, 44, 0.78);
+  padding: 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  cursor: grab;
+}
+
+.character-group-manager-row:active {
+  cursor: grabbing;
+}
+
+.character-group-manager-row.drag-over {
+  border-color: rgba(140, 175, 240, 0.78);
+  box-shadow: 0 0 0 1px rgba(120, 161, 232, 0.26);
+}
+
+.character-group-manager-main {
+  display: grid;
+  gap: 2px;
 }
 
 .character-groups-drop-help {
@@ -1083,7 +1076,7 @@ button:disabled {
     grid-template-columns: 1fr;
   }
 
-  .character-group-add {
+  .character-group-modal-add {
     grid-template-columns: 1fr;
   }
 
