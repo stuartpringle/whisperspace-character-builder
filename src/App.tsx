@@ -293,6 +293,13 @@ type CharacterSortKey =
   | "ment"
   | "weapon"
   | "armour";
+type CharacterSummaryEntry = {
+  id: string;
+  name: string;
+  updatedAt: string;
+  visibility?: "private" | "public";
+};
+type CharacterTagStore = Record<string, Record<string, string[]>>;
 
 type GearAcquisitionMode = "buy" | "acquire";
 
@@ -315,6 +322,7 @@ const STEP_KEY = "ws_builder_step";
 const LOCAL_SAVED_KEY = "ws_character_saved_local_v1";
 const LAST_SAVED_KEY = "ws_character_last_saved_v1";
 const CHARACTER_VISIBILITY_PREFS_KEY = "ws_character_visibility_preferences_v1";
+const CHARACTER_TAGS_KEY = "ws_character_tags_v1";
 const SHARED_NAV_SRC = "https://whisperspace.com/nav/main-menu.v1.json";
 const SHARED_NAV_FALLBACK: SharedNavItem[] = [
   { id: "home", label: "Home", href: "https://whisperspace.com/#home" },
@@ -556,13 +564,16 @@ export default function App() {
   const [importDragActive, setImportDragActive] = useState<boolean>(false);
   const [characterLimit, setCharacterLimit] = useState<number>(20);
   const [characterSummaries, setCharacterSummaries] = useState<
-    Array<{ id: string; name: string; updatedAt: string; visibility?: "private" | "public" }>
+    CharacterSummaryEntry[]
   >([]);
   const [characterSheetsById, setCharacterSheetsById] = useState<Record<string, CharacterSheet>>({});
   const [characterListLoading, setCharacterListLoading] = useState<boolean>(false);
   const [characterListError, setCharacterListError] = useState<string>("");
   const [characterVisibilitySavingId, setCharacterVisibilitySavingId] = useState<string | null>(null);
   const [characterSearch, setCharacterSearch] = useState<string>("");
+  const [characterTagFilter, setCharacterTagFilter] = useState<string>("all");
+  const [characterTagsById, setCharacterTagsById] = useState<Record<string, string[]>>({});
+  const [characterTagDraftById, setCharacterTagDraftById] = useState<Record<string, string>>({});
   const [characterSortKey, setCharacterSortKey] = useState<CharacterSortKey>("name");
   const [characterSortDirection, setCharacterSortDirection] = useState<SortDirection>("asc");
   const [copiedCharacterId, setCopiedCharacterId] = useState<string | null>(null);
@@ -1815,13 +1826,22 @@ export default function App() {
     skillLabelById[target] ??
     target;
 
+  const availableCharacterTags = useMemo(
+    () => Array.from(new Set(Object.values(characterTagsById).flat())).sort((a, b) => a.localeCompare(b)),
+    [characterTagsById]
+  );
+
   const sortedFilteredCharacters = useMemo(() => {
-    const filtered = characterSummaries.filter((entry) =>
-      (entry.name || "Unnamed Character")
-        .toLowerCase()
-        .includes(characterSearch.trim().toLowerCase())
-    );
-    const getValue = (entry: { id: string; name: string; updatedAt: string; visibility?: "private" | "public" }) => {
+    const query = characterSearch.trim().toLowerCase();
+    const filtered = characterSummaries.filter((entry) => {
+      const tags = characterTagsById[entry.id] ?? [];
+      if (characterTagFilter !== "all" && !tags.includes(characterTagFilter)) return false;
+      if (!query) return true;
+      const name = (entry.name || "Unnamed Character").toLowerCase();
+      if (name.includes(query)) return true;
+      return tags.some((tag) => tag.includes(query));
+    });
+    const getValue = (entry: CharacterSummaryEntry) => {
       const full = characterSheetsById[entry.id];
       if (characterSortKey === "name") return (entry.name || "").toLowerCase();
       if (characterSortKey === "updatedAt") return entry.updatedAt || "";
@@ -1846,6 +1866,8 @@ export default function App() {
     return filtered;
   }, [
     characterSummaries,
+    characterTagsById,
+    characterTagFilter,
     characterSheetsById,
     characterSearch,
     characterSortKey,
@@ -3208,6 +3230,60 @@ export default function App() {
     localStorage.setItem(CHARACTER_VISIBILITY_PREFS_KEY, JSON.stringify(prefs));
   };
 
+  const normalizeCharacterTag = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
+
+  const readCharacterTagsById = (userId: string | null): Record<string, string[]> => {
+    if (!userId) return {};
+    try {
+      const raw = localStorage.getItem(CHARACTER_TAGS_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw) as CharacterTagStore;
+      if (!parsed || typeof parsed !== "object") return {};
+      const userTags = parsed[userId];
+      if (!userTags || typeof userTags !== "object") return {};
+      const cleaned: Record<string, string[]> = {};
+      Object.entries(userTags).forEach(([id, tags]) => {
+        const normalized = Array.isArray(tags)
+          ? Array.from(new Set(tags.map((tag) => normalizeCharacterTag(String(tag))).filter(Boolean)))
+          : [];
+        if (normalized.length > 0) cleaned[id] = normalized;
+      });
+      return cleaned;
+    } catch {
+      return {};
+    }
+  };
+
+  const writeCharacterTagsById = (userId: string | null, nextTags: Record<string, string[]>) => {
+    if (!userId) return;
+    try {
+      const raw = localStorage.getItem(CHARACTER_TAGS_KEY);
+      const parsed = raw ? (JSON.parse(raw) as CharacterTagStore) : {};
+      const nextStore: CharacterTagStore = parsed && typeof parsed === "object" ? parsed : {};
+      const cleaned: Record<string, string[]> = {};
+      Object.entries(nextTags).forEach(([id, tags]) => {
+        const normalized = Array.isArray(tags)
+          ? Array.from(new Set(tags.map((tag) => normalizeCharacterTag(String(tag))).filter(Boolean)))
+          : [];
+        if (normalized.length > 0) cleaned[id] = normalized;
+      });
+      nextStore[userId] = cleaned;
+      localStorage.setItem(CHARACTER_TAGS_KEY, JSON.stringify(nextStore));
+    } catch {
+      // ignore local persistence failures
+    }
+  };
+
+  const persistCharacterTags = (updater: (current: Record<string, string[]>) => Record<string, string[]>) => {
+    const userId = activeSessionUserIdRef.current;
+    if (!userId) return;
+    setCharacterTagsById((current) => {
+      const next = updater(current);
+      writeCharacterTagsById(userId, next);
+      return next;
+    });
+  };
+
   const checkCloudExists = async (id: string): Promise<boolean> => {
     try {
       const res = await fetch(`${apiBase}/characters/${id}`, {
@@ -3239,6 +3315,18 @@ export default function App() {
       const summaries = await listCharacters();
       if (activeSessionUserIdRef.current !== ownerUserId) return;
       setCharacterSummaries(summaries);
+      const visibleIds = new Set(summaries.map((entry) => entry.id));
+      const storedTags = readCharacterTagsById(ownerUserId);
+      const filteredTags: Record<string, string[]> = {};
+      Object.entries(storedTags).forEach(([id, tags]) => {
+        if (visibleIds.has(id) && tags.length > 0) filteredTags[id] = tags;
+      });
+      setCharacterTagsById(filteredTags);
+      setCharacterTagDraftById({});
+      setCharacterTagFilter((current) => {
+        if (current === "all") return "all";
+        return Object.values(filteredTags).some((tags) => tags.includes(current)) ? current : "all";
+      });
       const details = await Promise.all(
         summaries.map(async (entry) => {
           try {
@@ -3268,6 +3356,35 @@ export default function App() {
         setCharacterListLoading(false);
       }
     }
+  };
+
+  const updateCharacterTagDraft = (characterId: string, value: string) => {
+    setCharacterTagDraftById((current) => ({ ...current, [characterId]: value }));
+  };
+
+  const addCharacterTag = (characterId: string) => {
+    const raw = characterTagDraftById[characterId] ?? "";
+    const normalized = normalizeCharacterTag(raw);
+    if (!normalized) return;
+    persistCharacterTags((current) => {
+      const nextTags = Array.from(new Set([...(current[characterId] ?? []), normalized]));
+      return { ...current, [characterId]: nextTags };
+    });
+    setCharacterTagDraftById((current) => ({ ...current, [characterId]: "" }));
+  };
+
+  const removeCharacterTag = (characterId: string, tag: string) => {
+    const normalizedTag = normalizeCharacterTag(tag);
+    persistCharacterTags((current) => {
+      const existing = current[characterId] ?? [];
+      const nextTags = existing.filter((entry) => entry !== normalizedTag);
+      if (nextTags.length === 0) {
+        const { [characterId]: _removed, ...rest } = current;
+        return rest;
+      }
+      return { ...current, [characterId]: nextTags };
+    });
+    setCharacterTagFilter((current) => (current === normalizedTag ? "all" : current));
   };
 
   const applyEditorAction = async (action: { type: "add" } | { type: "edit"; id: string; name: string }) => {
@@ -3368,6 +3485,9 @@ export default function App() {
         setUser(null);
         setCharacterSummaries([]);
         setCharacterSheetsById({});
+        setCharacterTagsById({});
+        setCharacterTagDraftById({});
+        setCharacterTagFilter("all");
         setCharacterListError("");
         localStorage.removeItem("ws_auth_session");
         localStorage.removeItem("ws_auth_session_at");
@@ -3759,6 +3879,9 @@ export default function App() {
     if (previousUserId === nextUserId) return;
     setCharacterSummaries([]);
     setCharacterSheetsById({});
+    setCharacterTagsById({});
+    setCharacterTagDraftById({});
+    setCharacterTagFilter("all");
     setCharacterListError("");
     setCharacterListLoading(false);
   }, [user]);
@@ -4365,8 +4488,20 @@ export default function App() {
             <input
               value={characterSearch}
               onChange={(e) => setCharacterSearch(e.target.value)}
-              placeholder="Search by name"
+              placeholder="Search by name or tag"
             />
+            <select
+              value={characterTagFilter}
+              onChange={(e) => setCharacterTagFilter(e.target.value)}
+              aria-label="Filter by tag"
+            >
+              <option value="all">All Lists</option>
+              {availableCharacterTags.map((tag) => (
+                <option key={tag} value={tag}>
+                  {tag}
+                </option>
+              ))}
+            </select>
           </div>
         </section>
         <section className="card cut-corner-padded">
@@ -4387,6 +4522,7 @@ export default function App() {
             </div>
             {sortedFilteredCharacters.map((entry) => {
               const full = characterSheetsById[entry.id];
+              const rowTags = characterTagsById[entry.id] ?? [];
               const shareUrl = `${window.location.origin}/character/${entry.id}`;
               const rowVisibility = entry.visibility === "public" ? "public" : "private";
               const visibilitySaving = characterVisibilitySavingId === entry.id;
@@ -4404,6 +4540,40 @@ export default function App() {
                   <span>{full?.weapons?.[0]?.name ?? "-"}</span>
                   <span>{full?.armour?.name ?? "-"}</span>
                   <div className="inline character-row-actions">
+                    <div className="character-tags-wrap">
+                      <div className="character-tags" aria-label="Character lists">
+                        {rowTags.length > 0 ? (
+                          rowTags.map((tag) => (
+                            <button
+                              key={`${entry.id}-${tag}`}
+                              className="ghost tag-chip"
+                              title="Remove list tag"
+                              onClick={() => removeCharacterTag(entry.id, tag)}
+                            >
+                              {tag}
+                            </button>
+                          ))
+                        ) : (
+                          <span className="muted tag-empty">No lists</span>
+                        )}
+                      </div>
+                      <div className="character-tag-input">
+                        <input
+                          value={characterTagDraftById[entry.id] ?? ""}
+                          onChange={(e) => updateCharacterTagDraft(entry.id, e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key !== "Enter") return;
+                            e.preventDefault();
+                            addCharacterTag(entry.id);
+                          }}
+                          placeholder="Add list (npc, campaign-alpha)"
+                          aria-label="Add list tag"
+                        />
+                        <button className="ghost" onClick={() => addCharacterTag(entry.id)}>
+                          Add
+                        </button>
+                      </div>
+                    </div>
                     <div className="switch-wrap visibility-toggle" aria-label="Character visibility">
                       <label className="switch">
                         <input

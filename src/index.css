@@ -245,7 +245,7 @@ header p {
 
 .character-list-toolbar {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto 1fr minmax(180px, 0.4fr);
   gap: 12px;
   align-items: center;
 }
@@ -309,8 +309,46 @@ header p {
 }
 
 .character-row-actions {
+  display: grid;
+  grid-template-columns: minmax(280px, 1fr) auto auto auto auto;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.character-tags-wrap {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.character-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.tag-chip {
+  padding: 4px 9px;
+  font-size: 0.72rem;
+  border-radius: 999px;
+}
+
+.tag-empty {
+  font-size: 0.76rem;
+}
+
+.character-tag-input {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+  min-width: 0;
+}
+
+.character-tag-input input {
+  min-width: 0;
+  padding: 7px 10px;
+  font-size: 0.8rem;
 }
 
 .copy-link-wrap {
@@ -972,6 +1010,11 @@ button:disabled {
   .character-table-head,
   .character-row {
     grid-template-columns: 1fr;
+  }
+
+  .character-row-actions {
+    grid-template-columns: 1fr;
+    justify-content: stretch;
   }
 }
 
