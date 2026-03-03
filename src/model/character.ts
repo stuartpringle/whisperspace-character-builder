@@ -110,6 +110,7 @@ export type CharacterSheet = {
     gameplayEffects?: string[];
   }>;
   indomitable: boolean;
+  tags?: string[];
   notes: string;
   nanomancy?: {
     primaryField?: "burner" | "physic" | "kinetic";
@@ -156,6 +157,7 @@ export function createBlankCharacter(): CharacterSheet {
     credits: 0,
     feats: [],
     indomitable: false,
+    tags: [],
     notes: "",
     nanomancy: {
       primaryField: undefined,

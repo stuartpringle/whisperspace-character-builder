@@ -23,7 +23,10 @@ function authHeaders(opts?: { includeApiKey?: boolean }) {
   return headers;
 }
 
-export type CharacterSummary = Pick<CharacterSheet, "id" | "name" | "updatedAt">;
+export type CharacterSummary = Pick<CharacterSheet, "id" | "name" | "updatedAt"> & {
+  visibility?: "private" | "public";
+  tags?: string[];
+};
 
 export type SaveResponse =
   | { ok: true; sheet: CharacterSheet }
@@ -45,7 +48,15 @@ export async function listCharacters(): Promise<CharacterSummary[]> {
     credentials: "include",
   });
   if (!res.ok) throw new Error("Failed to list characters");
-  return (await res.json()) as CharacterSummary[];
+  const payload = (await res.json()) as CharacterSummary[];
+  return Array.isArray(payload)
+    ? payload.map((entry) => ({
+        ...entry,
+        tags: Array.isArray(entry?.tags)
+          ? entry.tags.filter((tag): tag is string => typeof tag === "string")
+          : [],
+      }))
+    : [];
 }
 
 export async function fetchCharacter(id: string): Promise<CharacterSheet> {
