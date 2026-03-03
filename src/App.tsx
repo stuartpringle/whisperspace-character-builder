@@ -2210,44 +2210,25 @@ export default function App() {
     }
     const totalPoints = Math.max(0, Math.trunc(Number(randomWizardSkillPoints) || 0));
     const focus = randomWizardFocus;
-    const inherentIds = skillsData.inherent.map((skill) => skill.id);
-    const focusSkillIds = (skillsData.learned[focus] ?? []).map((skill) => skill.id);
-    const offFocusSkillIds = (Object.entries(skillsData.learned) as Array<[LearningFocus, SkillEntry[]]>)
-      .filter(([entryFocus]) => entryFocus !== focus)
-      .flatMap(([, list]) => list.map((skill) => skill.id));
     const nextSkills: Record<string, number> = {};
-    let remaining = totalPoints;
-    const spendFromPool = (pool: string[], maxRank: number, requested: number) => {
-      let left = Math.max(0, requested);
-      while (left > 0) {
-        const candidates = pool.filter((id) => (nextSkills[id] ?? 0) < maxRank);
-        if (candidates.length <= 0) break;
-        const id = pick(candidates);
-        nextSkills[id] = (nextSkills[id] ?? 0) + 1;
-        left -= 1;
-      }
-      return left;
+    const inherentEntries = skillsData.inherent;
+    const focusEntries = skillsData.learned[focus] ?? [];
+    const offFocusEntries = (Object.entries(skillsData.learned) as Array<[LearningFocus, SkillEntry[]]>)
+      .filter(([entryFocus]) => entryFocus !== focus)
+      .flatMap(([, list]) => list);
+    const attributeBiasByFocus: Record<LearningFocus, Record<AttributeKey, number>> = {
+      combat: { phys: 5, ref: 5, ment: 2, soc: 1 },
+      education: { ment: 6, soc: 3, ref: 2, phys: 1 },
+      vehicles: { ref: 5, ment: 4, phys: 3, soc: 1 },
     };
-
-    const focusTargetRatio = focus === "combat" ? 0.72 : 0.62;
-    const focusBudget = Math.min(remaining, Math.round(totalPoints * focusTargetRatio));
-    remaining = spendFromPool(focusSkillIds, MAX_RANK_ON_FOCUS, focusBudget);
-    const inherentBudget = Math.min(remaining, Math.round(totalPoints * 0.2));
-    remaining = spendFromPool(inherentIds, MAX_RANK_INHERENT, inherentBudget);
-
-    let guard = 0;
-    while (remaining > 0 && guard < 10000) {
-      guard += 1;
-      const weighted: Array<{ id: string; max: number; weight: number }> = [];
-      focusSkillIds.forEach((id) => weighted.push({ id, max: MAX_RANK_ON_FOCUS, weight: 5 }));
-      offFocusSkillIds.forEach((id) => weighted.push({ id, max: MAX_RANK_OFF_FOCUS, weight: 2 }));
-      inherentIds.forEach((id) => weighted.push({ id, max: MAX_RANK_INHERENT, weight: 3 }));
-      const candidates = weighted.filter((entry) => (nextSkills[entry.id] ?? 0) < entry.max);
-      if (candidates.length <= 0) break;
-      const totalWeight = candidates.reduce((sum, entry) => sum + entry.weight, 0);
+    const attributeBias = attributeBiasByFocus[focus];
+    const pickWeighted = (candidates: Array<{ id: string; max: number; weight: number }>): boolean => {
+      const viable = candidates.filter((entry) => (nextSkills[entry.id] ?? 0) < entry.max && entry.weight > 0);
+      if (viable.length <= 0) return false;
+      const totalWeight = viable.reduce((sum, entry) => sum + entry.weight, 0);
       let roll = Math.random() * totalWeight;
-      let selected = candidates[candidates.length - 1];
-      for (const candidate of candidates) {
+      let selected = viable[viable.length - 1];
+      for (const candidate of viable) {
         roll -= candidate.weight;
         if (roll <= 0) {
           selected = candidate;
@@ -2255,6 +2236,55 @@ export default function App() {
         }
       }
       nextSkills[selected.id] = (nextSkills[selected.id] ?? 0) + 1;
+      return true;
+    };
+    const spendBudget = (
+      points: number,
+      candidatesFactory: () => Array<{ id: string; max: number; weight: number }>
+    ) => {
+      let left = Math.max(0, points);
+      let guard = 0;
+      while (left > 0 && guard < 20000) {
+        guard += 1;
+        if (!pickWeighted(candidatesFactory())) break;
+        left -= 1;
+      }
+      return left;
+    };
+
+    let remaining = totalPoints;
+    const focusRatio = focus === "combat" ? 0.52 : 0.46;
+    const inherentRatio = focus === "education" ? 0.36 : 0.32;
+    const spendFocus = Math.min(remaining, Math.round(totalPoints * focusRatio));
+    remaining -= spendFocus - spendBudget(
+      spendFocus,
+      () => focusEntries.map((entry) => ({ id: entry.id, max: MAX_RANK_ON_FOCUS, weight: 6 + (attributeBias[entry.attribute] ?? 1) }))
+    );
+
+    const spendInherent = Math.min(remaining, Math.round(totalPoints * inherentRatio));
+    remaining -= spendInherent - spendBudget(
+      spendInherent,
+      () =>
+        inherentEntries.map((entry) => ({
+          id: entry.id,
+          max: MAX_RANK_INHERENT,
+          weight: 2 + (attributeBias[entry.attribute] ?? 1),
+        }))
+    );
+
+    let guard = 0;
+    while (remaining > 0 && guard < 20000) {
+      guard += 1;
+      const blended = [
+        ...focusEntries.map((entry) => ({ id: entry.id, max: MAX_RANK_ON_FOCUS, weight: 5 + (attributeBias[entry.attribute] ?? 1) })),
+        ...inherentEntries.map((entry) => ({ id: entry.id, max: MAX_RANK_INHERENT, weight: 3 + (attributeBias[entry.attribute] ?? 1) })),
+        ...offFocusEntries.map((entry) => ({
+          id: entry.id,
+          max: MAX_RANK_OFF_FOCUS,
+          weight: 1.5 + Math.max(0, (attributeBias[entry.attribute] ?? 1) - 1) * 0.35,
+        })),
+      ];
+      if (!pickWeighted(blended)) break;
       remaining -= 1;
     }
 
@@ -7671,7 +7701,8 @@ export default function App() {
               </div>
             </div>
             <p className="muted">
-              Focused skills receive most of the points; combat focus is weighted most heavily.
+              Focused skills receive most of the points. Inherent skills are also weighted by focus
+              (for example, combat favors PHYS/REF, education favors MENT).
             </p>
             {randomWizardError ? <p className="error">{randomWizardError}</p> : null}
             <div className="inline wrap">
