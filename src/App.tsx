@@ -582,6 +582,8 @@ export default function App() {
   const [characterSortKey, setCharacterSortKey] = useState<CharacterSortKey>("name");
   const [characterSortDirection, setCharacterSortDirection] = useState<SortDirection>("asc");
   const [copiedCharacterId, setCopiedCharacterId] = useState<string | null>(null);
+  const [groupRemovalTarget, setGroupRemovalTarget] = useState<string | null>(null);
+  const [groupRemovalBusy, setGroupRemovalBusy] = useState<boolean>(false);
   const [unsavedPromptOpen, setUnsavedPromptOpen] = useState<boolean>(false);
   const [pendingEditorAction, setPendingEditorAction] = useState<
     null | { type: "add" } | { type: "edit"; id: string; name: string }
@@ -3460,12 +3462,12 @@ export default function App() {
     }
   };
 
-  const saveCharacterTags = async (characterId: string, tags: string[]) => {
+  const saveCharacterTags = async (characterId: string, tags: string[]): Promise<boolean> => {
     const nextTags = normalizeCharacterTags(tags);
     const current = characterSheetsById[characterId];
     if (!current) {
       setCharacterListError("Unable to update groups right now. Reload and try again.");
-      return;
+      return false;
     }
 
     setCharacterListError("");
@@ -3497,11 +3499,11 @@ export default function App() {
             return { ...prev, [characterId]: conflictTags };
           });
           setCharacterListError("Character changed elsewhere. Groups were refreshed to latest.");
-          return;
+          return false;
         }
         setCharacterListError("Failed to update groups.");
         await refreshCharacterList();
-        return;
+        return false;
       }
 
       const persistedTags = normalizeCharacterTags(result.sheet.tags);
@@ -3527,15 +3529,21 @@ export default function App() {
       setCustomCharacterGroups((current) =>
         normalizeCharacterTags([...current, ...persistedTags])
       );
+      return true;
     } catch {
       setCharacterListError("Failed to update groups.");
       await refreshCharacterList();
+      return false;
     }
   };
 
   const addCharacterGroup = () => {
     const normalized = normalizeCharacterTag(characterGroupDraft);
     if (!normalized) return;
+    if (normalized === "ungrouped") {
+      setCharacterListError("Ungrouped is a reserved group name.");
+      return;
+    }
     setCustomCharacterGroups((current) => normalizeCharacterTags([...current, normalized]));
     setCharacterGroupDraft("");
   };
@@ -3544,9 +3552,9 @@ export default function App() {
     const normalizedGroup = normalizeCharacterTag(group);
     if (!normalizedGroup) return;
     const current = characterTagsById[characterId] ?? [];
-    if (current.includes(normalizedGroup)) return;
+    if (current.length === 1 && current[0] === normalizedGroup) return;
     setCustomCharacterGroups((saved) => normalizeCharacterTags([...saved, normalizedGroup]));
-    void saveCharacterTags(characterId, [...current, normalizedGroup]);
+    void saveCharacterTags(characterId, [normalizedGroup]);
   };
 
   const removeAllCharacterGroups = (characterId: string) => {
@@ -3567,6 +3575,32 @@ export default function App() {
     setDraggedCharacterId(null);
     if (!characterId) return;
     removeAllCharacterGroups(characterId);
+  };
+
+  const confirmRemoveGroup = async () => {
+    if (!groupRemovalTarget) return;
+    if (groupRemovalTarget === "ungrouped") return;
+    setGroupRemovalBusy(true);
+    setCharacterListError("");
+    const target = groupRemovalTarget;
+    try {
+      const affectedCharacterIds = characterSummaries
+        .map((entry) => entry.id)
+        .filter((id) => (characterTagsById[id] ?? []).includes(target));
+      for (const id of affectedCharacterIds) {
+        const current = characterTagsById[id] ?? [];
+        const ok = await saveCharacterTags(id, current.filter((group) => group !== target));
+        if (!ok) {
+          setGroupRemovalBusy(false);
+          return;
+        }
+      }
+      setCustomCharacterGroups((current) => current.filter((group) => group !== target));
+      setCharacterGroupFilter((current) => (current === target ? "all" : current));
+      setGroupRemovalTarget(null);
+    } finally {
+      setGroupRemovalBusy(false);
+    }
   };
 
   const applyEditorAction = async (action: { type: "add" } | { type: "edit"; id: string; name: string }) => {
@@ -4763,6 +4797,9 @@ export default function App() {
       characterGroupFilter === "all"
         ? availableCharacterGroups
         : availableCharacterGroups.filter((group) => group === characterGroupFilter);
+    const removeGroupCharacterCount = groupRemovalTarget
+      ? characterSummaries.filter((entry) => (characterTagsById[entry.id] ?? []).includes(groupRemovalTarget)).length
+      : 0;
     return (
       <div className="app">
         {renderHeader(
@@ -4817,38 +4854,6 @@ export default function App() {
           {characterListError ? <p className="error">{characterListError}</p> : null}
           {characterListLoading ? <p className="muted">Loading characters...</p> : null}
           <div className="character-group-sections">
-            {characterGroupFilter === "all" ? (
-              <div
-                className="character-group-section"
-                onDragOver={(event) => event.preventDefault()}
-                onDrop={handleUngroupedDrop}
-              >
-                <div className="character-group-section-head">
-                  <h3>Ungrouped</h3>
-                  <span>{ungroupedCharacters.length}</span>
-                </div>
-                <p className="muted character-group-section-hint">Drop here to remove group membership.</p>
-                <div className="character-table">
-                  <div className="character-table-head">
-                    <button className="ghost" onClick={() => toggleSort("name")}>{sortHeaderLabel("Name", "name")}</button>
-                    <button className="ghost" onClick={() => toggleSort("updatedAt")}>{sortHeaderLabel("Last Saved", "updatedAt")}</button>
-                    <button className="ghost" onClick={() => toggleSort("skillPoints")}>{sortHeaderLabel("Skill Points", "skillPoints")}</button>
-                    <button className="ghost" onClick={() => toggleSort("phys")}>{sortHeaderLabel("Phys", "phys")}</button>
-                    <button className="ghost" onClick={() => toggleSort("ref")}>{sortHeaderLabel("Ref", "ref")}</button>
-                    <button className="ghost" onClick={() => toggleSort("soc")}>{sortHeaderLabel("Soc", "soc")}</button>
-                    <button className="ghost" onClick={() => toggleSort("ment")}>{sortHeaderLabel("Ment", "ment")}</button>
-                    <button className="ghost" onClick={() => toggleSort("weapon")}>{sortHeaderLabel("Weapon", "weapon")}</button>
-                    <button className="ghost" onClick={() => toggleSort("armour")}>{sortHeaderLabel("Armour", "armour")}</button>
-                    <span>Actions</span>
-                  </div>
-                  {ungroupedCharacters.length > 0 ? (
-                    ungroupedCharacters.map((entry) => renderCharacterRow(entry))
-                  ) : (
-                    <p className="muted">No ungrouped characters.</p>
-                  )}
-                </div>
-              </div>
-            ) : null}
             {visibleGroups.map((group) => (
               <div
                 key={group}
@@ -4858,9 +4863,18 @@ export default function App() {
               >
                 <div className="character-group-section-head">
                   <h3>{group}</h3>
-                  <span>{characterGroupMembers[group]?.length ?? 0}</span>
+                  <div className="character-group-section-actions">
+                    <span>{characterGroupMembers[group]?.length ?? 0}</span>
+                    <button
+                      className="ghost danger"
+                      onClick={() => setGroupRemovalTarget(group)}
+                      aria-label={`Remove group ${group}`}
+                      title="Remove group"
+                    >
+                      Remove
+                    </button>
+                  </div>
                 </div>
-                <p className="muted character-group-section-hint">Drop here to assign to this group.</p>
                 <div className="character-table">
                   <div className="character-table-head">
                     <button className="ghost" onClick={() => toggleSort("name")}>{sortHeaderLabel("Name", "name")}</button>
@@ -4882,12 +4896,77 @@ export default function App() {
                 </div>
               </div>
             ))}
+            <div
+              className="character-group-section"
+              onDragOver={(event) => event.preventDefault()}
+              onDrop={handleUngroupedDrop}
+            >
+              <div className="character-group-section-head">
+                <h3>Ungrouped</h3>
+                <div className="character-group-section-actions">
+                  <span>{ungroupedCharacters.length}</span>
+                </div>
+              </div>
+              <div className="character-table">
+                <div className="character-table-head">
+                  <button className="ghost" onClick={() => toggleSort("name")}>{sortHeaderLabel("Name", "name")}</button>
+                  <button className="ghost" onClick={() => toggleSort("updatedAt")}>{sortHeaderLabel("Last Saved", "updatedAt")}</button>
+                  <button className="ghost" onClick={() => toggleSort("skillPoints")}>{sortHeaderLabel("Skill Points", "skillPoints")}</button>
+                  <button className="ghost" onClick={() => toggleSort("phys")}>{sortHeaderLabel("Phys", "phys")}</button>
+                  <button className="ghost" onClick={() => toggleSort("ref")}>{sortHeaderLabel("Ref", "ref")}</button>
+                  <button className="ghost" onClick={() => toggleSort("soc")}>{sortHeaderLabel("Soc", "soc")}</button>
+                  <button className="ghost" onClick={() => toggleSort("ment")}>{sortHeaderLabel("Ment", "ment")}</button>
+                  <button className="ghost" onClick={() => toggleSort("weapon")}>{sortHeaderLabel("Weapon", "weapon")}</button>
+                  <button className="ghost" onClick={() => toggleSort("armour")}>{sortHeaderLabel("Armour", "armour")}</button>
+                  <span>Actions</span>
+                </div>
+                {ungroupedCharacters.length > 0 ? (
+                  ungroupedCharacters.map((entry) => renderCharacterRow(entry))
+                ) : (
+                  <p className="muted">No ungrouped characters.</p>
+                )}
+              </div>
+            </div>
+            <p className="muted character-groups-drop-help">Drag and drop a character row to change its group.</p>
             {characterGroupFilter !== "all" && visibleGroups.length === 0 ? (
               <p className="muted">This group does not exist yet.</p>
             ) : null}
           </div>
         </section>
         {renderFooter()}
+      {groupRemovalTarget ? (
+          <div
+            className="modal"
+            onPointerDown={handleModalBackdropPointerDown}
+            onPointerUp={(event) => handleModalBackdropPointerUp(event, () => !groupRemovalBusy && setGroupRemovalTarget(null))}
+            onPointerCancel={handleModalBackdropPointerCancel}
+          >
+            <div className="modal-card cut-corner-padded" onClick={(event) => event.stopPropagation()}>
+              <div className="modal-header">
+                <h2>Remove Group</h2>
+                <button className="ghost" onClick={() => setGroupRemovalTarget(null)} disabled={groupRemovalBusy}>
+                  Close
+                </button>
+              </div>
+              <p className="muted">
+                Remove group <strong>{groupRemovalTarget}</strong>?
+              </p>
+              <p className="muted">
+                {removeGroupCharacterCount > 0
+                  ? `${removeGroupCharacterCount} character(s) currently in this group will become ungrouped.`
+                  : "No characters are currently in this group."}
+              </p>
+              <div className="inline wrap">
+                <button className="ghost" onClick={() => setGroupRemovalTarget(null)} disabled={groupRemovalBusy}>
+                  Cancel
+                </button>
+                <button className="ghost danger" onClick={() => void confirmRemoveGroup()} disabled={groupRemovalBusy}>
+                  {groupRemovalBusy ? "Removing..." : "Remove Group"}
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
       {unsavedPromptOpen ? (
           <div
             className="modal"
