@@ -46,10 +46,22 @@ One-time install:
 codex mcp add playwright -- npx -y @playwright/mcp@latest
 ```
 
+Optional (recommended when debugging Character API/DB state):
+- `database-explorer` (MySQL MCP)
+
+Important gotcha:
+- `@berthojoris/mcp-mysql-server` requires a MySQL connection URL as its first argument. If omitted, MCP startup fails during initialize handshake.
+
+Example install:
+```bash
+codex mcp add database-explorer -- bash -lc 'set -euo pipefail; if [ -f /hdd/sites/stuartpringle/whisperspace-rules-api/.env ]; then set -a; . /hdd/sites/stuartpringle/whisperspace-rules-api/.env; set +a; elif [ -f /hdd/sites/stuartpringle/whisperspace/.env ]; then set -a; . /hdd/sites/stuartpringle/whisperspace/.env; set +a; else echo "No Whisperspace .env found" >&2; exit 1; fi; MYSQL_URL="mysql://${DB_USERNAME}:${DB_PASSWORD}@${DB_HOST}:${DB_PORT}/${DB_DATABASE}"; npx -y @berthojoris/mcp-mysql-server "$MYSQL_URL" "list,read,utility"'
+```
+
 Verify:
 ```bash
 codex mcp list
 codex mcp get playwright --json
+codex mcp get database-explorer --json
 ```
 
 Project check:
