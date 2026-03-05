@@ -7,6 +7,7 @@ import { validateCharacterRecordV1 } from "./model/validate";
 import { clearDraft, loadDraft, saveDraft } from "./storage/local";
 import { downloadCharacter, readCharacterFile } from "./storage/transfer";
 import { deleteCharacter, fetchCharacter, listCharacters, saveCharacter } from "./storage/remote";
+import { getAuthSessionViaPlatformClient } from "./platform/client";
 import {
   createMathRollProvider,
   ModularDiceRoller,
@@ -900,14 +901,7 @@ export default function App() {
       }
     }
     try {
-      const res = await fetch(`${apiBase}/auth/session`, { credentials: "include" });
-      if (!res.ok) {
-        setUser(null);
-        localStorage.removeItem("ws_auth_session");
-        localStorage.removeItem("ws_auth_session_at");
-        return;
-      }
-      const payload = (await res.json()) as {
+      const payload = (await getAuthSessionViaPlatformClient(apiBase)) as {
         user: AuthUser | null;
         characterLimit?: number;
         limits?: { characterLimit?: number; maxCharacters?: number; characters?: number };

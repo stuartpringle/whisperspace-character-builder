@@ -41,7 +41,8 @@ npm run dev
 
 ## Notes
 
-- Uses `@whisperspace/sdk` for API access.
+- Uses `/sdk` for API access.
+- ECO-005 migration (phase 1): auth session fetch and character-list fetch now route through a builder platform adapter that prefers SDK `createPlatformClient` when available (`src/platform/client.ts`) and falls back to direct Character API requests for backward compatibility.
 
 ## Design Goals & Status
 

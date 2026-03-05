@@ -1,4 +1,5 @@
 import type { CharacterSheet } from "../model/character";
+import { listCharactersViaPlatformClient } from "../platform/client";
 import { CHARACTER_API_BASE } from "../model/api";
 import { validateCharacterRecordV1 } from "../model/validate";
 
@@ -43,20 +44,13 @@ export type AdminListResponse = {
 };
 
 export async function listCharacters(): Promise<CharacterSummary[]> {
-  const res = await fetch(`${API_BASE}/characters`, {
-    headers: authHeaders(),
-    credentials: "include",
-  });
-  if (!res.ok) throw new Error("Failed to list characters");
-  const payload = (await res.json()) as CharacterSummary[];
-  return Array.isArray(payload)
-    ? payload.map((entry) => ({
-        ...entry,
-        tags: Array.isArray(entry?.tags)
-          ? entry.tags.filter((tag): tag is string => typeof tag === "string")
-          : [],
-      }))
-    : [];
+  const payload = await listCharactersViaPlatformClient(API_BASE);
+  return payload.map((entry) => ({
+    ...entry,
+    tags: Array.isArray(entry?.tags)
+      ? entry.tags.filter((tag): tag is string => typeof tag === "string")
+      : [],
+  }));
 }
 
 export async function fetchCharacter(id: string): Promise<CharacterSheet> {
