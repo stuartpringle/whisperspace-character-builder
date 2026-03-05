@@ -1,12 +1,16 @@
 import type { CharacterSheet } from "../model/character";
-import { listCharactersViaPlatformClient } from "../platform/client";
+import {
+  fetchCharacterViaPlatformClient,
+  listCharactersViaPlatformClient,
+  saveCharacterViaPlatformClient,
+} from "../platform/client";
 import { CHARACTER_API_BASE } from "../model/api";
 import { validateCharacterRecordV1 } from "../model/validate";
 
 const API_BASE =
   (import.meta as any).env?.VITE_CHARACTER_API_BASE || CHARACTER_API_BASE;
 
-function authHeaders(opts?: { includeApiKey?: boolean }) {
+function authHeaders(opts?: { includeApiKey?: boolean; includeCsrf?: boolean }) {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
   };
@@ -14,12 +18,14 @@ function authHeaders(opts?: { includeApiKey?: boolean }) {
     const apiKey = localStorage.getItem("ws_character_api_key");
     if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
   }
-  const csrf = document.cookie
-    .split(";")
-    .map((part) => part.trim())
-    .find((part) => part.startsWith("ws_csrf="));
-  if (csrf) {
-    headers["X-CSRF-Token"] = decodeURIComponent(csrf.split("=").slice(1).join("="));
+  if (opts?.includeCsrf) {
+    const csrf = document.cookie
+      .split(";")
+      .map((part) => part.trim())
+      .find((part) => part.startsWith("ws_csrf="));
+    if (csrf) {
+      headers["X-CSRF-Token"] = decodeURIComponent(csrf.split("=").slice(1).join("="));
+    }
   }
   return headers;
 }
@@ -54,12 +60,7 @@ export async function listCharacters(): Promise<CharacterSummary[]> {
 }
 
 export async function fetchCharacter(id: string): Promise<CharacterSheet> {
-  const res = await fetch(`${API_BASE}/characters/${id}`, {
-    headers: authHeaders(),
-    credentials: "include",
-  });
-  if (!res.ok) throw new Error("Failed to load character");
-  return (await res.json()) as CharacterSheet;
+  return fetchCharacterViaPlatformClient(id, API_BASE);
 }
 
 export async function saveCharacter(
@@ -84,34 +85,22 @@ export async function saveCharacter(
   if (!validation.ok) {
     return { ok: false, error: `validation_failed: ${validation.errors[0]}` };
   }
+
   const useOptimisticLock = opts?.useOptimisticLock ?? true;
-  const params = new URLSearchParams();
-  if (opts?.force) params.set("force", "1");
-  if (opts?.visibility) params.set("visibility", opts.visibility);
-  const query = params.toString();
-  const res = await fetch(`${API_BASE}/characters/${sanitized.id}${query ? `?${query}` : ""}`, {
-    method: "PUT",
-    headers: {
-      ...authHeaders(),
-      ...(useOptimisticLock && sanitized.updatedAt
-        ? { "If-Unmodified-Since": sanitized.updatedAt }
-        : {}),
-    },
-    credentials: "include",
-    body: JSON.stringify(sanitized),
+  const csrfHeader = authHeaders({ includeCsrf: true });
+
+  return saveCharacterViaPlatformClient(sanitized, {
+    apiBase: API_BASE,
+    visibility: opts?.visibility,
+    csrfToken: csrfHeader["X-CSRF-Token"],
+    ifUnmodifiedSince: useOptimisticLock ? sanitized.updatedAt : undefined,
   });
-  if (res.status === 409) {
-    const payload = await res.json();
-    return { ok: false, error: "conflict", conflict: payload?.current as CharacterSheet };
-  }
-  if (!res.ok) throw new Error("Failed to save character");
-  return { ok: true, sheet: (await res.json()) as CharacterSheet };
 }
 
 export async function deleteCharacter(id: string): Promise<void> {
   const res = await fetch(`${API_BASE}/characters/${id}`, {
     method: "DELETE",
-    headers: authHeaders(),
+    headers: authHeaders({ includeCsrf: true }),
     credentials: "include",
   });
   if (!res.ok) throw new Error("Failed to delete character");

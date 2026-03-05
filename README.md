@@ -42,7 +42,7 @@ npm run dev
 ## Notes
 
 - Uses `/sdk` for API access.
-- ECO-005 migration (phase 1): auth session fetch and character-list fetch now route through a builder platform adapter that prefers SDK `createPlatformClient` when available (`src/platform/client.ts`) and falls back to direct Character API requests for backward compatibility.
+- ECO-005 migration (phase 2): auth session, character list, character detail fetch, and character save paths now route through a builder platform adapter that prefers SDK `createPlatformClient` when available (`src/platform/client.ts`) and falls back to direct Character API requests where needed for backward compatibility and conflict-safe save behavior.
 
 ## Design Goals & Status
 

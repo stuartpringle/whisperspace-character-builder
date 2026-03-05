@@ -13,9 +13,14 @@ export type BuilderCharacterSummary = Pick<CharacterSheet, "id" | "name" | "upda
   tags?: string[];
 };
 
+export type BuilderSaveResult =
+  | { ok: true; sheet: CharacterSheet }
+  | { ok: false; error: string; conflict?: CharacterSheet };
+
 type PlatformClientLike = {
   getAuthSession?: () => Promise<unknown>;
   listCharacters?: () => Promise<unknown>;
+  getCharacter?: (id: string) => Promise<unknown>;
 };
 
 let sdkClientFactoryPromise: Promise<((opts: any) => PlatformClientLike) | null> | null = null;
@@ -42,8 +47,11 @@ async function loadSdkClientFactory(): Promise<((opts: any) => PlatformClientLik
   return sdkClientFactoryPromise;
 }
 
-async function fetchJson(url: string): Promise<unknown> {
-  const res = await fetch(url, { credentials: "include" });
+async function fetchJson(url: string, init?: RequestInit): Promise<unknown> {
+  const res = await fetch(url, {
+    credentials: "include",
+    ...(init ?? {}),
+  });
   if (!res.ok) {
     throw new Error(`Request failed (${res.status})`);
   }
@@ -106,4 +114,63 @@ export async function listCharactersViaPlatformClient(apiBase?: string): Promise
 
   const payload = await fetchJson(`${normalizedBase}/characters`);
   return toSummaryArray(payload);
+}
+
+export async function fetchCharacterViaPlatformClient(
+  id: string,
+  apiBase?: string
+): Promise<CharacterSheet> {
+  const normalizedBase = normalizeCharacterApiBase(apiBase);
+  const factory = await loadSdkClientFactory();
+
+  if (factory) {
+    const client = factory({ characterApiBase: normalizedBase, credentials: "include" });
+    if (typeof client.getCharacter === "function") {
+      return (await client.getCharacter(id)) as CharacterSheet;
+    }
+  }
+
+  return (await fetchJson(`${normalizedBase}/characters/${encodeURIComponent(id)}`)) as CharacterSheet;
+}
+
+export async function saveCharacterViaPlatformClient(
+  sheet: CharacterSheet,
+  opts?: {
+    apiBase?: string;
+    visibility?: "private" | "public";
+    ifUnmodifiedSince?: string;
+    csrfToken?: string;
+  }
+): Promise<BuilderSaveResult> {
+  const normalizedBase = normalizeCharacterApiBase(opts?.apiBase);
+  const params = new URLSearchParams();
+  if (opts?.visibility) params.set("visibility", opts.visibility);
+  const query = params.toString();
+
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  if (opts?.csrfToken) headers["X-CSRF-Token"] = opts.csrfToken;
+  if (opts?.ifUnmodifiedSince) headers["If-Unmodified-Since"] = opts.ifUnmodifiedSince;
+
+  const res = await fetch(
+    `${normalizedBase}/characters/${encodeURIComponent(sheet.id)}${query ? `?${query}` : ""}`,
+    {
+      method: "PUT",
+      headers,
+      credentials: "include",
+      body: JSON.stringify(sheet),
+    }
+  );
+
+  if (res.status === 409) {
+    const payload = (await res.json().catch(() => ({}))) as { current?: CharacterSheet };
+    return { ok: false, error: "conflict", conflict: payload.current };
+  }
+
+  if (!res.ok) {
+    throw new Error("Failed to save character");
+  }
+
+  return { ok: true, sheet: (await res.json()) as CharacterSheet };
 }
