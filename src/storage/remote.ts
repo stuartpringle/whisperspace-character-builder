@@ -1,5 +1,6 @@
 import type { CharacterSheet } from "../model/character";
 import {
+  deleteCharacterViaPlatformClient,
   fetchCharacterViaPlatformClient,
   listCharactersViaPlatformClient,
   saveCharacterViaPlatformClient,
@@ -98,12 +99,11 @@ export async function saveCharacter(
 }
 
 export async function deleteCharacter(id: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/characters/${id}`, {
-    method: "DELETE",
-    headers: authHeaders({ includeCsrf: true }),
-    credentials: "include",
+  const csrfHeader = authHeaders({ includeCsrf: true });
+  await deleteCharacterViaPlatformClient(id, {
+    apiBase: API_BASE,
+    csrfToken: csrfHeader["X-CSRF-Token"],
   });
-  if (!res.ok) throw new Error("Failed to delete character");
 }
 
 export async function adminListCharacters(): Promise<AdminListResponse> {

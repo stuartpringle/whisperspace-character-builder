@@ -13,14 +13,28 @@ export type BuilderCharacterSummary = Pick<CharacterSheet, "id" | "name" | "upda
   tags?: string[];
 };
 
+export type BuilderAuthAction = "signup" | "login";
+
+export type BuilderAuthResult = {
+  user?: { id: string; email: string };
+  error?: string;
+};
+
+export type BuilderPasswordActionResult = {
+  ok?: boolean;
+  error?: string;
+};
+
 export type BuilderSaveResult =
   | { ok: true; sheet: CharacterSheet }
   | { ok: false; error: string; conflict?: CharacterSheet };
 
 type PlatformClientLike = {
   getAuthSession?: () => Promise<unknown>;
+  getAuthCsrf?: () => Promise<unknown>;
   listCharacters?: () => Promise<unknown>;
   getCharacter?: (id: string) => Promise<unknown>;
+  deleteCharacter?: (id: string, csrfToken?: string) => Promise<unknown>;
 };
 
 let sdkClientFactoryPromise: Promise<((opts: any) => PlatformClientLike) | null> | null = null;
@@ -47,7 +61,7 @@ async function loadSdkClientFactory(): Promise<((opts: any) => PlatformClientLik
   return sdkClientFactoryPromise;
 }
 
-async function fetchJson(url: string, init?: RequestInit): Promise<unknown> {
+async function requestJson(url: string, init?: RequestInit): Promise<unknown> {
   const res = await fetch(url, {
     credentials: "include",
     ...(init ?? {}),
@@ -55,7 +69,22 @@ async function fetchJson(url: string, init?: RequestInit): Promise<unknown> {
   if (!res.ok) {
     throw new Error(`Request failed (${res.status})`);
   }
+  if (res.status === 204) return {};
   return res.json();
+}
+
+async function requestJsonAllowError(url: string, init?: RequestInit): Promise<{ res: Response; payload: any }> {
+  const res = await fetch(url, {
+    credentials: "include",
+    ...(init ?? {}),
+  });
+  let payload: any = {};
+  try {
+    payload = await res.json();
+  } catch {
+    payload = {};
+  }
+  return { res, payload };
 }
 
 function toSummaryArray(payload: unknown): BuilderCharacterSummary[] {
@@ -91,13 +120,71 @@ export async function getAuthSessionViaPlatformClient(apiBase?: string): Promise
     }
   }
 
-  const payload = (await fetchJson(`${normalizedBase}/auth/session`)) as BuilderAuthSession;
+  const payload = (await requestJson(`${normalizedBase}/auth/session`)) as BuilderAuthSession;
   return {
     user: payload?.user ?? null,
     csrfToken: payload?.csrfToken,
     characterLimit: payload?.characterLimit,
     limits: payload?.limits,
   };
+}
+
+export async function authActionViaPlatformClient(
+  mode: BuilderAuthAction,
+  email: string,
+  password: string,
+  apiBase?: string
+): Promise<{ ok: boolean; payload: BuilderAuthResult }> {
+  const normalizedBase = normalizeCharacterApiBase(apiBase);
+  const { res, payload } = await requestJsonAllowError(`${normalizedBase}/auth/${mode}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  return { ok: res.ok && !payload?.error, payload };
+}
+
+export async function logoutViaPlatformClient(
+  apiBase?: string,
+  csrfToken?: string
+): Promise<boolean> {
+  const normalizedBase = normalizeCharacterApiBase(apiBase);
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
+
+  const res = await fetch(`${normalizedBase}/auth/logout`, {
+    method: "POST",
+    headers,
+    credentials: "include",
+  });
+  return res.ok;
+}
+
+export async function passwordRequestViaPlatformClient(
+  email: string,
+  apiBase?: string
+): Promise<{ ok: boolean; payload: BuilderPasswordActionResult }> {
+  const normalizedBase = normalizeCharacterApiBase(apiBase);
+  const { res, payload } = await requestJsonAllowError(`${normalizedBase}/auth/password/request`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email }),
+  });
+  return { ok: res.ok && !payload?.error, payload };
+}
+
+export async function passwordResetViaPlatformClient(
+  token: string,
+  newPassword: string,
+  apiBase?: string
+): Promise<{ ok: boolean; payload: BuilderPasswordActionResult }> {
+  const normalizedBase = normalizeCharacterApiBase(apiBase);
+  const { res, payload } = await requestJsonAllowError(`${normalizedBase}/auth/password/reset`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token, newPassword }),
+  });
+  return { ok: res.ok && !payload?.error, payload };
 }
 
 export async function listCharactersViaPlatformClient(apiBase?: string): Promise<BuilderCharacterSummary[]> {
@@ -112,7 +199,7 @@ export async function listCharactersViaPlatformClient(apiBase?: string): Promise
     }
   }
 
-  const payload = await fetchJson(`${normalizedBase}/characters`);
+  const payload = await requestJson(`${normalizedBase}/characters`);
   return toSummaryArray(payload);
 }
 
@@ -130,7 +217,7 @@ export async function fetchCharacterViaPlatformClient(
     }
   }
 
-  return (await fetchJson(`${normalizedBase}/characters/${encodeURIComponent(id)}`)) as CharacterSheet;
+  return (await requestJson(`${normalizedBase}/characters/${encodeURIComponent(id)}`)) as CharacterSheet;
 }
 
 export async function saveCharacterViaPlatformClient(
@@ -173,4 +260,32 @@ export async function saveCharacterViaPlatformClient(
   }
 
   return { ok: true, sheet: (await res.json()) as CharacterSheet };
+}
+
+export async function deleteCharacterViaPlatformClient(
+  id: string,
+  opts?: { apiBase?: string; csrfToken?: string }
+): Promise<void> {
+  const normalizedBase = normalizeCharacterApiBase(opts?.apiBase);
+  const factory = await loadSdkClientFactory();
+
+  if (factory) {
+    const client = factory({ characterApiBase: normalizedBase, credentials: "include" });
+    if (typeof client.deleteCharacter === "function") {
+      await client.deleteCharacter(id, opts?.csrfToken);
+      return;
+    }
+  }
+
+  const headers: Record<string, string> = {};
+  if (opts?.csrfToken) headers["X-CSRF-Token"] = opts.csrfToken;
+
+  const res = await fetch(`${normalizedBase}/characters/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    headers,
+    credentials: "include",
+  });
+  if (!res.ok) {
+    throw new Error("Failed to delete character");
+  }
 }

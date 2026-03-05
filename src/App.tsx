@@ -7,7 +7,13 @@ import { validateCharacterRecordV1 } from "./model/validate";
 import { clearDraft, loadDraft, saveDraft } from "./storage/local";
 import { downloadCharacter, readCharacterFile } from "./storage/transfer";
 import { deleteCharacter, fetchCharacter, listCharacters, saveCharacter } from "./storage/remote";
-import { getAuthSessionViaPlatformClient } from "./platform/client";
+import {
+  authActionViaPlatformClient,
+  getAuthSessionViaPlatformClient,
+  logoutViaPlatformClient,
+  passwordRequestViaPlatformClient,
+  passwordResetViaPlatformClient,
+} from "./platform/client";
 import {
   createMathRollProvider,
   ModularDiceRoller,
@@ -3883,14 +3889,14 @@ export default function App() {
     setAuthError("");
     setAuthLoading(true);
     try {
-      const res = await fetch(`${apiBase}/auth/${authMode}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ email: authEmail, password: authPassword }),
-      });
-      const payload = (await res.json()) as { user?: AuthUser; error?: string };
-      if (!res.ok || payload.error) {
+      const result = await authActionViaPlatformClient(
+        authMode as "signup" | "login",
+        authEmail,
+        authPassword,
+        apiBase
+      );
+      const payload = result.payload as { user?: AuthUser; error?: string };
+      if (!result.ok || payload.error) {
         setAuthError(payload.error || "auth_failed");
       } else {
         const postLoginAction = authPostLoginAction;
@@ -3917,12 +3923,9 @@ export default function App() {
   const handleLogout = async () => {
     setAuthError("");
     try {
-      const res = await fetch(`${apiBase}/auth/logout`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...csrfHeader() },
-        credentials: "include",
-      });
-      if (res.ok) {
+      const token = csrfHeader()["X-CSRF-Token"];
+      const ok = await logoutViaPlatformClient(apiBase, token);
+      if (ok) {
         setUser(null);
         setCharacterSummaries([]);
         setCharacterSheetsById({});
@@ -3945,14 +3948,9 @@ export default function App() {
     setAuthError("");
     setAuthLoading(true);
     try {
-      const res = await fetch(`${apiBase}/auth/password/request`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ email: resetEmail }),
-      });
-      const payload = (await res.json()) as { ok?: boolean; error?: string };
-      if (!res.ok || payload.error) {
+      const result = await passwordRequestViaPlatformClient(resetEmail, apiBase);
+      const payload = result.payload as { ok?: boolean; error?: string };
+      if (!result.ok || payload.error) {
         setAuthError(payload.error || "reset_request_failed");
       } else {
         setAuthError("reset_email_sent");
@@ -4029,14 +4027,13 @@ export default function App() {
     setAuthError("");
     setAuthLoading(true);
     try {
-      const res = await fetch(`${apiBase}/auth/password/reset`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ token: resetToken, newPassword: resetPassword }),
-      });
-      const payload = (await res.json()) as { ok?: boolean; error?: string };
-      if (!res.ok || payload.error) {
+      const result = await passwordResetViaPlatformClient(
+        resetToken,
+        resetPassword,
+        apiBase
+      );
+      const payload = result.payload as { ok?: boolean; error?: string };
+      if (!result.ok || payload.error) {
         setAuthError(payload.error || "reset_failed");
       } else {
         setAuthError("password_reset_ok");
