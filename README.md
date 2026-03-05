@@ -34,6 +34,29 @@ npm run build
 npm run dev
 ```
 
+## Codex MCP Prerequisites
+
+Codex MCP servers are machine-level runtime config (`~/.codex`), not repo files.
+
+Required MCPs for this repo:
+- `playwright`
+
+One-time install:
+```bash
+codex mcp add playwright -- npx -y @playwright/mcp@latest
+```
+
+Verify:
+```bash
+codex mcp list
+codex mcp get playwright --json
+```
+
+Project check:
+```bash
+bash scripts/check-mcp.sh
+```
+
 ## Hosting
 - Target: `https://builder.whisperspace.com/`
 - Build output: `dist/`
@@ -42,7 +65,7 @@ npm run dev
 ## Notes
 
 - Uses `/sdk` for API access.
-- ECO-005 migration (phase 2): auth session, character list, character detail fetch, and character save paths now route through a builder platform adapter that prefers SDK `createPlatformClient` when available (`src/platform/client.ts`) and falls back to direct Character API requests where needed for backward compatibility and conflict-safe save behavior.
+- ECO-005 migration (phase 3): auth session, auth POST flows (signup/login/logout/password request/reset), character list, character detail fetch, character save, and character delete now route through a builder platform adapter that prefers SDK `createPlatformClient` when available (`src/platform/client.ts`) and falls back to direct Character API requests where needed for backward compatibility and conflict-safe save behavior.
 
 ## Design Goals & Status
 
