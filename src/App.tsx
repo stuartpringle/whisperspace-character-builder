@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPlatformClient } from "@whisperspace/sdk/platform-client";
  
 import type { AttributeKey, BuilderStep, CharacterSheet } from "./model/character";
 import { createBlankCharacter, updateTimestamp } from "./model/character";
@@ -496,6 +497,16 @@ export default function App() {
     () => (import.meta as any).env?.VITE_CHARACTER_API_BASE || CHARACTER_API_BASE,
     []
   );
+  const platformClient = useMemo(
+    () =>
+      createPlatformClient({
+        rulesApiBase: rulesBase,
+        calcApiBase: calcBase,
+        characterApiBase: apiBase,
+        credentials: "include",
+      }),
+    [apiBase, calcBase, rulesBase]
+  );
   const [sheet, setSheet] = useState<CharacterSheet>(() => loadDraft() ?? createBlankCharacter());
   const [step, setStep] = useState<BuilderStep>("origin");
   const nanomancyUnlocked = useMemo(() => hasNanomancyFeat(sheet), [sheet]);
@@ -753,8 +764,8 @@ export default function App() {
       }
     }
 
-    fetch(`${rulesBase}/meta.json`)
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("bad response"))))
+    platformClient
+      .getRulesMeta()
       .then((meta) => {
         if (!active) return;
         setApiStatus(`rules v${meta.version}`);
@@ -770,7 +781,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [platformClient]);
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -1034,8 +1045,8 @@ export default function App() {
       }
     }
 
-    fetch(`${rulesBase}/rules.json`)
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("bad response"))))
+    platformClient
+      .getRulesJson()
       .then((data) => {
         if (!active) return;
         localStorage.setItem("ws_rules_rules_json", JSON.stringify(data));
@@ -1099,7 +1110,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [platformClient]);
 
   useEffect(() => {
     let active = true;
@@ -1125,14 +1136,12 @@ export default function App() {
       }
     }
 
-    fetch(`${rulesBase}/skills.json`)
-      .then((res) =>
-        res.ok ? (res.json() as Promise<SkillsData>) : Promise.reject(new Error("bad response"))
-      )
+    platformClient
+      .getRulesAsset("skills.json")
       .then((data) => {
         if (!active) return;
         localStorage.setItem("ws_rules_skills_json", JSON.stringify(data));
-        setSkillsData(data);
+        setSkillsData(data as SkillsData);
         setSkillsStatus("ready");
         setRulesCacheNote("");
       })
@@ -1143,12 +1152,12 @@ export default function App() {
         if (skillsData) setRulesCacheNote("Can't connect to Rules API; using cached data.");
       });
 
-    fetch(`${rulesBase}/skill_tooltips.json`)
-      .then((res) => (res.ok ? (res.json() as Promise<SkillTooltips>) : Promise.reject(new Error("bad response"))))
+    platformClient
+      .getRulesAsset("skill_tooltips.json")
       .then((tooltips) => {
         if (!active) return;
         localStorage.setItem("ws_rules_skill_tooltips_json", JSON.stringify(tooltips));
-        setSkillTooltips(tooltips);
+        setSkillTooltips(tooltips as SkillTooltips);
       })
       .catch(() => {
         // keep skills usable even if tooltip file is unavailable
@@ -1169,14 +1178,13 @@ export default function App() {
       }
     }
 
-    fetch(`${rulesBase}/weapon_keywords.json`)
-      .then((res) =>
-        res.ok ? (res.json() as Promise<WeaponKeywordsData>) : Promise.reject(new Error("bad response"))
-      )
+    platformClient
+      .getRulesAsset("weapon_keywords.json")
       .then((payload) => {
         if (!active) return;
         localStorage.setItem("ws_rules_weapon_keywords_json", JSON.stringify(payload));
-        const map = (payload.keywords ?? []).reduce<Record<string, string>>((acc: Record<string, string>, entry: { name?: string; description?: string }) => {
+        const typedPayload = payload as WeaponKeywordsData;
+        const map = (typedPayload.keywords ?? []).reduce<Record<string, string>>((acc: Record<string, string>, entry: { name?: string; description?: string }) => {
           const key = String(entry?.name ?? "").trim();
           if (key) acc[key] = String(entry?.description ?? "").trim();
           return acc;
@@ -1189,7 +1197,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [platformClient, skillsData]);
 
   useEffect(() => {
     let active = true;
@@ -1208,24 +1216,12 @@ export default function App() {
     }
 
     Promise.all([
-      fetch(`${rulesBase}/items.json`).then((res) =>
-        res.ok ? (res.json() as Promise<ItemsData>) : Promise.reject(new Error("bad response"))
-      ),
-      fetch(`${rulesBase}/cyberware.json`).then((res) =>
-        res.ok ? (res.json() as Promise<CyberwareData>) : Promise.reject(new Error("bad response"))
-      ),
-      fetch(`${rulesBase}/narcotics.json`).then((res) =>
-        res.ok ? (res.json() as Promise<NarcoticsData>) : Promise.reject(new Error("bad response"))
-      ),
-      fetch(`${rulesBase}/hacking_gear.json`).then((res) =>
-        res.ok ? (res.json() as Promise<HackingGearData>) : Promise.reject(new Error("bad response"))
-      ),
-      fetch(`${rulesBase}/weapons.json`).then((res) =>
-        res.ok ? (res.json() as Promise<WeaponsData>) : Promise.reject(new Error("bad response"))
-      ),
-      fetch(`${rulesBase}/armour.json`).then((res) =>
-        res.ok ? (res.json() as Promise<ArmourData>) : Promise.reject(new Error("bad response"))
-      ),
+      platformClient.getRulesAsset("items.json") as Promise<ItemsData>,
+      platformClient.getRulesAsset("cyberware.json") as Promise<CyberwareData>,
+      platformClient.getRulesAsset("narcotics.json") as Promise<NarcoticsData>,
+      platformClient.getRulesAsset("hacking_gear.json") as Promise<HackingGearData>,
+      platformClient.getRulesAsset("weapons.json") as Promise<WeaponsData>,
+      platformClient.getRulesAsset("armour.json") as Promise<ArmourData>,
     ])
       .then(([items, cyberware, narcotics, hacking, weapons, armour]) => {
         if (!active) return;
@@ -1256,7 +1252,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [gearData, gearPickName, weaponPickId, armourPickId, platformClient]);
 
   useEffect(() => {
     saveDraft(sheet);
@@ -1345,29 +1341,23 @@ export default function App() {
           ...collectEffects(sheet.armour?.gameplayEffects),
           ...(sheet.feats ?? []).flatMap((feat) => collectEffects(feat.gameplayEffects)),
         ];
-        const res = await fetch(`${calcBase}/validate-sheet`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            sheet: {
-              ...sheet,
-              learningFocus: sheet.learningFocus ?? "combat",
-              skillPoints: sheet.skillPoints ?? 0,
-            },
-            learnedByFocus: skillsData.learned,
-            inherentSkills: skillsData.inherent,
-            maxRankInherent: MAX_RANK_INHERENT,
-            maxRankOnFocus: MAX_RANK_ON_FOCUS,
-            maxRankOffFocus: MAX_RANK_OFF_FOCUS,
-            gameplayEffects,
-            weapons: normalizedWeapons,
-            armour: normalizedArmour,
-            items: normalizedItems,
-            feats: normalizedFeats,
-          }),
-        });
-        if (!res.ok) throw new Error("bad response");
-        const data = (await res.json()) as {
+        const data = (await platformClient.calcPost("validate-sheet", {
+          sheet: {
+            ...sheet,
+            learningFocus: sheet.learningFocus ?? "combat",
+            skillPoints: sheet.skillPoints ?? 0,
+          },
+          learnedByFocus: skillsData.learned,
+          inherentSkills: skillsData.inherent,
+          maxRankInherent: MAX_RANK_INHERENT,
+          maxRankOnFocus: MAX_RANK_ON_FOCUS,
+          maxRankOffFocus: MAX_RANK_OFF_FOCUS,
+          gameplayEffects,
+          weapons: normalizedWeapons,
+          armour: normalizedArmour,
+          items: normalizedItems,
+          feats: normalizedFeats,
+        })) as {
           valid: boolean;
           errors: string[];
           warnings: string[];
@@ -1382,7 +1372,7 @@ export default function App() {
     return () => {
       if (skillCalcTimer.current) window.clearTimeout(skillCalcTimer.current);
     };
-  }, [skillsData, sheet.skills, sheet.skillPoints, sheet.learningFocus]);
+  }, [platformClient, skillsData, sheet.skills, sheet.skillPoints, sheet.learningFocus]);
 
   useEffect(() => {
     if (!skillsData) return;
@@ -1493,52 +1483,16 @@ export default function App() {
           gameplayEffects,
         };
 
-        const [attrsRes, cufRes] = await Promise.all([
-          fetch(`${calcBase}/derive-attributes`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(attrsRequestBody),
-          }),
-          fetch(`${calcBase}/derive-cuf`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(cufRequestBody),
-          }),
+        const [attrsPayload, cufPayload] = await Promise.all([
+          platformClient.calcPost("derive-attributes", attrsRequestBody),
+          platformClient.calcPost("derive-cuf", cufRequestBody),
         ]);
-        if (!attrsRes.ok || !cufRes.ok) {
-          if (attrsRes.status === 429 || cufRes.status === 429) {
-            deriveCooldownUntil.current = Date.now() + 15000;
-            deriveLastKey.current = "";
-          } else {
-            deriveLastKey.current = deriveKey;
-          }
-          setDeriveDebug({
-            lastRunAt: new Date().toISOString(),
-            request: {
-              attributes: attrsRequestBody,
-              cuf: cufRequestBody,
-              speed: {},
-              capacity: {},
-            },
-            response: {},
-            applied: {
-              attributes: sheet.attributes,
-              cuf: sheet.stress.cuf,
-              speed: derivedStats.speed,
-              capacity: derivedStats.capacity,
-            },
-            error: `derive status: attributes=${attrsRes.status}, cuf=${cufRes.status}${
-              attrsRes.status === 429 || cufRes.status === 429 ? " (cooldown 15s)" : ""
-            }`,
-          });
-          return;
-        }
-        const attrsPayload = (await attrsRes.json()) as
+        const attrsPayloadTyped = attrsPayload as
           | CharacterSheet["attributes"]
           | { attributes?: CharacterSheet["attributes"] };
-        const attrs = ((attrsPayload as { attributes?: CharacterSheet["attributes"] }).attributes ??
-          attrsPayload) as CharacterSheet["attributes"];
-        const cufPayload = (await cufRes.json()) as { cuf?: number; coolUnderFire?: number };
+        const attrs = ((attrsPayloadTyped as { attributes?: CharacterSheet["attributes"] }).attributes ??
+          attrsPayloadTyped) as CharacterSheet["attributes"];
+        const cufPayloadTyped = cufPayload as { cuf?: number; coolUnderFire?: number };
         const phys = attrs.phys ?? sheet.attributes.phys;
         const speedRequestBody = {
           phys,
@@ -1556,71 +1510,32 @@ export default function App() {
           feats: normalizedFeats,
           gameplayEffects,
         };
-        const [speedRes, capacityRes] = await Promise.all([
-          fetch(`${calcBase}/derive-speed`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(speedRequestBody),
-          }),
-          fetch(`${calcBase}/derive-capacity`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(capacityRequestBody),
-          }),
+        const [speedPayloadRaw, capacityPayloadRaw] = await Promise.all([
+          platformClient.calcPost("derive-speed", speedRequestBody),
+          platformClient.calcPost("derive-capacity", capacityRequestBody),
         ]);
         let speedApplied = derivedStats.speed;
         let capacityApplied = derivedStats.capacity;
         let speedPayload: { speed?: number } = {};
         let capacityPayload: { capacity?: number; carryingCapacity?: number } = {};
-        if (speedRes.ok && capacityRes.ok) {
-          speedPayload = (await speedRes.json()) as { speed: number };
-          capacityPayload = (await capacityRes.json()) as {
-            capacity?: number;
-            carryingCapacity?: number;
-          };
-          speedApplied = speedPayload.speed ?? 0;
-          capacityApplied = capacityPayload.carryingCapacity ?? capacityPayload.capacity ?? 0;
-          setDerivedStats({
-            speed: speedApplied,
-            capacity: capacityApplied,
-          });
-        } else {
-          if (speedRes.status === 429 || capacityRes.status === 429) {
-            deriveCooldownUntil.current = Date.now() + 15000;
-            deriveLastKey.current = "";
-          } else {
-            deriveLastKey.current = deriveKey;
-          }
-          setDeriveDebug({
-            lastRunAt: new Date().toISOString(),
-            request: {
-              attributes: attrsRequestBody,
-              cuf: cufRequestBody,
-              speed: speedRequestBody,
-              capacity: capacityRequestBody,
-            },
-            response: {
-              attributes: attrsPayload,
-              cuf: cufPayload,
-            },
-            applied: {
-              attributes: attrs,
-              cuf: cufPayload.cuf ?? cufPayload.coolUnderFire ?? sheet.stress.cuf,
-              speed: derivedStats.speed,
-              capacity: derivedStats.capacity,
-            },
-            error: `derive status: speed=${speedRes.status}, capacity=${capacityRes.status}${
-              speedRes.status === 429 || capacityRes.status === 429 ? " (cooldown 15s)" : ""
-            }`,
-          });
-        }
+        speedPayload = speedPayloadRaw as { speed?: number };
+        capacityPayload = capacityPayloadRaw as {
+          capacity?: number;
+          carryingCapacity?: number;
+        };
+        speedApplied = speedPayload.speed ?? 0;
+        capacityApplied = capacityPayload.carryingCapacity ?? capacityPayload.capacity ?? 0;
+        setDerivedStats({
+          speed: speedApplied,
+          capacity: capacityApplied,
+        });
         const appliedAttrs = {
           phys: attrs.phys ?? sheet.attributes.phys,
           ref: attrs.ref ?? sheet.attributes.ref,
           soc: attrs.soc ?? sheet.attributes.soc,
           ment: attrs.ment ?? sheet.attributes.ment,
         };
-        const appliedCuf = cufPayload.cuf ?? cufPayload.coolUnderFire ?? sheet.stress.cuf;
+        const appliedCuf = cufPayloadTyped.cuf ?? cufPayloadTyped.coolUnderFire ?? sheet.stress.cuf;
         const attrsChanged =
           appliedAttrs.phys !== sheet.attributes.phys ||
           appliedAttrs.ref !== sheet.attributes.ref ||
@@ -1646,8 +1561,8 @@ export default function App() {
             capacity: capacityRequestBody,
           },
           response: {
-            attributes: attrsPayload,
-            cuf: cufPayload,
+            attributes: attrsPayloadTyped,
+            cuf: cufPayloadTyped,
             speed: speedPayload,
             capacity: capacityPayload,
           },
@@ -1684,6 +1599,7 @@ export default function App() {
       if (deriveTimer.current) window.clearTimeout(deriveTimer.current);
     };
   }, [
+    platformClient,
     skillsData,
     step,
     sheet.skills,
