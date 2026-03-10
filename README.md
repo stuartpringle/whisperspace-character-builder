@@ -77,7 +77,7 @@ bash scripts/check-mcp.sh
 ## Notes
 
 - Uses `/sdk` for API access.
-- ECO-005 migration (phase 3): auth session, auth POST flows (signup/login/logout/password request/reset), character list, character detail fetch, character save, and character delete now route through a builder platform adapter (`src/platform/client.ts` / `src/storage/remote.ts`). The adapter prefers SDK `createPlatformClient` when available and falls back internally to direct Character API requests where needed for backward compatibility and conflict-safe save behavior.
+- ECO-005 migration: auth session, auth POST flows (signup/login/logout/password request/reset), character list/detail, and character save/delete now route through the shared SDK platform client, with the builder adapter layer reserved for input sanitization and schema validation before persistence.
 
 ## Design Goals & Status
 

@@ -63,20 +63,6 @@ async function requestJson(url: string, init?: RequestInit): Promise<unknown> {
   return res.json();
 }
 
-async function requestJsonAllowError(url: string, init?: RequestInit): Promise<{ res: Response; payload: any }> {
-  const res = await fetch(url, {
-    credentials: "include",
-    ...(init ?? {}),
-  });
-  let payload: any = {};
-  try {
-    payload = await res.json();
-  } catch {
-    payload = {};
-  }
-  return { res, payload };
-}
-
 function toSummaryArray(payload: unknown): BuilderCharacterSummary[] {
   if (!Array.isArray(payload)) return [];
   return payload.map((entry) => {
@@ -109,42 +95,30 @@ export async function authActionViaPlatformClient(
   password: string,
   apiBase?: string
 ): Promise<{ ok: boolean; payload: BuilderAuthResult }> {
-  const normalizedBase = normalizeCharacterApiBase(apiBase);
-  const { res, payload } = await requestJsonAllowError(`${normalizedBase}/auth/${mode}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password }),
-  });
-  return { ok: res.ok && !payload?.error, payload };
+  const client = getPlatformClient(apiBase);
+  const payload =
+    mode === "login"
+      ? ((await client.login(email, password)) as BuilderAuthResult)
+      : ((await client.signup(email, password)) as BuilderAuthResult);
+  return { ok: !payload?.error, payload };
 }
 
 export async function logoutViaPlatformClient(
   apiBase?: string,
   csrfToken?: string
 ): Promise<boolean> {
-  const normalizedBase = normalizeCharacterApiBase(apiBase);
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
-
-  const res = await fetch(`${normalizedBase}/auth/logout`, {
-    method: "POST",
-    headers,
-    credentials: "include",
-  });
-  return res.ok;
+  const payload = await getPlatformClient(apiBase).logout(csrfToken);
+  return payload.ok === true;
 }
 
 export async function passwordRequestViaPlatformClient(
   email: string,
   apiBase?: string
 ): Promise<{ ok: boolean; payload: BuilderPasswordActionResult }> {
-  const normalizedBase = normalizeCharacterApiBase(apiBase);
-  const { res, payload } = await requestJsonAllowError(`${normalizedBase}/auth/password/request`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email }),
-  });
-  return { ok: res.ok && !payload?.error, payload };
+  const payload = (await getPlatformClient(apiBase).requestPasswordReset(
+    email
+  )) as BuilderPasswordActionResult;
+  return { ok: !payload?.error, payload };
 }
 
 export async function passwordResetViaPlatformClient(
@@ -152,13 +126,11 @@ export async function passwordResetViaPlatformClient(
   newPassword: string,
   apiBase?: string
 ): Promise<{ ok: boolean; payload: BuilderPasswordActionResult }> {
-  const normalizedBase = normalizeCharacterApiBase(apiBase);
-  const { res, payload } = await requestJsonAllowError(`${normalizedBase}/auth/password/reset`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ token, newPassword }),
-  });
-  return { ok: res.ok && !payload?.error, payload };
+  const payload = (await getPlatformClient(apiBase).resetPassword(
+    token,
+    newPassword
+  )) as BuilderPasswordActionResult;
+  return { ok: !payload?.error, payload };
 }
 
 export async function listCharactersViaPlatformClient(apiBase?: string): Promise<BuilderCharacterSummary[]> {
@@ -177,57 +149,21 @@ export async function saveCharacterViaPlatformClient(
   sheet: CharacterSheet,
   opts?: BuilderSaveOptions
 ): Promise<BuilderSaveResult> {
-  const normalizedBase = normalizeCharacterApiBase(opts?.apiBase);
-  const isCreate = opts?.create === true;
-  const params = new URLSearchParams();
-  if (opts?.visibility) params.set("visibility", opts.visibility);
-  const query = params.toString();
-  const querySuffix = query ? `?${query}` : "";
-
-  const makeHeaders = (includeOptimisticLock: boolean): Record<string, string> => {
-    const headers: Record<string, string> = {
-      "Content-Type": "application/json",
+  const result = await getPlatformClient(opts?.apiBase).saveCharacter(sheet.id, sheet, {
+    visibility: opts?.visibility,
+    csrfToken: opts?.csrfToken,
+    create: opts?.create,
+    fallbackToCreate: opts?.fallbackToCreate,
+    ifUnmodifiedSince: opts?.ifUnmodifiedSince,
+  });
+  if (!result.ok) {
+    return {
+      ok: false,
+      error: result.error,
+      conflict: result.conflict as CharacterSheet | undefined,
     };
-    if (opts?.csrfToken) headers["X-CSRF-Token"] = opts.csrfToken;
-    if (includeOptimisticLock && opts?.ifUnmodifiedSince) {
-      headers["If-Unmodified-Since"] = opts.ifUnmodifiedSince;
-    }
-    return headers;
-  };
-
-  // Keep direct fetch here because builder save needs explicit 409 payload handling
-  // and update->create fallback semantics that the shared client does not expose cleanly yet.
-  let res = await fetch(
-    isCreate
-      ? `${normalizedBase}/characters${querySuffix}`
-      : `${normalizedBase}/characters/${encodeURIComponent(sheet.id)}${querySuffix}`,
-    {
-      method: isCreate ? "POST" : "PUT",
-      headers: makeHeaders(!isCreate),
-      credentials: "include",
-      body: JSON.stringify(sheet),
-    }
-  );
-
-  if (res.status === 409) {
-    const payload = (await res.json().catch(() => ({}))) as { current?: CharacterSheet };
-    return { ok: false, error: "conflict", conflict: payload.current };
   }
-
-  if (res.status === 404 && !isCreate && opts?.fallbackToCreate) {
-    res = await fetch(`${normalizedBase}/characters${querySuffix}`, {
-      method: "POST",
-      headers: makeHeaders(false),
-      credentials: "include",
-      body: JSON.stringify(sheet),
-    });
-  }
-
-  if (!res.ok) {
-    throw new Error("Failed to save character");
-  }
-
-  return { ok: true, sheet: (await res.json()) as CharacterSheet };
+  return { ok: true, sheet: result.record as CharacterSheet };
 }
 
 export async function deleteCharacterViaPlatformClient(
