@@ -51,18 +51,6 @@ function getPlatformClient(apiBase?: string) {
   });
 }
 
-async function requestJson(url: string, init?: RequestInit): Promise<unknown> {
-  const res = await fetch(url, {
-    credentials: "include",
-    ...(init ?? {}),
-  });
-  if (!res.ok) {
-    throw new Error(`Request failed (${res.status})`);
-  }
-  if (res.status === 204) return {};
-  return res.json();
-}
-
 function toSummaryArray(payload: unknown): BuilderCharacterSummary[] {
   if (!Array.isArray(payload)) return [];
   return payload.map((entry) => {
