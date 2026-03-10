@@ -1,4 +1,5 @@
 import type { CharacterSheet } from "../model/character";
+import { createPlatformClient } from "@whisperspace/sdk/platform-client";
 import {
   deleteCharacterViaPlatformClient,
   fetchCharacterViaPlatformClient,
@@ -29,6 +30,15 @@ function authHeaders(opts?: { includeApiKey?: boolean; includeCsrf?: boolean }) 
     }
   }
   return headers;
+}
+
+function getAdminClient() {
+  const apiKey = localStorage.getItem("ws_character_api_key") || undefined;
+  return createPlatformClient({
+    characterApiBase: API_BASE,
+    auth: apiKey ? { bearerToken: apiKey } : undefined,
+    credentials: "include",
+  });
 }
 
 export type CharacterSummary = Pick<CharacterSheet, "id" | "name" | "updatedAt"> & {
@@ -115,20 +125,9 @@ export async function deleteCharacter(id: string): Promise<void> {
 }
 
 export async function adminListCharacters(): Promise<AdminListResponse> {
-  const res = await fetch(`${API_BASE}/admin/characters`, {
-    headers: authHeaders({ includeApiKey: true }),
-    credentials: "include",
-  });
-  if (!res.ok) throw new Error("Failed to load admin list");
-  return (await res.json()) as AdminListResponse;
+  return (await getAdminClient().listAdminCharacters()) as AdminListResponse;
 }
 
 export async function adminDeleteAll(): Promise<{ ok: boolean; deleted: number }> {
-  const res = await fetch(`${API_BASE}/admin/characters?confirm=1`, {
-    method: "DELETE",
-    headers: authHeaders({ includeApiKey: true }),
-    credentials: "include",
-  });
-  if (!res.ok) throw new Error("Failed to delete all characters");
-  return (await res.json()) as { ok: boolean; deleted: number };
+  return (await getAdminClient().deleteAllCharacters()) as { ok: boolean; deleted: number };
 }
