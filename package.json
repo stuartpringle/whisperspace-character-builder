@@ -9,7 +9,7 @@
     "preview": "vite preview --host"
   },
   "dependencies": {
-    "@whisperspace/sdk": "git+ssh://git@github.com/stuartpringle/whisperspace-sdk.git",
+    "@whisperspace/sdk": "file:../sdk",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },

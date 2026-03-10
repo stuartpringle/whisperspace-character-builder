@@ -1,3 +1,4 @@
+import { createPlatformClient } from "@whisperspace/sdk/platform-client";
 import type { CharacterSheet } from "../model/character";
 import { CHARACTER_API_BASE } from "../model/api";
 
@@ -38,38 +39,16 @@ export type BuilderSaveOptions = {
   fallbackToCreate?: boolean;
 };
 
-type PlatformClientLike = {
-  getAuthSession?: () => Promise<unknown>;
-  getAuthCsrf?: () => Promise<unknown>;
-  listCharacters?: () => Promise<unknown>;
-  getCharacter?: (id: string) => Promise<unknown>;
-  createCharacter?: (record: unknown, options?: Record<string, unknown>) => Promise<unknown>;
-  updateCharacter?: (id: string, record: unknown, options?: Record<string, unknown>) => Promise<unknown>;
-  deleteCharacter?: (id: string, csrfToken?: string) => Promise<unknown>;
-};
-
-let sdkClientFactoryPromise: Promise<((opts: any) => PlatformClientLike) | null> | null = null;
-
 function normalizeCharacterApiBase(base?: string): string {
   const raw = (base && base.trim()) || CHARACTER_API_BASE;
   return raw.replace(/\/+$/, "");
 }
 
-async function loadSdkClientFactory(): Promise<((opts: any) => PlatformClientLike) | null> {
-  if (!sdkClientFactoryPromise) {
-    sdkClientFactoryPromise = (async () => {
-      try {
-        const mod = (await import("@whisperspace/sdk")) as Record<string, unknown>;
-        const candidate = mod.createPlatformClient;
-        return typeof candidate === "function"
-          ? (candidate as (opts: any) => PlatformClientLike)
-          : null;
-      } catch {
-        return null;
-      }
-    })();
-  }
-  return sdkClientFactoryPromise;
+function getPlatformClient(apiBase?: string) {
+  return createPlatformClient({
+    characterApiBase: normalizeCharacterApiBase(apiBase),
+    credentials: "include",
+  });
 }
 
 async function requestJson(url: string, init?: RequestInit): Promise<unknown> {
@@ -115,23 +94,7 @@ function toSummaryArray(payload: unknown): BuilderCharacterSummary[] {
 }
 
 export async function getAuthSessionViaPlatformClient(apiBase?: string): Promise<BuilderAuthSession> {
-  const normalizedBase = normalizeCharacterApiBase(apiBase);
-  const factory = await loadSdkClientFactory();
-
-  if (factory) {
-    const client = factory({ characterApiBase: normalizedBase, credentials: "include" });
-    if (typeof client.getAuthSession === "function") {
-      const payload = (await client.getAuthSession()) as BuilderAuthSession;
-      return {
-        user: payload?.user ?? null,
-        csrfToken: payload?.csrfToken,
-        characterLimit: payload?.characterLimit,
-        limits: payload?.limits,
-      };
-    }
-  }
-
-  const payload = (await requestJson(`${normalizedBase}/auth/session`)) as BuilderAuthSession;
+  const payload = (await getPlatformClient(apiBase).getAuthSession()) as BuilderAuthSession;
   return {
     user: payload?.user ?? null,
     csrfToken: payload?.csrfToken,
@@ -199,18 +162,7 @@ export async function passwordResetViaPlatformClient(
 }
 
 export async function listCharactersViaPlatformClient(apiBase?: string): Promise<BuilderCharacterSummary[]> {
-  const normalizedBase = normalizeCharacterApiBase(apiBase);
-  const factory = await loadSdkClientFactory();
-
-  if (factory) {
-    const client = factory({ characterApiBase: normalizedBase, credentials: "include" });
-    if (typeof client.listCharacters === "function") {
-      const payload = await client.listCharacters();
-      return toSummaryArray(payload);
-    }
-  }
-
-  const payload = await requestJson(`${normalizedBase}/characters`);
+  const payload = await getPlatformClient(apiBase).listCharacters();
   return toSummaryArray(payload);
 }
 
@@ -218,17 +170,7 @@ export async function fetchCharacterViaPlatformClient(
   id: string,
   apiBase?: string
 ): Promise<CharacterSheet> {
-  const normalizedBase = normalizeCharacterApiBase(apiBase);
-  const factory = await loadSdkClientFactory();
-
-  if (factory) {
-    const client = factory({ characterApiBase: normalizedBase, credentials: "include" });
-    if (typeof client.getCharacter === "function") {
-      return (await client.getCharacter(id)) as CharacterSheet;
-    }
-  }
-
-  return (await requestJson(`${normalizedBase}/characters/${encodeURIComponent(id)}`)) as CharacterSheet;
+  return (await getPlatformClient(apiBase).getCharacter(id)) as CharacterSheet;
 }
 
 export async function saveCharacterViaPlatformClient(
@@ -253,34 +195,8 @@ export async function saveCharacterViaPlatformClient(
     return headers;
   };
 
-  const factory = await loadSdkClientFactory();
-  if (factory) {
-    const client = factory({ characterApiBase: normalizedBase, credentials: "include" });
-    try {
-      if (isCreate && typeof client.createCharacter === "function") {
-        return {
-          ok: true,
-          sheet: (await client.createCharacter(sheet, {
-            visibility: opts?.visibility,
-            csrfToken: opts?.csrfToken,
-          })) as CharacterSheet,
-        };
-      }
-      if (!isCreate && typeof client.updateCharacter === "function") {
-        return {
-          ok: true,
-          sheet: (await client.updateCharacter(sheet.id, sheet, {
-            visibility: opts?.visibility,
-            csrfToken: opts?.csrfToken,
-            ifUnmodifiedSince: opts?.ifUnmodifiedSince,
-          })) as CharacterSheet,
-        };
-      }
-    } catch {
-      // Preserve current behavior below, including conflict detection and update->create fallback.
-    }
-  }
-
+  // Keep direct fetch here because builder save needs explicit 409 payload handling
+  // and update->create fallback semantics that the shared client does not expose cleanly yet.
   let res = await fetch(
     isCreate
       ? `${normalizedBase}/characters${querySuffix}`
@@ -318,26 +234,5 @@ export async function deleteCharacterViaPlatformClient(
   id: string,
   opts?: { apiBase?: string; csrfToken?: string }
 ): Promise<void> {
-  const normalizedBase = normalizeCharacterApiBase(opts?.apiBase);
-  const factory = await loadSdkClientFactory();
-
-  if (factory) {
-    const client = factory({ characterApiBase: normalizedBase, credentials: "include" });
-    if (typeof client.deleteCharacter === "function") {
-      await client.deleteCharacter(id, opts?.csrfToken);
-      return;
-    }
-  }
-
-  const headers: Record<string, string> = {};
-  if (opts?.csrfToken) headers["X-CSRF-Token"] = opts.csrfToken;
-
-  const res = await fetch(`${normalizedBase}/characters/${encodeURIComponent(id)}`, {
-    method: "DELETE",
-    headers,
-    credentials: "include",
-  });
-  if (!res.ok) {
-    throw new Error("Failed to delete character");
-  }
+  await getPlatformClient(opts?.apiBase).deleteCharacter(id, opts?.csrfToken);
 }
