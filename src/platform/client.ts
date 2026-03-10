@@ -29,11 +29,22 @@ export type BuilderSaveResult =
   | { ok: true; sheet: CharacterSheet }
   | { ok: false; error: string; conflict?: CharacterSheet };
 
+export type BuilderSaveOptions = {
+  apiBase?: string;
+  visibility?: "private" | "public";
+  ifUnmodifiedSince?: string;
+  csrfToken?: string;
+  create?: boolean;
+  fallbackToCreate?: boolean;
+};
+
 type PlatformClientLike = {
   getAuthSession?: () => Promise<unknown>;
   getAuthCsrf?: () => Promise<unknown>;
   listCharacters?: () => Promise<unknown>;
   getCharacter?: (id: string) => Promise<unknown>;
+  createCharacter?: (record: unknown, options?: Record<string, unknown>) => Promise<unknown>;
+  updateCharacter?: (id: string, record: unknown, options?: Record<string, unknown>) => Promise<unknown>;
   deleteCharacter?: (id: string, csrfToken?: string) => Promise<unknown>;
 };
 
@@ -222,29 +233,61 @@ export async function fetchCharacterViaPlatformClient(
 
 export async function saveCharacterViaPlatformClient(
   sheet: CharacterSheet,
-  opts?: {
-    apiBase?: string;
-    visibility?: "private" | "public";
-    ifUnmodifiedSince?: string;
-    csrfToken?: string;
-  }
+  opts?: BuilderSaveOptions
 ): Promise<BuilderSaveResult> {
   const normalizedBase = normalizeCharacterApiBase(opts?.apiBase);
+  const isCreate = opts?.create === true;
   const params = new URLSearchParams();
   if (opts?.visibility) params.set("visibility", opts.visibility);
   const query = params.toString();
+  const querySuffix = query ? `?${query}` : "";
 
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
+  const makeHeaders = (includeOptimisticLock: boolean): Record<string, string> => {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    if (opts?.csrfToken) headers["X-CSRF-Token"] = opts.csrfToken;
+    if (includeOptimisticLock && opts?.ifUnmodifiedSince) {
+      headers["If-Unmodified-Since"] = opts.ifUnmodifiedSince;
+    }
+    return headers;
   };
-  if (opts?.csrfToken) headers["X-CSRF-Token"] = opts.csrfToken;
-  if (opts?.ifUnmodifiedSince) headers["If-Unmodified-Since"] = opts.ifUnmodifiedSince;
 
-  const res = await fetch(
-    `${normalizedBase}/characters/${encodeURIComponent(sheet.id)}${query ? `?${query}` : ""}`,
+  const factory = await loadSdkClientFactory();
+  if (factory) {
+    const client = factory({ characterApiBase: normalizedBase, credentials: "include" });
+    try {
+      if (isCreate && typeof client.createCharacter === "function") {
+        return {
+          ok: true,
+          sheet: (await client.createCharacter(sheet, {
+            visibility: opts?.visibility,
+            csrfToken: opts?.csrfToken,
+          })) as CharacterSheet,
+        };
+      }
+      if (!isCreate && typeof client.updateCharacter === "function") {
+        return {
+          ok: true,
+          sheet: (await client.updateCharacter(sheet.id, sheet, {
+            visibility: opts?.visibility,
+            csrfToken: opts?.csrfToken,
+            ifUnmodifiedSince: opts?.ifUnmodifiedSince,
+          })) as CharacterSheet,
+        };
+      }
+    } catch {
+      // Preserve current behavior below, including conflict detection and update->create fallback.
+    }
+  }
+
+  let res = await fetch(
+    isCreate
+      ? `${normalizedBase}/characters${querySuffix}`
+      : `${normalizedBase}/characters/${encodeURIComponent(sheet.id)}${querySuffix}`,
     {
-      method: "PUT",
-      headers,
+      method: isCreate ? "POST" : "PUT",
+      headers: makeHeaders(!isCreate),
       credentials: "include",
       body: JSON.stringify(sheet),
     }
@@ -253,6 +296,15 @@ export async function saveCharacterViaPlatformClient(
   if (res.status === 409) {
     const payload = (await res.json().catch(() => ({}))) as { current?: CharacterSheet };
     return { ok: false, error: "conflict", conflict: payload.current };
+  }
+
+  if (res.status === 404 && !isCreate && opts?.fallbackToCreate) {
+    res = await fetch(`${normalizedBase}/characters${querySuffix}`, {
+      method: "POST",
+      headers: makeHeaders(false),
+      credentials: "include",
+      body: JSON.stringify(sheet),
+    });
   }
 
   if (!res.ok) {

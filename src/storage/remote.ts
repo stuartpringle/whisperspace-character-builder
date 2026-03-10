@@ -66,7 +66,13 @@ export async function fetchCharacter(id: string): Promise<CharacterSheet> {
 
 export async function saveCharacter(
   sheet: CharacterSheet,
-  opts?: { force?: boolean; visibility?: "private" | "public"; useOptimisticLock?: boolean }
+  opts?: {
+    force?: boolean;
+    visibility?: "private" | "public";
+    useOptimisticLock?: boolean;
+    create?: boolean;
+    fallbackToCreate?: boolean;
+  }
 ): Promise<SaveResponse> {
   const sanitized: CharacterSheet = {
     ...sheet,
@@ -94,6 +100,8 @@ export async function saveCharacter(
     apiBase: API_BASE,
     visibility: opts?.visibility,
     csrfToken: csrfHeader["X-CSRF-Token"],
+    create: opts?.create,
+    fallbackToCreate: opts?.fallbackToCreate,
     ifUnmodifiedSince: useOptimisticLock ? sanitized.updatedAt : undefined,
   });
 }

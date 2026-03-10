@@ -3591,11 +3591,8 @@ export default function App() {
 
   const checkCloudExists = async (id: string): Promise<boolean> => {
     try {
-      const res = await fetch(`${apiBase}/characters/${id}`, {
-        credentials: "include",
-        headers: { ...csrfHeader() },
-      });
-      return res.ok;
+      await fetchCharacter(id);
+      return true;
     } catch {
       return false;
     }
@@ -4081,39 +4078,28 @@ export default function App() {
       return false;
     }
     const id = saveNew ? crypto.randomUUID() : sheet.id;
-    const method = saveNew ? "POST" : "PUT";
-    const url =
-      method === "POST"
-        ? `${apiBase}/characters?visibility=${saveVisibility}`
-        : `${apiBase}/characters/${id}?visibility=${saveVisibility}`;
     try {
-      const doRequest = async (targetUrl: string, targetMethod: "POST" | "PUT") =>
-        fetch(targetUrl, {
-          method: targetMethod,
-          headers: { "Content-Type": "application/json", ...csrfHeader() },
-          credentials: "include",
-          body: JSON.stringify({ ...persistedPayload, id }),
-        });
-
-      let res = await doRequest(url, method);
-      if (res.status === 409) {
-        const payload = await res.json();
-        setSaveStatus("conflict");
-        setSaveError("Conflict: remote has a newer version.");
-        setConflictSheet(payload?.current as CharacterSheet);
-        return false;
-      }
-      if (res.status === 404 && method === "PUT") {
-        res = await doRequest(`${apiBase}/characters?visibility=${saveVisibility}`, "POST");
-      }
-      if (!res.ok) {
-        const payload = await res.json().catch(() => ({}));
+      const result = await saveCharacter(
+        { ...persistedPayload, id },
+        {
+          visibility: saveVisibility,
+          create: saveNew,
+          fallbackToCreate: !saveNew,
+          useOptimisticLock: !saveNew,
+        }
+      );
+      if (!result.ok) {
+        if (result.error === "conflict") {
+          setSaveStatus("conflict");
+          setSaveError("Conflict: remote has a newer version.");
+          setConflictSheet(result.conflict ?? null);
+          return false;
+        }
         setSaveStatus("failed");
-        setSaveError(payload?.error || "Save failed");
+        setSaveError(result.error || "Save failed");
         return false;
       }
-      const savedPayload = (await res.json()) as CharacterSheet;
-      const saved = mergeGameplayEffectsFromLocal(savedPayload, normalized);
+      const saved = mergeGameplayEffectsFromLocal(result.sheet, normalized);
       writeCharacterVisibilityPreference(saved.id, saveVisibility);
       updateSheet(saved);
       localStorage.setItem(LAST_SAVED_KEY, JSON.stringify(saved));
@@ -4231,19 +4217,13 @@ export default function App() {
         return;
       }
       if (user) {
-        const res = await fetch(`${apiBase}/characters/${sheet.id}`, {
-          credentials: "include",
-          headers: { ...csrfHeader() },
-        });
-        if (res.ok) {
-          const remote = (await res.json()) as CharacterSheet;
-          setSheet(remote);
-          setBaselineSheetJson(JSON.stringify(remote));
-          localStorage.setItem(LAST_SAVED_KEY, JSON.stringify(remote));
-          setSaveStatus("reset to cloud saved copy");
-          setStep("origin");
-          return;
-        }
+        const remote = await fetchCharacter(sheet.id);
+        setSheet(remote);
+        setBaselineSheetJson(JSON.stringify(remote));
+        localStorage.setItem(LAST_SAVED_KEY, JSON.stringify(remote));
+        setSaveStatus("reset to cloud saved copy");
+        setStep("origin");
+        return;
       }
     } catch {
       // ignore parse errors and reset to blank
@@ -4265,15 +4245,7 @@ export default function App() {
   const handleViewLoad = async (id: string) => {
     if (!id) return;
     try {
-      const res = await fetch(`${apiBase}/characters/${id}`, {
-        credentials: "include",
-        headers: { ...csrfHeader() },
-      });
-      if (!res.ok) {
-        setViewError("Unable to load character.");
-        return;
-      }
-      const data = (await res.json()) as CharacterSheet;
+      const data = await fetchCharacter(id);
       setViewSheet(data);
     } catch {
       setViewError("Unable to load character.");
