@@ -29,6 +29,7 @@ Mandatory controls for this repo:
 7. Merge-time blocking gate is required:
    - Preferred: `npm run codex:audit:ci:post-commit-gate`
    - Fallback: `bash "${WS_SHARED_ROOT:-/hdd/sites/whisperspace/codex-shared}/ci-post-commit-gate.sh"`
+   - CI expectation: self-hosted runners should export `WS_SHARED_ROOT=/hdd/sites/whisperspace/codex-shared` before invoking the gate.
 8. Run auto-resolution sweep for closed findings when needed:
    - Preferred: `npm run codex:audit:autoresolve`
    - Fallback: `bash "${WS_SHARED_ROOT:-/hdd/sites/whisperspace/codex-shared}/audit-autoresolve.sh"`
