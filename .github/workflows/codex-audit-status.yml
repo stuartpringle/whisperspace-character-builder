@@ -17,4 +17,4 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Codex Post-Commit Gate
-        run: bash "/hdd/sites/whisperspace/codex-shared/ci-post-commit-gate.sh"
+        run: bash scripts/ci-post-commit-gate.sh
