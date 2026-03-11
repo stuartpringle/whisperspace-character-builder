@@ -5,7 +5,15 @@ import type { AttributeKey, BuilderStep, CharacterSheet } from "./model/characte
 import { createBlankCharacter, updateTimestamp } from "./model/character";
 import { CHARACTER_API_BASE } from "./model/api";
 import { validateCharacterRecordV1 } from "./model/validate";
-import { clearDraft, loadDraft, saveDraft } from "./storage/local";
+import {
+  clearDraft,
+  loadDraft,
+  loadLastSaved,
+  loadLocalSaves,
+  saveDraft,
+  saveLastSaved,
+  saveLocalSaves,
+} from "./storage/local";
 import { downloadCharacter, readCharacterFile } from "./storage/transfer";
 import { deleteCharacter, fetchCharacter, listCharacters, saveCharacter } from "./storage/remote";
 import {
@@ -327,8 +335,6 @@ const MAX_RANK_INHERENT = 5;
 const MAX_RANK_ON_FOCUS = 5;
 const MAX_RANK_OFF_FOCUS = 2;
 const STEP_KEY = "ws_builder_step";
-const LOCAL_SAVED_KEY = "ws_character_saved_local_v1";
-const LAST_SAVED_KEY = "ws_character_last_saved_v1";
 const CHARACTER_VISIBILITY_PREFS_KEY = "ws_character_visibility_preferences_v1";
 const CHARACTER_GROUPS_KEY = "ws_character_groups_v1";
 const SHARED_NAV_SRC = "https://whisperspace.com/nav/main-menu.v1.json";
@@ -3443,24 +3449,18 @@ export default function App() {
   };
 
   const readLocalSaves = (): Record<string, CharacterSheet> => {
-    try {
-      const raw = localStorage.getItem(LOCAL_SAVED_KEY);
-      if (!raw) return {};
-      return JSON.parse(raw) as Record<string, CharacterSheet>;
-    } catch {
-      return {};
-    }
+    return loadLocalSaves();
   };
 
   const writeLocalSaves = (next: Record<string, CharacterSheet>) => {
-    localStorage.setItem(LOCAL_SAVED_KEY, JSON.stringify(next));
+    saveLocalSaves(next);
   };
 
   const saveToLocalStorage = (targetSheet: CharacterSheet) => {
     const saves = readLocalSaves();
     saves[targetSheet.id] = targetSheet;
     writeLocalSaves(saves);
-    localStorage.setItem(LAST_SAVED_KEY, JSON.stringify(targetSheet));
+    saveLastSaved(targetSheet);
     saveDraft(targetSheet);
     setSaveStatus("saved locally");
     updateSheet(targetSheet);
@@ -4018,7 +4018,7 @@ export default function App() {
       const saved = mergeGameplayEffectsFromLocal(result.sheet, normalized);
       writeCharacterVisibilityPreference(saved.id, saveVisibility);
       updateSheet(saved);
-      localStorage.setItem(LAST_SAVED_KEY, JSON.stringify(saved));
+      saveLastSaved(saved);
       setBaselineSheetJson(JSON.stringify(saved));
       setSaveStatus("saved");
       if (opts?.redirect !== false) {
@@ -4123,9 +4123,8 @@ export default function App() {
         setStep("origin");
         return;
       }
-      const lastSavedRaw = localStorage.getItem(LAST_SAVED_KEY);
-      if (lastSavedRaw) {
-        const lastSaved = JSON.parse(lastSavedRaw) as CharacterSheet;
+      const lastSaved = loadLastSaved();
+      if (lastSaved) {
         setSheet(lastSaved);
         setBaselineSheetJson(JSON.stringify(lastSaved));
         setSaveStatus("reset to last saved copy");
@@ -4136,7 +4135,7 @@ export default function App() {
         const remote = await fetchCharacter(sheet.id);
         setSheet(remote);
         setBaselineSheetJson(JSON.stringify(remote));
-        localStorage.setItem(LAST_SAVED_KEY, JSON.stringify(remote));
+        saveLastSaved(remote);
         setSaveStatus("reset to cloud saved copy");
         setStep("origin");
         return;
