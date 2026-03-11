@@ -1124,12 +1124,14 @@ export default function App() {
     setSkillsError("");
     const cachedSkills = localStorage.getItem("ws_rules_skills_json");
     const cachedTooltips = localStorage.getItem("ws_rules_skill_tooltips_json");
+    let hasCachedSkills = false;
     if (cachedSkills) {
       try {
         const data = JSON.parse(cachedSkills) as SkillsData;
         setSkillsData(data);
         setSkillsStatus("cached");
         setRulesCacheNote("Using cached rules data.");
+        hasCachedSkills = true;
       } catch {
         // ignore cache errors
       }
@@ -1168,8 +1170,8 @@ export default function App() {
       } catch {
         if (!active) return;
         setSkillsError("Unable to load skills from the Rules API.");
-        setSkillsStatus(skillsData ? "cached" : "error");
-        if (skillsData) setRulesCacheNote("Can't connect to Rules API; using cached data.");
+        setSkillsStatus(hasCachedSkills ? "cached" : "error");
+        if (hasCachedSkills) setRulesCacheNote("Can't connect to Rules API; using cached data.");
       }
 
       try {
@@ -1200,19 +1202,21 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [platformClient, skillsData]);
+  }, [platformClient]);
 
   useEffect(() => {
     let active = true;
     setGearStatus("loading");
     setGearError("");
     const cachedGear = localStorage.getItem("ws_rules_gear_json");
+    let hasCachedGear = false;
     if (cachedGear) {
       try {
         const data = JSON.parse(cachedGear) as GearData;
         setGearData(data);
         setGearStatus("cached");
         setRulesCacheNote("Using cached rules data.");
+        hasCachedGear = true;
       } catch {
         // ignore cache errors
       }
@@ -1247,8 +1251,8 @@ export default function App() {
       } catch {
         if (!active) return;
         setGearError("Unable to load gear catalogs from the Rules API.");
-        setGearStatus(gearData ? "cached" : "error");
-        if (gearData) setRulesCacheNote("Can't connect to Rules API; using cached data.");
+        setGearStatus(hasCachedGear ? "cached" : "error");
+        if (hasCachedGear) setRulesCacheNote("Can't connect to Rules API; using cached data.");
       }
     };
 
@@ -1256,7 +1260,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [gearData, gearPickName, weaponPickId, armourPickId, platformClient]);
+  }, [platformClient]);
 
   useEffect(() => {
     saveDraft(sheet);
