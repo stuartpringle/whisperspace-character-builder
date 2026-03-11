@@ -94,6 +94,178 @@ const INVENTORY_STORAGE_TEMPLATES = {
   },
 };
 
+type CachedGearData = {
+  items?: { items?: Array<Record<string, unknown>> };
+  cyberware?: { cyberware?: Array<Record<string, unknown>> };
+  narcotics?: { narcotics?: Array<Record<string, unknown>> };
+  hacking?: { rigs?: Array<Record<string, unknown>>; software?: Array<Record<string, unknown>> };
+  weapons?: { weapons?: Array<Record<string, unknown>> };
+  armour?: { armor?: Array<Record<string, unknown>> };
+};
+
+function normalizeString(value: unknown): string {
+  return String(value ?? "").trim();
+}
+
+function readCachedGearData(): CachedGearData | null {
+  try {
+    const raw = localStorage.getItem("ws_rules_gear_json");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CachedGearData;
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function matchCachedWeapon(
+  gearData: CachedGearData | null,
+  weapon: CharacterSheet["weapons"][number]
+): Record<string, unknown> | null {
+  const entries = gearData?.weapons?.weapons ?? [];
+  return (
+    entries.find((entry) => normalizeString(entry.id) && normalizeString(entry.id) === normalizeString(weapon.id)) ??
+    entries.find((entry) => normalizeString(entry.name).toLowerCase() === normalizeString(weapon.name).toLowerCase()) ??
+    null
+  );
+}
+
+function matchCachedArmour(
+  gearData: CachedGearData | null,
+  armour: NonNullable<CharacterSheet["armour"]>
+): Record<string, unknown> | null {
+  const entries = gearData?.armour?.armor ?? [];
+  return entries.find((entry) => normalizeString(entry.name).toLowerCase() === normalizeString(armour.name).toLowerCase()) ?? null;
+}
+
+function matchCachedInventory(
+  gearData: CachedGearData | null,
+  item: CharacterSheet["inventory"][number]
+): Record<string, unknown> | null {
+  const key = normalizeString(item.name).toLowerCase();
+  if (!key) return null;
+  if (item.type === "item") {
+    return gearData?.items?.items?.find((entry) => normalizeString(entry.name).toLowerCase() === key) ?? null;
+  }
+  if (item.type === "cyberware") {
+    return gearData?.cyberware?.cyberware?.find((entry) => normalizeString(entry.name).toLowerCase() === key) ?? null;
+  }
+  if (item.type === "narcotics") {
+    return gearData?.narcotics?.narcotics?.find((entry) => normalizeString(entry.name).toLowerCase() === key) ?? null;
+  }
+  return (
+    gearData?.hacking?.rigs?.find((entry) => normalizeString(entry.name).toLowerCase() === key) ??
+    gearData?.hacking?.software?.find((entry) => normalizeString(entry.name).toLowerCase() === key) ??
+    null
+  );
+}
+
+function stripCatalogDerivedWeaponFields(
+  gearData: CachedGearData | null,
+  weapon: CharacterSheet["weapons"][number]
+): CharacterSheet["weapons"][number] {
+  const template = matchCachedWeapon(gearData, weapon);
+  if (!template) return weapon;
+  const next = { ...weapon } as Record<string, unknown>;
+  if ((next.skillId ?? "") === (template.skillId ?? "")) delete next.skillId;
+  if ((next.useDC ?? 8) === (template.useDC ?? 8)) delete next.useDC;
+  if ((next.damage ?? 0) === (template.damage ?? 0)) delete next.damage;
+  if ((next.range ?? undefined) === (template.range ?? undefined)) delete next.range;
+  if ((next.ammo ?? undefined) === (template.ammo ?? undefined)) delete next.ammo;
+  if ((next.bulk ?? undefined) === (template.bulk ?? undefined)) delete next.bulk;
+  if ((next.req ?? undefined) === (template.req ?? undefined)) delete next.req;
+  if ((next.cost ?? undefined) === (template.cost ?? undefined)) delete next.cost;
+  if (JSON.stringify(next.keywords ?? []) === JSON.stringify(template.keywords ?? [])) delete next.keywords;
+  return next as CharacterSheet["weapons"][number];
+}
+
+function restoreCatalogDerivedWeaponFields(
+  gearData: CachedGearData | null,
+  weapon: CharacterSheet["weapons"][number]
+): CharacterSheet["weapons"][number] {
+  const template = matchCachedWeapon(gearData, weapon);
+  if (!template) return weapon;
+  return {
+    ...template,
+    ...weapon,
+    id: weapon.id ?? String(template.id ?? ""),
+    name: weapon.name ?? String(template.name ?? ""),
+    keywords: weapon.keywords ?? (Array.isArray(template.keywords) ? (template.keywords as string[]) : undefined),
+  } as CharacterSheet["weapons"][number];
+}
+
+function stripCatalogDerivedArmourFields(
+  gearData: CachedGearData | null,
+  armour: NonNullable<CharacterSheet["armour"]>
+): NonNullable<CharacterSheet["armour"]> {
+  const template = matchCachedArmour(gearData, armour);
+  if (!template) return armour;
+  const next = { ...armour } as Record<string, unknown>;
+  if ((next.protection ?? 0) === (template.protection ?? 0)) delete next.protection;
+  const durability = (next.durability ?? {}) as Record<string, unknown>;
+  const max = Number(durability.max ?? 0);
+  if (max === Number(template.durability ?? 0)) {
+    next.durability = { ...durability };
+    delete (next.durability as Record<string, unknown>).max;
+    if (Object.keys(next.durability as Record<string, unknown>).length === 0) delete next.durability;
+  }
+  if ((next.bulk ?? undefined) === (template.bulk ?? undefined)) delete next.bulk;
+  if ((next.req ?? undefined) === (template.req ?? undefined)) delete next.req;
+  if ((next.cost ?? undefined) === (template.cost ?? undefined)) delete next.cost;
+  if ((next.special ?? undefined) === (template.special ?? undefined)) delete next.special;
+  if (JSON.stringify(next.keywords ?? []) === JSON.stringify(template.keywords ?? [])) delete next.keywords;
+  return next as NonNullable<CharacterSheet["armour"]>;
+}
+
+function restoreCatalogDerivedArmourFields(
+  gearData: CachedGearData | null,
+  armour: NonNullable<CharacterSheet["armour"]>
+): NonNullable<CharacterSheet["armour"]> {
+  const template = matchCachedArmour(gearData, armour);
+  if (!template) return armour;
+  const durability = armour.durability ?? {};
+  return {
+    ...template,
+    ...armour,
+    name: armour.name ?? String(template.name ?? ""),
+    durability: {
+      current: Number(durability.current ?? durability.max ?? template.durability ?? 0),
+      max: Number(durability.max ?? template.durability ?? 0),
+    },
+    keywords: armour.keywords ?? (Array.isArray(template.keywords) ? (template.keywords as string[]) : undefined),
+  };
+}
+
+function stripCatalogDerivedInventoryFields(
+  gearData: CachedGearData | null,
+  item: CharacterSheet["inventory"][number]
+): CharacterSheet["inventory"][number] {
+  const template = matchCachedInventory(gearData, item);
+  if (!template) return item;
+  const next = { ...item } as Record<string, unknown>;
+  for (const key of Object.keys(template)) {
+    if (key === "name" || key === "type") continue;
+    if (JSON.stringify(next[key]) === JSON.stringify(template[key])) {
+      delete next[key];
+    }
+  }
+  return next as CharacterSheet["inventory"][number];
+}
+
+function restoreCatalogDerivedInventoryFields(
+  gearData: CachedGearData | null,
+  item: CharacterSheet["inventory"][number]
+): CharacterSheet["inventory"][number] {
+  const template = matchCachedInventory(gearData, item);
+  if (!template) return item;
+  return {
+    ...template,
+    ...item,
+    type: item.type,
+    name: item.name ?? String(template.name ?? ""),
+  } as CharacterSheet["inventory"][number];
+}
+
 function getCharacterStorageTemplate(): CharacterSheet {
   const base = createBlankCharacter();
   return {
@@ -119,17 +291,22 @@ function dedupeLegacyArmour(sheet: CharacterSheet): CharacterSheet {
 
 export function compactCharacterForStorage(sheet: CharacterSheet): CharacterSheet {
   const prepared = dedupeLegacyArmour(sheet);
+  const gearData = readCachedGearData();
   const compacted = compactWithDefaults(
     {
       ...prepared,
-      weapons: (prepared.weapons ?? []).map((weapon) => compactWithDefaults(weapon, WEAPON_STORAGE_TEMPLATE) ?? weapon),
+      weapons: (prepared.weapons ?? []).map((weapon) =>
+        compactWithDefaults(stripCatalogDerivedWeaponFields(gearData, weapon), WEAPON_STORAGE_TEMPLATE) ?? weapon
+      ),
       armour: prepared.armour
-        ? compactWithDefaults(prepared.armour, ARMOUR_STORAGE_TEMPLATE) ?? prepared.armour
+        ? compactWithDefaults(stripCatalogDerivedArmourFields(gearData, prepared.armour), ARMOUR_STORAGE_TEMPLATE) ?? prepared.armour
         : undefined,
-      armours: (prepared.armours ?? []).map((armour) => compactWithDefaults(armour, ARMOUR_STORAGE_TEMPLATE) ?? armour),
+      armours: (prepared.armours ?? []).map((armour) =>
+        compactWithDefaults(stripCatalogDerivedArmourFields(gearData, armour), ARMOUR_STORAGE_TEMPLATE) ?? armour
+      ),
       inventory: (prepared.inventory ?? []).map((item) => {
         const template = INVENTORY_STORAGE_TEMPLATES[item.type];
-        return compactWithDefaults(item, template) ?? item;
+        return compactWithDefaults(stripCatalogDerivedInventoryFields(gearData, item), template) ?? item;
       }),
       feats: (prepared.feats ?? []).map((feat) => compactWithDefaults(feat, FEAT_STORAGE_TEMPLATE) ?? feat),
     },
@@ -140,25 +317,44 @@ export function compactCharacterForStorage(sheet: CharacterSheet): CharacterShee
 
 export function hydrateCharacterForStorage(raw: unknown): CharacterSheet | null {
   if (!raw || typeof raw !== "object") return null;
+  const gearData = readCachedGearData();
   const hydrated = hydrateWithDefaults(raw, getCharacterStorageTemplate());
   return {
     ...hydrated,
     weapons: Array.isArray(hydrated.weapons)
-      ? hydrated.weapons.map((weapon) => hydrateWithDefaults(weapon, WEAPON_STORAGE_TEMPLATE))
+      ? hydrated.weapons.map((weapon) =>
+          restoreCatalogDerivedWeaponFields(
+            gearData,
+            hydrateWithDefaults(weapon, WEAPON_STORAGE_TEMPLATE)
+          )
+        )
       : [],
-    armour: hydrated.armour ? hydrateWithDefaults(hydrated.armour, ARMOUR_STORAGE_TEMPLATE) : undefined,
+    armour: hydrated.armour
+      ? restoreCatalogDerivedArmourFields(
+          gearData,
+          hydrateWithDefaults(hydrated.armour, ARMOUR_STORAGE_TEMPLATE)
+        )
+      : undefined,
     armours: Array.isArray(hydrated.armours)
-      ? hydrated.armours.map((armour) => hydrateWithDefaults(armour, ARMOUR_STORAGE_TEMPLATE))
+      ? hydrated.armours.map((armour) =>
+          restoreCatalogDerivedArmourFields(
+            gearData,
+            hydrateWithDefaults(armour, ARMOUR_STORAGE_TEMPLATE)
+          )
+        )
       : [],
     inventory: Array.isArray(hydrated.inventory)
       ? hydrated.inventory.map((item) =>
-          hydrateWithDefaults(
-            item,
-            INVENTORY_STORAGE_TEMPLATES[
-              item?.type === "cyberware" || item?.type === "narcotics" || item?.type === "hacker_gear"
-                ? item.type
-                : "item"
-            ]
+          restoreCatalogDerivedInventoryFields(
+            gearData,
+            hydrateWithDefaults(
+              item,
+              INVENTORY_STORAGE_TEMPLATES[
+                item?.type === "cyberware" || item?.type === "narcotics" || item?.type === "hacker_gear"
+                  ? item.type
+                  : "item"
+              ]
+            )
           )
         )
       : [],
