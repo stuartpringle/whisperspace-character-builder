@@ -40,10 +40,10 @@ export function getProviders(): StorageProvider[] {
     },
     {
       id: "export",
-      label: "Export JSON",
+      label: "Export Whisperspace Character JSON",
       save: async (sheet) => {
         downloadCharacter(sheet);
-        return { ok: true, message: "Downloaded JSON" };
+        return { ok: true, message: "Downloaded Whisperspace Character JSON" };
       },
     },
   ];

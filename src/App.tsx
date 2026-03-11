@@ -7630,7 +7630,7 @@ export default function App() {
                 Save (LocalStorage)
               </button>
               <button className="ghost" onClick={() => downloadCharacter(sheet)}>
-                Export (JSON)
+                Export Whisperspace Character JSON
               </button>
             </div>
           </div>
