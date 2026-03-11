@@ -117,7 +117,7 @@ function dedupeLegacyArmour(sheet: CharacterSheet): CharacterSheet {
   return { ...sheet, armour: undefined };
 }
 
-function compactCharacterForStorage(sheet: CharacterSheet): CharacterSheet {
+export function compactCharacterForStorage(sheet: CharacterSheet): CharacterSheet {
   const prepared = dedupeLegacyArmour(sheet);
   const compacted = compactWithDefaults(
     {
@@ -138,7 +138,7 @@ function compactCharacterForStorage(sheet: CharacterSheet): CharacterSheet {
   return (compacted ?? {}) as CharacterSheet;
 }
 
-function hydrateCharacterForStorage(raw: unknown): CharacterSheet | null {
+export function hydrateCharacterForStorage(raw: unknown): CharacterSheet | null {
   if (!raw || typeof raw !== "object") return null;
   const hydrated = hydrateWithDefaults(raw, getCharacterStorageTemplate());
   return {
