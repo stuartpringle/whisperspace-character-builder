@@ -1142,33 +1142,6 @@ export default function App() {
       }
     }
 
-    platformClient
-      .getRulesAsset("skills.json")
-      .then((data) => {
-        if (!active) return;
-        localStorage.setItem("ws_rules_skills_json", JSON.stringify(data));
-        setSkillsData(data as SkillsData);
-        setSkillsStatus("ready");
-        setRulesCacheNote("");
-      })
-      .catch(() => {
-        if (!active) return;
-        setSkillsError("Unable to load skills from the Rules API.");
-        setSkillsStatus(skillsData ? "cached" : "error");
-        if (skillsData) setRulesCacheNote("Can't connect to Rules API; using cached data.");
-      });
-
-    platformClient
-      .getRulesAsset("skill_tooltips.json")
-      .then((tooltips) => {
-        if (!active) return;
-        localStorage.setItem("ws_rules_skill_tooltips_json", JSON.stringify(tooltips));
-        setSkillTooltips(tooltips as SkillTooltips);
-      })
-      .catch(() => {
-        // keep skills usable even if tooltip file is unavailable
-      });
-
     const cachedWeaponKeywords = localStorage.getItem("ws_rules_weapon_keywords_json");
     if (cachedWeaponKeywords) {
       try {
@@ -1184,22 +1157,46 @@ export default function App() {
       }
     }
 
-    platformClient
-      .getRulesAsset("weapon_keywords.json")
-      .then((payload) => {
+    const run = async () => {
+      try {
+        const data = (await platformClient.getRulesAsset("skills.json")) as SkillsData;
+        if (!active) return;
+        localStorage.setItem("ws_rules_skills_json", JSON.stringify(data));
+        setSkillsData(data);
+        setSkillsStatus("ready");
+        setRulesCacheNote("");
+      } catch {
+        if (!active) return;
+        setSkillsError("Unable to load skills from the Rules API.");
+        setSkillsStatus(skillsData ? "cached" : "error");
+        if (skillsData) setRulesCacheNote("Can't connect to Rules API; using cached data.");
+      }
+
+      try {
+        const tooltips = (await platformClient.getRulesAsset("skill_tooltips.json")) as SkillTooltips;
+        if (!active) return;
+        localStorage.setItem("ws_rules_skill_tooltips_json", JSON.stringify(tooltips));
+        setSkillTooltips(tooltips);
+      } catch {
+        // keep skills usable even if tooltip file is unavailable
+      }
+
+      try {
+        const payload = (await platformClient.getRulesAsset("weapon_keywords.json")) as WeaponKeywordsData;
         if (!active) return;
         localStorage.setItem("ws_rules_weapon_keywords_json", JSON.stringify(payload));
-        const typedPayload = payload as WeaponKeywordsData;
-        const map = (typedPayload.keywords ?? []).reduce<Record<string, string>>((acc: Record<string, string>, entry: { name?: string; description?: string }) => {
+        const map = (payload.keywords ?? []).reduce<Record<string, string>>((acc: Record<string, string>, entry: { name?: string; description?: string }) => {
           const key = String(entry?.name ?? "").trim();
           if (key) acc[key] = String(entry?.description ?? "").trim();
           return acc;
         }, {});
         setWeaponKeywordTooltips(map);
-      })
-      .catch(() => {
+      } catch {
         // keep weapons usable even if keyword tooltip file is unavailable
-      });
+      }
+    };
+
+    void run();
     return () => {
       active = false;
     };
@@ -1221,15 +1218,14 @@ export default function App() {
       }
     }
 
-    Promise.all([
-      platformClient.getRulesAsset("items.json") as Promise<ItemsData>,
-      platformClient.getRulesAsset("cyberware.json") as Promise<CyberwareData>,
-      platformClient.getRulesAsset("narcotics.json") as Promise<NarcoticsData>,
-      platformClient.getRulesAsset("hacking_gear.json") as Promise<HackingGearData>,
-      platformClient.getRulesAsset("weapons.json") as Promise<WeaponsData>,
-      platformClient.getRulesAsset("armour.json") as Promise<ArmourData>,
-    ])
-      .then(([items, cyberware, narcotics, hacking, weapons, armour]) => {
+    const run = async () => {
+      try {
+        const items = (await platformClient.getRulesAsset("items.json")) as ItemsData;
+        const cyberware = (await platformClient.getRulesAsset("cyberware.json")) as CyberwareData;
+        const narcotics = (await platformClient.getRulesAsset("narcotics.json")) as NarcoticsData;
+        const hacking = (await platformClient.getRulesAsset("hacking_gear.json")) as HackingGearData;
+        const weapons = (await platformClient.getRulesAsset("weapons.json")) as WeaponsData;
+        const armour = (await platformClient.getRulesAsset("armour.json")) as ArmourData;
         if (!active) return;
         const payload = { items, cyberware, narcotics, hacking, weapons, armour };
         localStorage.setItem("ws_rules_gear_json", JSON.stringify(payload));
@@ -1248,13 +1244,15 @@ export default function App() {
           setArmourPickId(firstArmour);
         }
         setRulesCacheNote("");
-      })
-      .catch(() => {
+      } catch {
         if (!active) return;
         setGearError("Unable to load gear catalogs from the Rules API.");
         setGearStatus(gearData ? "cached" : "error");
         if (gearData) setRulesCacheNote("Can't connect to Rules API; using cached data.");
-      });
+      }
+    };
+
+    void run();
     return () => {
       active = false;
     };
