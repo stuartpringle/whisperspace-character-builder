@@ -636,6 +636,7 @@ export default function App() {
   const [viewSheet, setViewSheet] = useState<CharacterSheet | null>(null);
   const [viewError, setViewError] = useState<string>("");
   const [viewOwnedByUser, setViewOwnedByUser] = useState<boolean>(false);
+  const [viewExportOpen, setViewExportOpen] = useState<boolean>(false);
   const [sharedNavItems, setSharedNavItems] = useState<SharedNavItem[]>(SHARED_NAV_FALLBACK);
   const [gearData, setGearData] = useState<GearData | null>(null);
   const [gearStatus, setGearStatus] = useState<string>("idle");
@@ -4585,6 +4586,11 @@ export default function App() {
                     Updated: {viewSheet.updatedAt ? new Date(viewSheet.updatedAt).toLocaleString() : "Unknown"}
                   </span>
                 </div>
+                <div className="row" style={{ gap: "0.75rem", marginTop: "0.75rem", flexWrap: "wrap" }}>
+                  <button className="ghost" onClick={() => setViewExportOpen(true)}>
+                    Export Character
+                  </button>
+                </div>
               </div>
 
               <div className="review-metrics">
@@ -4745,6 +4751,45 @@ export default function App() {
             <p className="muted">Loading character...</p>
           )}
         </section>
+        {viewExportOpen && viewSheet ? (
+          <div
+            className="modal"
+            onPointerDown={handleModalBackdropPointerDown}
+            onPointerUp={(event) => handleModalBackdropPointerUp(event, () => setViewExportOpen(false))}
+            onPointerCancel={handleModalBackdropPointerCancel}
+          >
+            <div className="modal-card cut-corner-padded" onClick={(event) => event.stopPropagation()}>
+              <div className="modal-header">
+                <h2>Export Character</h2>
+                <button className="ghost" onClick={() => setViewExportOpen(false)}>
+                  Close
+                </button>
+              </div>
+              <div className="stack">
+                <button
+                  className="ghost"
+                  onClick={() => {
+                    downloadCharacter(viewSheet);
+                    setViewExportOpen(false);
+                  }}
+                >
+                  Export Whisperspace Character JSON
+                </button>
+                <button
+                  className="ghost"
+                  disabled={!skillsData}
+                  onClick={() => {
+                    if (!skillsData) return;
+                    void exportCharacterPdf(viewSheet, skillsData, { speed: 0 });
+                    setViewExportOpen(false);
+                  }}
+                >
+                  Export Print PDF
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
         {renderFooter()}
       </div>
     );
