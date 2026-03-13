@@ -25,6 +25,7 @@ import {
   passwordResetViaPlatformClient,
 } from "./platform/client";
 import { buildDerivedCalcPayloads, deriveCharacterStats } from "./platform/derive";
+import { CharacterPrintPreview } from "./export/pdf/Preview";
 import {
   createMathRollProvider,
   ModularDiceRoller,
@@ -625,6 +626,7 @@ export default function App() {
   const [viewError, setViewError] = useState<string>("");
   const [viewOwnedByUser, setViewOwnedByUser] = useState<boolean>(false);
   const [viewExportOpen, setViewExportOpen] = useState<boolean>(false);
+  const [printPreview, setPrintPreview] = useState<null | { sheet: CharacterSheet; speed: number; title: string }>(null);
   const [sharedNavItems, setSharedNavItems] = useState<SharedNavItem[]>(SHARED_NAV_FALLBACK);
   const [gearData, setGearData] = useState<GearData | null>(null);
   const [gearStatus, setGearStatus] = useState<string>("idle");
@@ -745,6 +747,25 @@ export default function App() {
       }
     },
     [diceBusy, diceRoller]
+  );
+
+  const openPrintPreview = useCallback(
+    async (targetSheet: CharacterSheet, fallbackSpeed: number) => {
+      if (!skillsData) return;
+      let speed = fallbackSpeed;
+      try {
+        const derived = await deriveCharacterStats(platformClient, targetSheet, skillsData, derivedStats);
+        speed = derived.speed;
+      } catch {
+        speed = fallbackSpeed;
+      }
+      setPrintPreview({
+        sheet: targetSheet,
+        speed,
+        title: targetSheet.name?.trim() || "Unnamed Character",
+      });
+    },
+    [derivedStats, platformClient, skillsData]
   );
 
   useEffect(() => {
@@ -4667,6 +4688,17 @@ export default function App() {
                   disabled={!skillsData}
                   onClick={async () => {
                     if (!skillsData) return;
+                    await openPrintPreview(viewSheet, derivedStats.speed);
+                    setViewExportOpen(false);
+                  }}
+                >
+                  Preview Print PDF
+                </button>
+                <button
+                  className="ghost"
+                  disabled={!skillsData}
+                  onClick={async () => {
+                    if (!skillsData) return;
                     let speed = 0;
                     try {
                       const derived = await deriveCharacterStats(platformClient, viewSheet, skillsData, derivedStats);
@@ -7576,8 +7608,61 @@ export default function App() {
                 disabled={!skillsData}
                 onClick={() => {
                   if (!skillsData) return;
+                  void openPrintPreview(sheet, derivedStats.speed);
+                  setSaveMenuOpen(false);
+                }}
+              >
+                Preview Print PDF
+              </button>
+              <button
+                className="ghost"
+                disabled={!skillsData}
+                onClick={() => {
+                  if (!skillsData) return;
                   void exportCharacterPdf(sheet, skillsData, { speed: derivedStats.speed });
                 }}
+              >
+                Export Print PDF
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {printPreview && skillsData ? (
+        <div
+          className="modal"
+          onPointerDown={handleModalBackdropPointerDown}
+          onPointerUp={(event) => handleModalBackdropPointerUp(event, () => setPrintPreview(null))}
+          onPointerCancel={handleModalBackdropPointerCancel}
+        >
+          <div className="modal-card preview-modal-card cut-corner-padded" onClick={(event) => event.stopPropagation()}>
+            <div className="modal-header">
+              <h2>Print PDF Preview</h2>
+              <button className="ghost" onClick={() => setPrintPreview(null)}>
+                Close
+              </button>
+            </div>
+            <p className="muted">
+              Previewing the one-page print layout for {printPreview.title}. Use this to check placement before exporting the PDF.
+            </p>
+            <div className="print-preview-shell">
+              <CharacterPrintPreview
+                sheet={printPreview.sheet}
+                skillsData={skillsData}
+                derivedStats={{ speed: printPreview.speed }}
+              />
+            </div>
+            <div className="catalog-actions">
+              <button
+                className="ghost"
+                onClick={() => downloadCharacter(printPreview.sheet)}
+              >
+                Export Whisperspace Character JSON
+              </button>
+              <button
+                className="primary"
+                onClick={() => void exportCharacterPdf(printPreview.sheet, skillsData, { speed: printPreview.speed })}
               >
                 Export Print PDF
               </button>

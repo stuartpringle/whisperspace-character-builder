@@ -1607,7 +1607,29 @@ input:checked + .slider:before {
 }
 
 .preview-modal-card {
-  width: min(720px, 100%);
+  width: min(1180px, 100%);
+}
+
+.print-preview-shell {
+  max-height: 72vh;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid rgba(86, 116, 168, 0.35);
+  background: rgba(10, 18, 32, 0.78);
+  border-radius: 14px;
+}
+
+.print-preview-frame {
+  width: min(100%, 1120px);
+  margin: 0 auto;
+  background: #fff;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.32);
+}
+
+.print-preview-svg {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 
 .preview-grid {
