@@ -14,7 +14,7 @@ import {
   saveLastSaved,
   saveLocalSaves,
 } from "./storage/local";
-import { downloadCharacter, readCharacterFile } from "./storage/transfer";
+import { downloadCharacter, exportCharacterPdf, readCharacterFile } from "./storage/transfer";
 import { deleteCharacter, fetchCharacter, listCharacters, saveCharacter } from "./storage/remote";
 import {
   authActionViaPlatformClient,
@@ -7631,6 +7631,16 @@ export default function App() {
               </button>
               <button className="ghost" onClick={() => downloadCharacter(sheet)}>
                 Export Whisperspace Character JSON
+              </button>
+              <button
+                className="ghost"
+                disabled={!skillsData}
+                onClick={() => {
+                  if (!skillsData) return;
+                  void exportCharacterPdf(sheet, skillsData, { speed: derivedStats.speed });
+                }}
+              >
+                Export Print PDF
               </button>
             </div>
           </div>

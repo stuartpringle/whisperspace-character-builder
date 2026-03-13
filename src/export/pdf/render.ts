@@ -1,0 +1,304 @@
+import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import type { CharacterSheet } from "../../model/character";
+import { formatCharacterPdfViewModel, type SkillsData } from "./format";
+import { PDF_TEMPLATE, PDF_TEMPLATE_HEIGHT, PDF_TEMPLATE_WIDTH } from "./template";
+
+const TEMPLATE_URL = new URL("../../../assets/character sheet blank.pdf", import.meta.url).toString();
+
+export type { SkillsData } from "./format";
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function sanitizeFilename(value: string): string {
+  return value
+    .trim()
+    .replace(/[<>:\"/\\\\|?*\u0000-\u001F]+/g, "-")
+    .replace(/\s+/g, " ")
+    .slice(0, 80) || "character";
+}
+
+function toPdfX(pageWidth: number, x: number) {
+  return (x / PDF_TEMPLATE_WIDTH) * pageWidth;
+}
+
+function toPdfY(pageHeight: number, yFromTop: number) {
+  return pageHeight - (yFromTop / PDF_TEMPLATE_HEIGHT) * pageHeight;
+}
+
+function scaleFont(pageWidth: number, size: number) {
+  return (size / PDF_TEMPLATE_WIDTH) * pageWidth;
+}
+
+function fitText(text: string, maxChars: number): string {
+  const cleaned = String(text ?? "").trim();
+  if (cleaned.length <= maxChars) return cleaned;
+  return `${cleaned.slice(0, Math.max(0, maxChars - 1)).trimEnd()}…`;
+}
+
+function drawTextBlock(
+  page: PDFDocument["getPage"] extends (...args: any[]) => infer T ? T : never,
+  text: string,
+  x: number,
+  y: number,
+  width: number,
+  font: any,
+  fontSize: number,
+  options?: { align?: "left" | "center"; maxChars?: number }
+) {
+  const value = fitText(text, options?.maxChars ?? 80);
+  const textWidth = font.widthOfTextAtSize(value, fontSize);
+  const drawX =
+    options?.align === "center" ? x + Math.max(0, (width - textWidth) / 2) : x;
+  page.drawText(value, {
+    x: drawX,
+    y,
+    size: fontSize,
+    font,
+    color: rgb(0.08, 0.08, 0.08),
+  });
+}
+
+function drawFilledPip(
+  page: PDFDocument["getPage"] extends (...args: any[]) => infer T ? T : never,
+  x: number,
+  y: number,
+  radius: number
+) {
+  page.drawCircle({
+    x,
+    y,
+    size: radius,
+    color: rgb(0.25, 0.25, 0.25),
+  });
+}
+
+export async function downloadCharacterPdf(
+  sheet: CharacterSheet,
+  skillsData: SkillsData,
+  derivedStats: { speed: number }
+) {
+  const templateBytes = await fetch(TEMPLATE_URL).then((response) => response.arrayBuffer());
+  const pdfDoc = await PDFDocument.load(templateBytes);
+  const page = pdfDoc.getPage(0);
+  const pageWidth = page.getWidth();
+  const pageHeight = page.getHeight();
+  const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  const view = formatCharacterPdfViewModel(sheet, skillsData, derivedStats);
+
+  drawTextBlock(
+    page,
+    view.name,
+    toPdfX(pageWidth, PDF_TEMPLATE.header.name.x),
+    toPdfY(pageHeight, PDF_TEMPLATE.header.name.y),
+    toPdfX(pageWidth, PDF_TEMPLATE.header.name.width),
+    fontBold,
+    scaleFont(pageWidth, PDF_TEMPLATE.header.name.fontSize),
+    { maxChars: 28 }
+  );
+  drawTextBlock(
+    page,
+    view.background,
+    toPdfX(pageWidth, PDF_TEMPLATE.header.background.x),
+    toPdfY(pageHeight, PDF_TEMPLATE.header.background.y),
+    toPdfX(pageWidth, PDF_TEMPLATE.header.background.width),
+    fontRegular,
+    scaleFont(pageWidth, PDF_TEMPLATE.header.background.fontSize),
+    { maxChars: 28 }
+  );
+  drawTextBlock(
+    page,
+    view.motivation,
+    toPdfX(pageWidth, PDF_TEMPLATE.header.motivation.x),
+    toPdfY(pageHeight, PDF_TEMPLATE.header.motivation.y),
+    toPdfX(pageWidth, PDF_TEMPLATE.header.motivation.width),
+    fontRegular,
+    scaleFont(pageWidth, PDF_TEMPLATE.header.motivation.fontSize),
+    { maxChars: 20 }
+  );
+
+  const pipRadius = (12 / PDF_TEMPLATE_WIDTH) * pageWidth;
+  PDF_TEMPLATE.topStats.wounds.slice(0, view.wounds.light).forEach((pip) => {
+    drawFilledPip(page, toPdfX(pageWidth, pip.x), toPdfY(pageHeight, pip.y), pipRadius);
+  });
+  PDF_TEMPLATE.topStats.wounds.slice(4, 4 + view.wounds.moderate).forEach((pip) => {
+    drawFilledPip(page, toPdfX(pageWidth, pip.x), toPdfY(pageHeight, pip.y), pipRadius);
+  });
+  if (view.wounds.heavy > 0) {
+    const pip = PDF_TEMPLATE.topStats.wounds[6];
+    drawFilledPip(page, toPdfX(pageWidth, pip.x), toPdfY(pageHeight, pip.y), pipRadius);
+  }
+  PDF_TEMPLATE.topStats.stress.slice(0, view.stress).forEach((pip) => {
+    drawFilledPip(page, toPdfX(pageWidth, pip.x), toPdfY(pageHeight, pip.y), pipRadius);
+  });
+  if (view.indomitable) {
+    drawFilledPip(
+      page,
+      toPdfX(pageWidth, PDF_TEMPLATE.topStats.indomitable.x),
+      toPdfY(pageHeight, PDF_TEMPLATE.topStats.indomitable.y),
+      pipRadius
+    );
+  }
+
+  drawTextBlock(
+    page,
+    String(view.cuf),
+    toPdfX(pageWidth, PDF_TEMPLATE.topStats.cuf.x),
+    toPdfY(pageHeight, PDF_TEMPLATE.topStats.cuf.y),
+    toPdfX(pageWidth, PDF_TEMPLATE.topStats.cuf.width),
+    fontBold,
+    scaleFont(pageWidth, PDF_TEMPLATE.topStats.cuf.fontSize),
+    { align: "center", maxChars: 3 }
+  );
+  drawTextBlock(
+    page,
+    String(view.speed),
+    toPdfX(pageWidth, PDF_TEMPLATE.topStats.speed.x),
+    toPdfY(pageHeight, PDF_TEMPLATE.topStats.speed.y),
+    toPdfX(pageWidth, PDF_TEMPLATE.topStats.speed.width),
+    fontBold,
+    scaleFont(pageWidth, PDF_TEMPLATE.topStats.speed.fontSize),
+    { align: "center", maxChars: 3 }
+  );
+
+  (Object.entries(PDF_TEMPLATE.attributes) as Array<[keyof typeof PDF_TEMPLATE.attributes, { x: number; y: number; fontSize: number }]>).forEach(
+    ([key, field]) => {
+      drawTextBlock(
+        page,
+        view.attributes[key],
+        toPdfX(pageWidth, field.x),
+        toPdfY(pageHeight, field.y),
+        toPdfX(pageWidth, 210),
+        fontBold,
+        scaleFont(pageWidth, field.fontSize),
+        { align: "center", maxChars: 2 }
+      );
+    }
+  );
+
+  (Object.entries(PDF_TEMPLATE.inherentGroups) as Array<[keyof typeof PDF_TEMPLATE.inherentGroups, typeof PDF_TEMPLATE.inherentGroups.phys]>).forEach(
+    ([key, group]) => {
+      view.inherent[key].forEach((skill, rowIndex) => {
+        for (let pipIndex = 0; pipIndex < skill.rank; pipIndex += 1) {
+          drawFilledPip(
+            page,
+            toPdfX(pageWidth, group.startX + pipIndex * group.pipGap),
+            toPdfY(pageHeight, group.startY + rowIndex * group.rowHeight),
+            pipRadius
+          );
+        }
+      });
+    }
+  );
+
+  (Object.entries(PDF_TEMPLATE.focusGroups) as Array<[keyof typeof PDF_TEMPLATE.focusGroups, typeof PDF_TEMPLATE.focusGroups.combat]>).forEach(
+    ([key, group]) => {
+      view.learned[key].forEach((skill, rowIndex) => {
+        for (let pipIndex = 0; pipIndex < skill.rank; pipIndex += 1) {
+          drawFilledPip(
+            page,
+            toPdfX(pageWidth, group.startX + pipIndex * group.pipGap),
+            toPdfY(pageHeight, group.startY + rowIndex * group.rowHeight),
+            pipRadius
+          );
+        }
+      });
+    }
+  );
+
+  const weaponValues = [
+    view.weapon.name,
+    view.weapon.type,
+    view.weapon.dc,
+    view.weapon.damage,
+    view.weapon.range,
+    view.weapon.ammo,
+    view.weapon.bulk,
+    view.weapon.special,
+  ];
+  PDF_TEMPLATE.tables.weapon.columns.forEach((column, index) => {
+    drawTextBlock(
+      page,
+      weaponValues[index] ?? "-",
+      toPdfX(pageWidth, column.x + 8),
+      toPdfY(pageHeight, PDF_TEMPLATE.tables.weapon.y),
+      toPdfX(pageWidth, column.width - 16),
+      index === 0 ? fontBold : fontRegular,
+      scaleFont(pageWidth, PDF_TEMPLATE.tables.weapon.fontSize),
+      { maxChars: index === 0 ? 18 : 12 }
+    );
+  });
+
+  const armourValues = [
+    view.armour.name,
+    view.armour.protection,
+    view.armour.durability,
+    view.armour.bulk,
+    view.armour.special,
+  ];
+  PDF_TEMPLATE.tables.armour.columns.forEach((column, index) => {
+    drawTextBlock(
+      page,
+      armourValues[index] ?? "-",
+      toPdfX(pageWidth, column.x + 8),
+      toPdfY(pageHeight, PDF_TEMPLATE.tables.armour.y),
+      toPdfX(pageWidth, column.width - 16),
+      index === 0 ? fontBold : fontRegular,
+      scaleFont(pageWidth, PDF_TEMPLATE.tables.armour.fontSize),
+      { maxChars: index === 0 ? 18 : 18 }
+    );
+  });
+
+  view.feats.forEach((feat, index) => {
+    drawTextBlock(
+      page,
+      feat,
+      toPdfX(pageWidth, PDF_TEMPLATE.tables.feats.x),
+      toPdfY(pageHeight, PDF_TEMPLATE.tables.feats.y + index * PDF_TEMPLATE.tables.feats.lineHeight),
+      toPdfX(pageWidth, PDF_TEMPLATE.tables.feats.width),
+      fontRegular,
+      scaleFont(pageWidth, PDF_TEMPLATE.tables.feats.fontSize),
+      { maxChars: 72 }
+    );
+  });
+
+  view.inventory.forEach((item, index) => {
+    drawTextBlock(
+      page,
+      item,
+      toPdfX(pageWidth, PDF_TEMPLATE.tables.inventory.x),
+      toPdfY(pageHeight, PDF_TEMPLATE.tables.inventory.y + index * PDF_TEMPLATE.tables.inventory.lineHeight),
+      toPdfX(pageWidth, PDF_TEMPLATE.tables.inventory.width),
+      fontRegular,
+      scaleFont(pageWidth, PDF_TEMPLATE.tables.inventory.fontSize),
+      { maxChars: 40 }
+    );
+  });
+
+  drawTextBlock(
+    page,
+    view.cash,
+    toPdfX(pageWidth, PDF_TEMPLATE.tables.cash.x),
+    toPdfY(pageHeight, PDF_TEMPLATE.tables.cash.y),
+    toPdfX(pageWidth, PDF_TEMPLATE.tables.cash.width),
+    fontBold,
+    scaleFont(pageWidth, PDF_TEMPLATE.tables.cash.fontSize),
+    { align: "center", maxChars: 8 }
+  );
+
+  const bytes = await pdfDoc.save();
+  const byteArray = Uint8Array.from(bytes);
+  downloadBlob(
+    new Blob([byteArray], { type: "application/pdf" }),
+    `${sanitizeFilename(view.name)}.pdf`
+  );
+}
