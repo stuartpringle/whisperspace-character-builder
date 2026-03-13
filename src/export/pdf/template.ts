@@ -3,9 +3,9 @@ export const PDF_TEMPLATE_HEIGHT = 3150;
 
 export const PDF_TEMPLATE = {
   header: {
-    name: { x: 48, y: 156, width: 760, fontSize: 62 },
-    background: { x: 1020, y: 154, width: 700, fontSize: 46 },
-    motivation: { x: 1818, y: 154, width: 540, fontSize: 46 },
+    name: { x: 52, y: 174, width: 760, fontSize: 66 },
+    background: { x: 1022, y: 170, width: 700, fontSize: 48 },
+    motivation: { x: 1820, y: 170, width: 540, fontSize: 48 },
   },
   topStats: {
     wounds: [
@@ -31,16 +31,16 @@ export const PDF_TEMPLATE = {
     speed: { x: 2264, y: 494, width: 102, fontSize: 58 },
   },
   attributes: {
-    phys: { x: 262, y: 978, width: 110, fontSize: 86 },
-    ref: { x: 262, y: 1312, width: 110, fontSize: 86 },
-    soc: { x: 262, y: 1648, width: 110, fontSize: 86 },
-    ment: { x: 262, y: 1982, width: 110, fontSize: 86 },
+    phys: { x: 276, y: 990, width: 102, fontSize: 88 },
+    ref: { x: 276, y: 1324, width: 102, fontSize: 88 },
+    soc: { x: 276, y: 1660, width: 102, fontSize: 88 },
+    ment: { x: 276, y: 1994, width: 102, fontSize: 88 },
   },
   inherentGroups: {
-    phys: { startX: 824, startY: 798, rowHeight: 43.5, pipGap: 58 },
-    ref: { startX: 824, startY: 1134, rowHeight: 43.5, pipGap: 58 },
-    soc: { startX: 824, startY: 1470, rowHeight: 43.5, pipGap: 58 },
-    ment: { startX: 824, startY: 1804, rowHeight: 43.5, pipGap: 58 },
+    phys: { startX: 828, startY: 804, rowHeight: 43.5, pipGap: 58 },
+    ref: { startX: 828, startY: 1140, rowHeight: 43.5, pipGap: 58 },
+    soc: { startX: 828, startY: 1476, rowHeight: 43.5, pipGap: 58 },
+    ment: { startX: 828, startY: 1810, rowHeight: 43.5, pipGap: 58 },
   },
   focusGroups: {
     combat: { startX: 422, startY: 2502, rowHeight: 43.5, pipGap: 58 },
@@ -63,9 +63,9 @@ export const PDF_TEMPLATE = {
         { x: 2190, width: 110 },
         { x: 2308, width: 98 },
       ],
-      y: 880,
-      rowHeight: 50,
-      fontSize: 24,
+      y: 868,
+      rowHeight: 38,
+      fontSize: 20,
     },
     armour: {
       columns: [

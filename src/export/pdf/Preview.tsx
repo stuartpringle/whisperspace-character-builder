@@ -9,6 +9,7 @@ type PreviewProps = {
   sheet: CharacterSheet;
   skillsData: SkillsData;
   derivedStats: { speed: number };
+  templateImageUrl?: string;
 };
 
 function wrapPreviewText(text: string, width: number, fontSize: number, maxLines: number): string[] {
@@ -141,7 +142,7 @@ function renderArmourRow(view: CharacterPdfViewModel) {
   });
 }
 
-export function CharacterPrintPreview({ sheet, skillsData, derivedStats }: PreviewProps) {
+export function CharacterPrintPreview({ sheet, skillsData, derivedStats, templateImageUrl }: PreviewProps) {
   const view = formatCharacterPdfViewModel(sheet, skillsData, derivedStats);
 
   const svgStyle: CSSProperties = {
@@ -160,7 +161,7 @@ export function CharacterPrintPreview({ sheet, skillsData, derivedStats }: Previ
         className="print-preview-svg"
         style={svgStyle}
       >
-        <image href={TEMPLATE_PNG_URL} x={0} y={0} width={PDF_TEMPLATE_WIDTH} height={PDF_TEMPLATE_HEIGHT} />
+        <image href={templateImageUrl ?? TEMPLATE_PNG_URL} x={0} y={0} width={PDF_TEMPLATE_WIDTH} height={PDF_TEMPLATE_HEIGHT} />
 
         <TextBlock {...PDF_TEMPLATE.header.name} text={view.name} bold />
         <TextBlock {...PDF_TEMPLATE.header.background} text={view.background} maxLines={2} lineHeight={PDF_TEMPLATE.header.background.fontSize + 10} />
