@@ -3,6 +3,7 @@ import { createPlatformClient } from "@whisperspace/sdk/platform-client";
  
 import type { AttributeKey, BuilderStep, CharacterSheet } from "./model/character";
 import { createBlankCharacter, updateTimestamp } from "./model/character";
+import type { LearningFocus, SkillEntry, SkillsData } from "./model/skills";
 import { CHARACTER_API_BASE } from "./model/api";
 import { validateCharacterRecordV1 } from "./model/validate";
 import {
@@ -23,6 +24,7 @@ import {
   passwordRequestViaPlatformClient,
   passwordResetViaPlatformClient,
 } from "./platform/client";
+import { buildDerivedCalcPayloads, deriveCharacterStats } from "./platform/derive";
 import {
   createMathRollProvider,
   ModularDiceRoller,
@@ -249,20 +251,6 @@ const FOCUS_META: Record<LearningFocus, { title: string }> = {
   combat: { title: "Combat Focus Skills" },
   education: { title: "Education Focus Skills" },
   vehicles: { title: "Vehicle Focus Skills" },
-};
-
-type LearningFocus = "combat" | "education" | "vehicles";
-
-type SkillEntry = {
-  id: string;
-  label: string;
-  attribute: AttributeKey;
-};
-
-type SkillsData = {
-  version: number;
-  inherent: SkillEntry[];
-  learned: Record<LearningFocus, SkillEntry[]>;
 };
 type SkillTooltips = {
   attributes?: Record<string, string>;
@@ -1411,57 +1399,18 @@ export default function App() {
         return;
       }
       try {
-        const normalizeTarget = (raw: string) => {
-          const key = raw.trim().toLowerCase().replace(/\s+/g, "_");
-          if (key === "physique") return "phys";
-          if (key === "reflex") return "ref";
-          if (key === "social") return "soc";
-          if (key === "mental") return "ment";
-          if (key === "cool_under_fire" || key === "coolunderfire" || key === "cuf") return "cool_under_fire";
-          if (key === "carryingcapacity" || key === "inventoryslots" || key === "inventory_slots")
-            return "carrying_capacity";
-          return key;
-        };
-        const normalizeEffect = (effect: string) => {
-          const match = effect.trim().match(/^([a-zA-Z0-9 _-]+)\s*([+-]\d+)$/);
-          if (!match) return effect.trim();
-          return `${normalizeTarget(match[1])}${match[2]}`;
-        };
-        const normalizeEffectsField = (value?: string[] | string) => {
-          if (!value) return undefined;
-          const parts = Array.isArray(value) ? value : String(value).split(",");
-          const normalized = parts.map((p) => normalizeEffect(String(p))).filter(Boolean);
-          return normalized.length ? normalized.join(", ") : undefined;
-        };
-        const collectEffects = (value?: string[] | string) => {
-          const normalized = normalizeEffectsField(value);
-          if (!normalized) return [] as string[];
-          return normalized
-            .split(",")
-            .map((part) => part.trim())
-            .filter(Boolean);
-        };
-        const normalizedWeapons = (sheet.weapons ?? []).map((weapon) => ({
-          ...weapon,
-          gameplayEffects: undefined,
-        }));
-        const normalizedItems = (sheet.inventory ?? []).map((item) => ({
-          ...item,
-          gameplayEffects: undefined,
-        }));
-        const normalizedArmour = sheet.armour
-          ? { ...sheet.armour, gameplayEffects: undefined }
-          : undefined;
-        const normalizedFeats = (sheet.feats ?? []).map((feat) => ({
-          ...feat,
-          gameplayEffects: undefined,
-        }));
-        const gameplayEffects = [
-          ...(sheet.weapons ?? []).flatMap((weapon) => collectEffects(weapon.gameplayEffects)),
-          ...(sheet.inventory ?? []).flatMap((item) => collectEffects(item.gameplayEffects)),
-          ...collectEffects(sheet.armour?.gameplayEffects),
-          ...(sheet.feats ?? []).flatMap((feat) => collectEffects(feat.gameplayEffects)),
-        ];
+        const {
+          normalizedWeapons,
+          normalizedItems,
+          normalizedArmour,
+          normalizedFeats,
+          gameplayEffects,
+          attrsRequestBody,
+          cufRequestBody,
+          speedRequestBody,
+          capacityRequestBody,
+        } =
+          buildDerivedCalcPayloads(sheet, skillsData);
         const deriveKey = JSON.stringify({
           triggerStep: activeStep ? step : "manual",
           skills: sheet.skills ?? {},
@@ -1474,77 +1423,15 @@ export default function App() {
         });
         if (deriveKey === deriveLastKey.current) return;
         deriveInFlight.current = true;
-        const attrsRequestBody = {
-          skills: sheet.skills ?? {},
-          inherentSkills: skillsData.inherent,
-          weapons: normalizedWeapons,
-          armour: normalizedArmour,
-          items: normalizedItems,
-          feats: normalizedFeats,
-          gameplayEffects,
-        };
-        const cufRequestBody = {
-          skills: sheet.skills ?? {},
-          weapons: normalizedWeapons,
-          armour: normalizedArmour,
-          items: normalizedItems,
-          feats: normalizedFeats,
-          gameplayEffects,
-        };
-
-        const [attrsPayload, cufPayload] = await Promise.all([
-          platformClient.calcPost("derive-attributes", attrsRequestBody),
-          platformClient.calcPost("derive-cuf", cufRequestBody),
-        ]);
-        const attrsPayloadTyped = attrsPayload as
-          | CharacterSheet["attributes"]
-          | { attributes?: CharacterSheet["attributes"] };
-        const attrs = ((attrsPayloadTyped as { attributes?: CharacterSheet["attributes"] }).attributes ??
-          attrsPayloadTyped) as CharacterSheet["attributes"];
-        const cufPayloadTyped = cufPayload as { cuf?: number; coolUnderFire?: number };
-        const phys = attrs.phys ?? sheet.attributes.phys;
-        const speedRequestBody = {
-          phys,
-          weapons: normalizedWeapons,
-          armour: normalizedArmour,
-          items: normalizedItems,
-          feats: normalizedFeats,
-          gameplayEffects,
-        };
-        const capacityRequestBody = {
-          phys,
-          weapons: normalizedWeapons,
-          armour: normalizedArmour,
-          items: normalizedItems,
-          feats: normalizedFeats,
-          gameplayEffects,
-        };
-        const [speedPayloadRaw, capacityPayloadRaw] = await Promise.all([
-          platformClient.calcPost("derive-speed", speedRequestBody),
-          platformClient.calcPost("derive-capacity", capacityRequestBody),
-        ]);
-        let speedApplied = derivedStats.speed;
-        let capacityApplied = derivedStats.capacity;
-        let speedPayload: { speed?: number } = {};
-        let capacityPayload: { capacity?: number; carryingCapacity?: number } = {};
-        speedPayload = speedPayloadRaw as { speed?: number };
-        capacityPayload = capacityPayloadRaw as {
-          capacity?: number;
-          carryingCapacity?: number;
-        };
-        speedApplied = speedPayload.speed ?? 0;
-        capacityApplied = capacityPayload.carryingCapacity ?? capacityPayload.capacity ?? 0;
+        const derived = await deriveCharacterStats(platformClient, sheet, skillsData, derivedStats);
+        const speedApplied = derived.speed;
+        const capacityApplied = derived.capacity;
         setDerivedStats({
           speed: speedApplied,
           capacity: capacityApplied,
         });
-        const appliedAttrs = {
-          phys: attrs.phys ?? sheet.attributes.phys,
-          ref: attrs.ref ?? sheet.attributes.ref,
-          soc: attrs.soc ?? sheet.attributes.soc,
-          ment: attrs.ment ?? sheet.attributes.ment,
-        };
-        const appliedCuf = cufPayloadTyped.cuf ?? cufPayloadTyped.coolUnderFire ?? sheet.stress.cuf;
+        const appliedAttrs = derived.attributes;
+        const appliedCuf = derived.cuf;
         const attrsChanged =
           appliedAttrs.phys !== sheet.attributes.phys ||
           appliedAttrs.ref !== sheet.attributes.ref ||
@@ -1570,10 +1457,10 @@ export default function App() {
             capacity: capacityRequestBody,
           },
           response: {
-            attributes: attrsPayloadTyped,
-            cuf: cufPayloadTyped,
-            speed: speedPayload,
-            capacity: capacityPayload,
+            attributes: derived.attributes,
+            cuf: { cuf: derived.cuf },
+            speed: { speed: derived.speed },
+            capacity: { capacity: derived.capacity },
           },
           applied: {
             attributes: appliedAttrs,
@@ -4778,9 +4665,16 @@ export default function App() {
                 <button
                   className="ghost"
                   disabled={!skillsData}
-                  onClick={() => {
+                  onClick={async () => {
                     if (!skillsData) return;
-                    void exportCharacterPdf(viewSheet, skillsData, { speed: 0 });
+                    let speed = 0;
+                    try {
+                      const derived = await deriveCharacterStats(platformClient, viewSheet, skillsData, derivedStats);
+                      speed = derived.speed;
+                    } catch {
+                      speed = derivedStats.speed;
+                    }
+                    void exportCharacterPdf(viewSheet, skillsData, { speed });
                     setViewExportOpen(false);
                   }}
                 >
