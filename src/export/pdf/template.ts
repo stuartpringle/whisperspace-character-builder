@@ -3,9 +3,9 @@ export const PDF_TEMPLATE_HEIGHT = 3150;
 
 export const PDF_TEMPLATE = {
   header: {
-    name: { x: 46, y: 136, width: 760, fontSize: 56 },
-    background: { x: 1018, y: 136, width: 700, fontSize: 42 },
-    motivation: { x: 1816, y: 136, width: 540, fontSize: 42 },
+    name: { x: 48, y: 156, width: 760, fontSize: 62 },
+    background: { x: 1020, y: 154, width: 700, fontSize: 46 },
+    motivation: { x: 1818, y: 154, width: 540, fontSize: 46 },
   },
   topStats: {
     wounds: [
@@ -27,20 +27,20 @@ export const PDF_TEMPLATE = {
       { x: 1636, y: 405 },
     ],
     indomitable: { x: 1242, y: 576 },
-    cuf: { x: 1938, y: 484, width: 252, fontSize: 58 },
-    speed: { x: 2258, y: 484, width: 110, fontSize: 54 },
+    cuf: { x: 1948, y: 494, width: 244, fontSize: 62 },
+    speed: { x: 2264, y: 494, width: 102, fontSize: 58 },
   },
   attributes: {
-    phys: { x: 236, y: 962, width: 118, fontSize: 78 },
-    ref: { x: 236, y: 1298, width: 118, fontSize: 78 },
-    soc: { x: 236, y: 1634, width: 118, fontSize: 78 },
-    ment: { x: 236, y: 1968, width: 118, fontSize: 78 },
+    phys: { x: 262, y: 978, width: 110, fontSize: 86 },
+    ref: { x: 262, y: 1312, width: 110, fontSize: 86 },
+    soc: { x: 262, y: 1648, width: 110, fontSize: 86 },
+    ment: { x: 262, y: 1982, width: 110, fontSize: 86 },
   },
   inherentGroups: {
-    phys: { startX: 820, startY: 792, rowHeight: 43.5, pipGap: 58 },
-    ref: { startX: 820, startY: 1128, rowHeight: 43.5, pipGap: 58 },
-    soc: { startX: 820, startY: 1464, rowHeight: 43.5, pipGap: 58 },
-    ment: { startX: 820, startY: 1798, rowHeight: 43.5, pipGap: 58 },
+    phys: { startX: 824, startY: 798, rowHeight: 43.5, pipGap: 58 },
+    ref: { startX: 824, startY: 1134, rowHeight: 43.5, pipGap: 58 },
+    soc: { startX: 824, startY: 1470, rowHeight: 43.5, pipGap: 58 },
+    ment: { startX: 824, startY: 1804, rowHeight: 43.5, pipGap: 58 },
   },
   focusGroups: {
     combat: { startX: 422, startY: 2502, rowHeight: 43.5, pipGap: 58 },
@@ -63,9 +63,9 @@ export const PDF_TEMPLATE = {
         { x: 2190, width: 110 },
         { x: 2308, width: 98 },
       ],
-      y: 874,
-      rowHeight: 80,
-      fontSize: 29,
+      y: 880,
+      rowHeight: 50,
+      fontSize: 24,
     },
     armour: {
       columns: [
@@ -81,11 +81,11 @@ export const PDF_TEMPLATE = {
     },
     feats: {
       x: 1300,
-      y: 1332,
+      y: 1344,
       width: 1094,
       lineHeight: 52,
       maxLines: 2,
-      fontSize: 31,
+      fontSize: 30,
     },
     inventory: {
       x: 1300,
@@ -96,8 +96,8 @@ export const PDF_TEMPLATE = {
       fontSize: 32,
     },
     cash: {
-      x: 2194,
-      y: 1656,
+      x: 2198,
+      y: 1668,
       width: 194,
       fontSize: 38,
     },
