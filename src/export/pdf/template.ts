@@ -3,9 +3,9 @@ export const PDF_TEMPLATE_HEIGHT = 3150;
 
 export const PDF_TEMPLATE = {
   header: {
-    name: { x: 36, y: 78, width: 760, fontSize: 42 },
-    background: { x: 1010, y: 78, width: 700, fontSize: 34 },
-    motivation: { x: 1810, y: 78, width: 540, fontSize: 34 },
+    name: { x: 44, y: 118, width: 760, fontSize: 48 },
+    background: { x: 1016, y: 118, width: 700, fontSize: 38 },
+    motivation: { x: 1814, y: 118, width: 540, fontSize: 38 },
   },
   topStats: {
     wounds: [
@@ -27,25 +27,25 @@ export const PDF_TEMPLATE = {
       { x: 1636, y: 405 },
     ],
     indomitable: { x: 1242, y: 576 },
-    cuf: { x: 1908, y: 430, width: 312, fontSize: 40 },
-    speed: { x: 2248, y: 430, width: 120, fontSize: 40 },
+    cuf: { x: 1908, y: 430, width: 312, fontSize: 46 },
+    speed: { x: 2248, y: 430, width: 120, fontSize: 46 },
   },
   attributes: {
-    phys: { x: 172, y: 884, fontSize: 54 },
-    ref: { x: 172, y: 1210, fontSize: 54 },
-    soc: { x: 172, y: 1545, fontSize: 54 },
-    ment: { x: 172, y: 1880, fontSize: 54 },
+    phys: { x: 250, y: 922, fontSize: 66 },
+    ref: { x: 250, y: 1262, fontSize: 66 },
+    soc: { x: 250, y: 1594, fontSize: 66 },
+    ment: { x: 250, y: 1928, fontSize: 66 },
   },
   inherentGroups: {
-    phys: { startX: 823, startY: 778, rowHeight: 92, pipGap: 72 },
-    ref: { startX: 823, startY: 1105, rowHeight: 92, pipGap: 72 },
-    soc: { startX: 823, startY: 1438, rowHeight: 92, pipGap: 72 },
-    ment: { startX: 823, startY: 1770, rowHeight: 92, pipGap: 72 },
+    phys: { startX: 816, startY: 786, rowHeight: 43, pipGap: 58 },
+    ref: { startX: 816, startY: 1122, rowHeight: 43, pipGap: 58 },
+    soc: { startX: 816, startY: 1458, rowHeight: 43, pipGap: 58 },
+    ment: { startX: 816, startY: 1791, rowHeight: 43, pipGap: 58 },
   },
   focusGroups: {
-    combat: { startX: 420, startY: 2488, rowHeight: 78, pipGap: 68 },
-    education: { startX: 1252, startY: 2488, rowHeight: 78, pipGap: 68 },
-    vehicles: { startX: 2174, startY: 2488, rowHeight: 78, pipGap: 68 },
+    combat: { startX: 418, startY: 2496, rowHeight: 43, pipGap: 58 },
+    education: { startX: 1250, startY: 2496, rowHeight: 43, pipGap: 58 },
+    vehicles: { startX: 2172, startY: 2496, rowHeight: 43, pipGap: 58 },
   },
   tables: {
     weapon: {
@@ -58,8 +58,8 @@ export const PDF_TEMPLATE = {
         { x: 2190, width: 110 },
         { x: 2308, width: 98 },
       ],
-      y: 776,
-      fontSize: 26,
+      y: 868,
+      fontSize: 31,
     },
     armour: {
       columns: [
@@ -69,30 +69,30 @@ export const PDF_TEMPLATE = {
         { x: 2045, width: 117 },
         { x: 2171, width: 234 },
       ],
-      y: 963,
-      fontSize: 26,
+      y: 1055,
+      fontSize: 31,
     },
     feats: {
       x: 1300,
-      y: 1242,
+      y: 1318,
       width: 1094,
-      lineHeight: 46,
+      lineHeight: 52,
       maxLines: 2,
-      fontSize: 26,
+      fontSize: 30,
     },
     inventory: {
       x: 1300,
-      y: 1554,
+      y: 1642,
       width: 840,
-      lineHeight: 60,
+      lineHeight: 66,
       maxLines: 3,
-      fontSize: 28,
+      fontSize: 32,
     },
     cash: {
       x: 2190,
-      y: 1554,
+      y: 1642,
       width: 194,
-      fontSize: 30,
+      fontSize: 34,
     },
   },
 } as const;

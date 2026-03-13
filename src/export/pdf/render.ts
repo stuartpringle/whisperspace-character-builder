@@ -44,6 +44,42 @@ function fitText(text: string, maxChars: number): string {
   return `${cleaned.slice(0, Math.max(0, maxChars - 1)).trimEnd()}…`;
 }
 
+function fitTextToWidth(text: string, font: any, width: number, fontSize: number): string {
+  const cleaned = String(text ?? "").trim();
+  if (!cleaned) return "";
+  if (font.widthOfTextAtSize(cleaned, fontSize) <= width) return cleaned;
+  let candidate = cleaned;
+  while (candidate.length > 1 && font.widthOfTextAtSize(`${candidate}…`, fontSize) > width) {
+    candidate = candidate.slice(0, -1).trimEnd();
+  }
+  return `${candidate}…`;
+}
+
+function wrapTextToWidth(text: string, font: any, width: number, fontSize: number, maxLines: number): string[] {
+  const words = String(text ?? "").trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  const lines: string[] = [];
+  let current = "";
+  for (const word of words) {
+    const next = current ? `${current} ${word}` : word;
+    if (font.widthOfTextAtSize(next, fontSize) <= width) {
+      current = next;
+      continue;
+    }
+    if (current) lines.push(current);
+    current = word;
+    if (lines.length === maxLines - 1) break;
+  }
+  if (lines.length < maxLines && current) {
+    lines.push(current);
+  }
+  if (words.join(" ") !== lines.join(" ")) {
+    const last = lines[lines.length - 1] ?? "";
+    lines[lines.length - 1] = fitTextToWidth(`${last}…`, font, width, fontSize);
+  }
+  return lines.slice(0, maxLines);
+}
+
 function drawTextBlock(
   page: PDFDocument["getPage"] extends (...args: any[]) => infer T ? T : never,
   text: string,
@@ -54,7 +90,8 @@ function drawTextBlock(
   fontSize: number,
   options?: { align?: "left" | "center"; maxChars?: number }
 ) {
-  const value = fitText(text, options?.maxChars ?? 80);
+  const maxChars = options?.maxChars ?? 80;
+  const value = fitTextToWidth(fitText(text, maxChars), font, width, fontSize);
   const textWidth = font.widthOfTextAtSize(value, fontSize);
   const drawX =
     options?.align === "center" ? x + Math.max(0, (width - textWidth) / 2) : x;
@@ -64,6 +101,29 @@ function drawTextBlock(
     size: fontSize,
     font,
     color: rgb(0.08, 0.08, 0.08),
+  });
+}
+
+function drawWrappedTextBlock(
+  page: PDFDocument["getPage"] extends (...args: any[]) => infer T ? T : never,
+  text: string,
+  x: number,
+  y: number,
+  width: number,
+  font: any,
+  fontSize: number,
+  lineHeight: number,
+  maxLines: number
+) {
+  const lines = wrapTextToWidth(text, font, width, fontSize, maxLines);
+  lines.forEach((line, index) => {
+    page.drawText(line, {
+      x,
+      y: y - index * lineHeight,
+      size: fontSize,
+      font,
+      color: rgb(0.08, 0.08, 0.08),
+    });
   });
 }
 
@@ -105,7 +165,7 @@ export async function downloadCharacterPdf(
     scaleFont(pageWidth, PDF_TEMPLATE.header.name.fontSize),
     { maxChars: 28 }
   );
-  drawTextBlock(
+  drawWrappedTextBlock(
     page,
     view.background,
     toPdfX(pageWidth, PDF_TEMPLATE.header.background.x),
@@ -113,9 +173,10 @@ export async function downloadCharacterPdf(
     toPdfX(pageWidth, PDF_TEMPLATE.header.background.width),
     fontRegular,
     scaleFont(pageWidth, PDF_TEMPLATE.header.background.fontSize),
-    { maxChars: 28 }
+    scaleFont(pageWidth, PDF_TEMPLATE.header.background.fontSize + 10),
+    2
   );
-  drawTextBlock(
+  drawWrappedTextBlock(
     page,
     view.motivation,
     toPdfX(pageWidth, PDF_TEMPLATE.header.motivation.x),
@@ -123,10 +184,11 @@ export async function downloadCharacterPdf(
     toPdfX(pageWidth, PDF_TEMPLATE.header.motivation.width),
     fontRegular,
     scaleFont(pageWidth, PDF_TEMPLATE.header.motivation.fontSize),
-    { maxChars: 20 }
+    scaleFont(pageWidth, PDF_TEMPLATE.header.motivation.fontSize + 10),
+    2
   );
 
-  const pipRadius = (12 / PDF_TEMPLATE_WIDTH) * pageWidth;
+  const pipRadius = (13.5 / PDF_TEMPLATE_WIDTH) * pageWidth;
   PDF_TEMPLATE.topStats.wounds.slice(0, view.wounds.light).forEach((pip) => {
     drawFilledPip(page, toPdfX(pageWidth, pip.x), toPdfY(pageHeight, pip.y), pipRadius);
   });
@@ -234,7 +296,7 @@ export async function downloadCharacterPdf(
       toPdfX(pageWidth, column.width - 16),
       index === 0 ? fontBold : fontRegular,
       scaleFont(pageWidth, PDF_TEMPLATE.tables.weapon.fontSize),
-      { maxChars: index === 0 ? 18 : 12 }
+      { align: index >= 2 && index <= 6 ? "center" : "left", maxChars: index === 0 ? 18 : 14 }
     );
   });
 
@@ -254,12 +316,12 @@ export async function downloadCharacterPdf(
       toPdfX(pageWidth, column.width - 16),
       index === 0 ? fontBold : fontRegular,
       scaleFont(pageWidth, PDF_TEMPLATE.tables.armour.fontSize),
-      { maxChars: index === 0 ? 18 : 18 }
+      { align: index >= 1 && index <= 3 ? "center" : "left", maxChars: index === 0 ? 18 : 18 }
     );
   });
 
   view.feats.forEach((feat, index) => {
-    drawTextBlock(
+    drawWrappedTextBlock(
       page,
       feat,
       toPdfX(pageWidth, PDF_TEMPLATE.tables.feats.x),
@@ -267,12 +329,13 @@ export async function downloadCharacterPdf(
       toPdfX(pageWidth, PDF_TEMPLATE.tables.feats.width),
       fontRegular,
       scaleFont(pageWidth, PDF_TEMPLATE.tables.feats.fontSize),
-      { maxChars: 72 }
+      scaleFont(pageWidth, PDF_TEMPLATE.tables.feats.fontSize + 10),
+      1
     );
   });
 
   view.inventory.forEach((item, index) => {
-    drawTextBlock(
+    drawWrappedTextBlock(
       page,
       item,
       toPdfX(pageWidth, PDF_TEMPLATE.tables.inventory.x),
@@ -280,7 +343,8 @@ export async function downloadCharacterPdf(
       toPdfX(pageWidth, PDF_TEMPLATE.tables.inventory.width),
       fontRegular,
       scaleFont(pageWidth, PDF_TEMPLATE.tables.inventory.fontSize),
-      { maxChars: 40 }
+      scaleFont(pageWidth, PDF_TEMPLATE.tables.inventory.fontSize + 10),
+      1
     );
   });
 

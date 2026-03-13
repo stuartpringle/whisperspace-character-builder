@@ -63,8 +63,18 @@ function compactText(value: unknown, fallback = "-"): string {
   return text || fallback;
 }
 
+function titleizeToken(value: string): string {
+  return value
+    .split(/[_\s-]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
 function buildWeaponType(sheet: CharacterSheet, skillId: string | undefined): string {
-  if (skillId) return skillId;
+  const equippedKeywords = sheet.weapons?.[0]?.keywords ?? [];
+  if (equippedKeywords.length > 0) return titleizeToken(String(equippedKeywords[0] ?? ""));
+  if (skillId) return titleizeToken(skillId);
   if ((sheet.nanomancy?.knownEffects?.length ?? 0) > 0) return "nanomancy";
   return "-";
 }
@@ -149,8 +159,8 @@ export function formatCharacterPdfViewModel(
       dc: compactText(weapon?.useDC ?? "-"),
       damage: compactText(weapon?.damage ?? "-"),
       range: compactText(weapon?.range),
-      ammo: compactText(weapon?.ammo),
-      bulk: compactText(weapon?.bulk),
+      ammo: compactText(weapon?.ammo ?? ""),
+      bulk: compactText(weapon?.bulk ?? ""),
       special: compactText((weapon?.keywords ?? []).join(", ")),
     },
     armour: {
@@ -160,7 +170,7 @@ export function formatCharacterPdfViewModel(
         armour?.durability && typeof armour.durability.current === "number" && typeof armour.durability.max === "number"
           ? `${armour.durability.current}/${armour.durability.max}`
           : "-",
-      bulk: compactText(armour?.bulk),
+      bulk: compactText(armour?.bulk ?? ""),
       special: compactText(armour?.special ?? (armour?.keywords ?? []).join(", ")),
     },
     feats: sheet.feats.map((feat) => compactText(feat.name)).filter((value) => value !== "-").slice(0, 2),
