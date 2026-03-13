@@ -3,9 +3,9 @@ export const PDF_TEMPLATE_HEIGHT = 3150;
 
 export const PDF_TEMPLATE = {
   header: {
-    name: { x: 52, y: 174, width: 760, fontSize: 66 },
-    background: { x: 1022, y: 170, width: 700, fontSize: 48 },
-    motivation: { x: 1820, y: 170, width: 540, fontSize: 48 },
+    name: { x: 56, y: 188, width: 760, fontSize: 70 },
+    background: { x: 1024, y: 184, width: 700, fontSize: 50 },
+    motivation: { x: 1822, y: 184, width: 540, fontSize: 50 },
   },
   topStats: {
     wounds: [
@@ -27,20 +27,20 @@ export const PDF_TEMPLATE = {
       { x: 1636, y: 405 },
     ],
     indomitable: { x: 1242, y: 576 },
-    cuf: { x: 1948, y: 494, width: 244, fontSize: 62 },
-    speed: { x: 2264, y: 494, width: 102, fontSize: 58 },
+    cuf: { x: 1950, y: 502, width: 242, fontSize: 64 },
+    speed: { x: 2266, y: 502, width: 100, fontSize: 60 },
   },
   attributes: {
-    phys: { x: 276, y: 990, width: 102, fontSize: 88 },
-    ref: { x: 276, y: 1324, width: 102, fontSize: 88 },
-    soc: { x: 276, y: 1660, width: 102, fontSize: 88 },
-    ment: { x: 276, y: 1994, width: 102, fontSize: 88 },
+    phys: { x: 300, y: 998, width: 76, fontSize: 90 },
+    ref: { x: 300, y: 1332, width: 76, fontSize: 90 },
+    soc: { x: 300, y: 1668, width: 76, fontSize: 90 },
+    ment: { x: 300, y: 2002, width: 76, fontSize: 90 },
   },
   inherentGroups: {
-    phys: { startX: 828, startY: 804, rowHeight: 43.5, pipGap: 58 },
-    ref: { startX: 828, startY: 1140, rowHeight: 43.5, pipGap: 58 },
-    soc: { startX: 828, startY: 1476, rowHeight: 43.5, pipGap: 58 },
-    ment: { startX: 828, startY: 1810, rowHeight: 43.5, pipGap: 58 },
+    phys: { startX: 830, startY: 806, rowHeight: 43.5, pipGap: 58 },
+    ref: { startX: 830, startY: 1142, rowHeight: 43.5, pipGap: 58 },
+    soc: { startX: 830, startY: 1478, rowHeight: 43.5, pipGap: 58 },
+    ment: { startX: 830, startY: 1812, rowHeight: 43.5, pipGap: 58 },
   },
   focusGroups: {
     combat: { startX: 422, startY: 2502, rowHeight: 43.5, pipGap: 58 },
@@ -63,8 +63,8 @@ export const PDF_TEMPLATE = {
         { x: 2190, width: 110 },
         { x: 2308, width: 98 },
       ],
-      y: 868,
-      rowHeight: 38,
+      y: 892,
+      rowHeight: 42,
       fontSize: 20,
     },
     armour: {
