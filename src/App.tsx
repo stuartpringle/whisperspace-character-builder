@@ -774,6 +774,46 @@ export default function App() {
     [derivedStats, platformClient, skillsData]
   );
 
+  const renderPrintPreviewModal = () =>
+    printPreview && skillsData ? (
+      <div
+        className="modal"
+        onPointerDown={handleModalBackdropPointerDown}
+        onPointerUp={(event) => handleModalBackdropPointerUp(event, () => setPrintPreview(null))}
+        onPointerCancel={handleModalBackdropPointerCancel}
+      >
+        <div className="modal-card preview-modal-card cut-corner-padded" onClick={(event) => event.stopPropagation()}>
+          <div className="modal-header">
+            <h2>Print PDF Preview</h2>
+            <button className="ghost" onClick={() => setPrintPreview(null)}>
+              Close
+            </button>
+          </div>
+          <p className="muted">
+            Previewing the one-page print layout for {printPreview.title}. Use this to check placement before exporting the PDF.
+          </p>
+          <div className="print-preview-shell">
+            <CharacterPrintPreview
+              sheet={printPreview.sheet}
+              skillsData={skillsData}
+              derivedStats={{ speed: printPreview.speed }}
+            />
+          </div>
+          <div className="catalog-actions">
+            <button className="ghost" onClick={() => downloadCharacter(printPreview.sheet)}>
+              Export Whisperspace Character JSON
+            </button>
+            <button
+              className="primary"
+              onClick={() => void exportCharacterPdf(printPreview.sheet, skillsData, { speed: printPreview.speed })}
+            >
+              Export Print PDF
+            </button>
+          </div>
+        </div>
+      </div>
+    ) : null;
+
   useEffect(() => {
     let active = true;
     const cachedMeta = localStorage.getItem("ws_rules_meta_json");
@@ -4722,6 +4762,7 @@ export default function App() {
             </div>
           </div>
         ) : null}
+        {renderPrintPreviewModal()}
         {renderFooter()}
       </div>
     );
@@ -7635,47 +7676,7 @@ export default function App() {
         </div>
       ) : null}
 
-      {printPreview && skillsData ? (
-        <div
-          className="modal"
-          onPointerDown={handleModalBackdropPointerDown}
-          onPointerUp={(event) => handleModalBackdropPointerUp(event, () => setPrintPreview(null))}
-          onPointerCancel={handleModalBackdropPointerCancel}
-        >
-          <div className="modal-card preview-modal-card cut-corner-padded" onClick={(event) => event.stopPropagation()}>
-            <div className="modal-header">
-              <h2>Print PDF Preview</h2>
-              <button className="ghost" onClick={() => setPrintPreview(null)}>
-                Close
-              </button>
-            </div>
-            <p className="muted">
-              Previewing the one-page print layout for {printPreview.title}. Use this to check placement before exporting the PDF.
-            </p>
-            <div className="print-preview-shell">
-              <CharacterPrintPreview
-                sheet={printPreview.sheet}
-                skillsData={skillsData}
-                derivedStats={{ speed: printPreview.speed }}
-              />
-            </div>
-            <div className="catalog-actions">
-              <button
-                className="ghost"
-                onClick={() => downloadCharacter(printPreview.sheet)}
-              >
-                Export Whisperspace Character JSON
-              </button>
-              <button
-                className="primary"
-                onClick={() => void exportCharacterPdf(printPreview.sheet, skillsData, { speed: printPreview.speed })}
-              >
-                Export Print PDF
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      {renderPrintPreviewModal()}
 
       {authDialogOpen ? (
         <div
