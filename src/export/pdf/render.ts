@@ -127,6 +127,30 @@ function drawWrappedTextBlock(
   });
 }
 
+function drawCenteredWrappedTextBlock(
+  page: PDFDocument["getPage"] extends (...args: any[]) => infer T ? T : never,
+  text: string,
+  x: number,
+  y: number,
+  width: number,
+  font: any,
+  fontSize: number,
+  lineHeight: number,
+  maxLines: number
+) {
+  const lines = wrapTextToWidth(text, font, width, fontSize, maxLines);
+  lines.forEach((line, index) => {
+    const textWidth = font.widthOfTextAtSize(line, fontSize);
+    page.drawText(line, {
+      x: x + Math.max(0, (width - textWidth) / 2),
+      y: y - index * lineHeight,
+      size: fontSize,
+      font,
+      color: rgb(0.08, 0.08, 0.08),
+    });
+  });
+}
+
 function drawFilledPip(
   page: PDFDocument["getPage"] extends (...args: any[]) => infer T ? T : never,
   x: number,
@@ -210,6 +234,12 @@ export async function downloadCharacterPdf(
       pipRadius
     );
   }
+  drawFilledPip(
+    page,
+    toPdfX(pageWidth, PDF_TEMPLATE.learningFocusPips[view.learningFocus].x),
+    toPdfY(pageHeight, PDF_TEMPLATE.learningFocusPips[view.learningFocus].y),
+    pipRadius
+  );
 
   drawTextBlock(
     page,
@@ -232,14 +262,14 @@ export async function downloadCharacterPdf(
     { align: "center", maxChars: 3 }
   );
 
-  (Object.entries(PDF_TEMPLATE.attributes) as Array<[keyof typeof PDF_TEMPLATE.attributes, { x: number; y: number; fontSize: number }]>).forEach(
+  (Object.entries(PDF_TEMPLATE.attributes) as Array<[keyof typeof PDF_TEMPLATE.attributes, { x: number; y: number; width: number; fontSize: number }]>).forEach(
     ([key, field]) => {
       drawTextBlock(
         page,
         view.attributes[key],
         toPdfX(pageWidth, field.x),
         toPdfY(pageHeight, field.y),
-        toPdfX(pageWidth, 210),
+        toPdfX(pageWidth, field.width),
         fontBold,
         scaleFont(pageWidth, field.fontSize),
         { align: "center", maxChars: 2 }
@@ -277,27 +307,39 @@ export async function downloadCharacterPdf(
     }
   );
 
-  const weaponValues = [
-    view.weapon.name,
-    view.weapon.type,
-    view.weapon.dc,
-    view.weapon.damage,
-    view.weapon.range,
-    view.weapon.ammo,
-    view.weapon.bulk,
-    view.weapon.special,
-  ];
-  PDF_TEMPLATE.tables.weapon.columns.forEach((column, index) => {
-    drawTextBlock(
-      page,
-      weaponValues[index] ?? "-",
-      toPdfX(pageWidth, column.x + 8),
-      toPdfY(pageHeight, PDF_TEMPLATE.tables.weapon.y),
-      toPdfX(pageWidth, column.width - 16),
-      index === 0 ? fontBold : fontRegular,
-      scaleFont(pageWidth, PDF_TEMPLATE.tables.weapon.fontSize),
-      { align: index >= 2 && index <= 6 ? "center" : "left", maxChars: index === 0 ? 18 : 14 }
-    );
+  const weaponRows = view.weapons.length > 0 ? view.weapons : [{
+    name: "-",
+    type: "-",
+    dc: "-",
+    damage: "-",
+    range: "-",
+    ammo: "",
+    bulk: "",
+    special: "",
+  }];
+  weaponRows.forEach((weapon, rowIndex) => {
+    const weaponValues = [
+      weapon.name,
+      weapon.type,
+      weapon.dc,
+      weapon.damage,
+      weapon.range,
+      weapon.ammo,
+      weapon.bulk,
+      weapon.special,
+    ];
+    PDF_TEMPLATE.tables.weapon.columns.forEach((column, index) => {
+      drawTextBlock(
+        page,
+        weaponValues[index] ?? "-",
+        toPdfX(pageWidth, column.x + 8),
+        toPdfY(pageHeight, PDF_TEMPLATE.tables.weapon.y + rowIndex * PDF_TEMPLATE.tables.weapon.rowHeight),
+        toPdfX(pageWidth, column.width - 16),
+        index === 0 ? fontBold : fontRegular,
+        scaleFont(pageWidth, PDF_TEMPLATE.tables.weapon.fontSize),
+        { align: index >= 2 && index <= 6 ? "center" : "left", maxChars: index === 0 ? 20 : 16 }
+      );
+    });
   });
 
   const armourValues = [
@@ -308,20 +350,34 @@ export async function downloadCharacterPdf(
     view.armour.special,
   ];
   PDF_TEMPLATE.tables.armour.columns.forEach((column, index) => {
+    if (index === 0) {
+      drawWrappedTextBlock(
+        page,
+        armourValues[index] ?? "-",
+        toPdfX(pageWidth, column.x + 8),
+        toPdfY(pageHeight, PDF_TEMPLATE.tables.armour.y + 8),
+        toPdfX(pageWidth, column.width - 16),
+        fontBold,
+        scaleFont(pageWidth, PDF_TEMPLATE.tables.armour.fontSize),
+        scaleFont(pageWidth, PDF_TEMPLATE.tables.armour.lineHeight),
+        2
+      );
+      return;
+    }
     drawTextBlock(
       page,
       armourValues[index] ?? "-",
       toPdfX(pageWidth, column.x + 8),
       toPdfY(pageHeight, PDF_TEMPLATE.tables.armour.y),
       toPdfX(pageWidth, column.width - 16),
-      index === 0 ? fontBold : fontRegular,
+      fontRegular,
       scaleFont(pageWidth, PDF_TEMPLATE.tables.armour.fontSize),
-      { align: index >= 1 && index <= 3 ? "center" : "left", maxChars: index === 0 ? 18 : 18 }
+      { align: index >= 1 && index <= 3 ? "center" : "left", maxChars: 18 }
     );
   });
 
   view.feats.forEach((feat, index) => {
-    drawWrappedTextBlock(
+    drawTextBlock(
       page,
       feat,
       toPdfX(pageWidth, PDF_TEMPLATE.tables.feats.x),
@@ -329,8 +385,7 @@ export async function downloadCharacterPdf(
       toPdfX(pageWidth, PDF_TEMPLATE.tables.feats.width),
       fontRegular,
       scaleFont(pageWidth, PDF_TEMPLATE.tables.feats.fontSize),
-      scaleFont(pageWidth, PDF_TEMPLATE.tables.feats.fontSize + 10),
-      1
+      { maxChars: 72 }
     );
   });
 

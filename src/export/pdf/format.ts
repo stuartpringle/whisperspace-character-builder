@@ -18,6 +18,7 @@ export type CharacterPdfViewModel = {
   name: string;
   background: string;
   motivation: string;
+  learningFocus: LearningFocus;
   cuf: number;
   speed: number;
   stress: number;
@@ -26,7 +27,7 @@ export type CharacterPdfViewModel = {
   attributes: Record<AttributeKey, string>;
   inherent: Record<AttributeKey, Array<{ label: string; rank: number }>>;
   learned: Record<LearningFocus, Array<{ label: string; rank: number; maxRank: number }>>;
-  weapon: {
+  weapons: Array<{
     name: string;
     type: string;
     dc: string;
@@ -35,7 +36,7 @@ export type CharacterPdfViewModel = {
     ammo: string;
     bulk: string;
     special: string;
-  };
+  }>;
   armour: {
     name: string;
     protection: string;
@@ -61,6 +62,10 @@ function clampRank(value: unknown, max: number): number {
 function compactText(value: unknown, fallback = "-"): string {
   const text = String(value ?? "").trim();
   return text || fallback;
+}
+
+function optionalText(value: unknown): string {
+  return String(value ?? "").trim();
 }
 
 function titleizeToken(value: string): string {
@@ -129,13 +134,13 @@ export function formatCharacterPdfViewModel(
     }));
   });
 
-  const weapon = sheet.weapons[0];
   const armour = getActiveArmour(sheet);
 
   return {
     name: compactText(sheet.name, "Unnamed Character"),
-    background: compactText(sheet.background),
-    motivation: compactText(sheet.motivation),
+    background: optionalText(sheet.background),
+    motivation: optionalText(sheet.motivation),
+    learningFocus: focus,
     cuf: clampRank(sheet.stress?.cuf ?? 0, 99),
     speed: clampRank(derivedStats.speed ?? 0, 99),
     stress: clampRank(sheet.stress?.current ?? 0, 7),
@@ -153,16 +158,16 @@ export function formatCharacterPdfViewModel(
     },
     inherent,
     learned,
-    weapon: {
+    weapons: sheet.weapons.slice(0, 2).map((weapon) => ({
       name: compactText(weapon?.name),
-      type: compactText(buildWeaponType(sheet, weapon?.skillId)),
+      type: compactText(buildWeaponType({ ...sheet, weapons: [weapon] }, weapon?.skillId)),
       dc: compactText(weapon?.useDC ?? "-"),
       damage: compactText(weapon?.damage ?? "-"),
       range: compactText(weapon?.range),
       ammo: compactText(weapon?.ammo ?? ""),
       bulk: compactText(weapon?.bulk ?? ""),
-      special: compactText((weapon?.keywords ?? []).join(", ")),
-    },
+      special: optionalText((weapon?.keywords ?? []).join(", ")),
+    })),
     armour: {
       name: compactText(armour?.name),
       protection: compactText(armour?.protection),
@@ -171,7 +176,7 @@ export function formatCharacterPdfViewModel(
           ? `${armour.durability.current}/${armour.durability.max}`
           : "-",
       bulk: compactText(armour?.bulk ?? ""),
-      special: compactText(armour?.special ?? (armour?.keywords ?? []).join(", ")),
+      special: optionalText(armour?.special ?? (armour?.keywords ?? []).join(", ")),
     },
     feats: sheet.feats.map((feat) => compactText(feat.name)).filter((value) => value !== "-").slice(0, 2),
     inventory: sheet.inventory.map((item) => formatInventoryEntry(item)).slice(0, 3),
