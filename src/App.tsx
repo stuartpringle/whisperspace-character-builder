@@ -750,20 +750,26 @@ export default function App() {
   );
 
   const openPrintPreview = useCallback(
-    async (targetSheet: CharacterSheet, fallbackSpeed: number) => {
+    (targetSheet: CharacterSheet, fallbackSpeed: number) => {
       if (!skillsData) return;
-      let speed = fallbackSpeed;
-      try {
-        const derived = await deriveCharacterStats(platformClient, targetSheet, skillsData, derivedStats);
-        speed = derived.speed;
-      } catch {
-        speed = fallbackSpeed;
-      }
       setPrintPreview({
         sheet: targetSheet,
-        speed,
+        speed: fallbackSpeed,
         title: targetSheet.name?.trim() || "Unnamed Character",
       });
+      void deriveCharacterStats(platformClient, targetSheet, skillsData, derivedStats)
+        .then((derived) => {
+          setPrintPreview((current) => {
+            if (!current || current.sheet.id !== targetSheet.id) return current;
+            return {
+              ...current,
+              speed: derived.speed,
+            };
+          });
+        })
+        .catch(() => {
+          // Keep the fallback speed already shown in the preview.
+        });
     },
     [derivedStats, platformClient, skillsData]
   );
