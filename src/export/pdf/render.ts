@@ -313,9 +313,7 @@ export async function downloadCharacterPdf(
     dc: "-",
     damage: "-",
     range: "-",
-    ammo: "",
-    bulk: "",
-    special: "",
+    details: "",
   }];
   weaponRows.forEach((weapon, rowIndex) => {
     const weaponValues = [
@@ -324,9 +322,7 @@ export async function downloadCharacterPdf(
       weapon.dc,
       weapon.damage,
       weapon.range,
-      weapon.ammo,
-      weapon.bulk,
-      weapon.special,
+      weapon.details,
     ];
     PDF_TEMPLATE.tables.weapon.columns.forEach((column, index) => {
       drawTextBlock(
@@ -337,7 +333,7 @@ export async function downloadCharacterPdf(
         toPdfX(pageWidth, column.width - 16),
         index === 0 ? fontBold : fontRegular,
         scaleFont(pageWidth, PDF_TEMPLATE.tables.weapon.fontSize),
-        { align: index >= 2 && index <= 6 ? "center" : "left", maxChars: index === 0 ? 20 : 16 }
+        { align: index >= 2 && index <= 4 ? "center" : "left", maxChars: index === 0 ? 20 : index === 5 ? 36 : 16 }
       );
     });
   });

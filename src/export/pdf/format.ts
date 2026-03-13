@@ -33,9 +33,7 @@ export type CharacterPdfViewModel = {
     dc: string;
     damage: string;
     range: string;
-    ammo: string;
-    bulk: string;
-    special: string;
+    details: string;
   }>;
   armour: {
     name: string;
@@ -164,9 +162,13 @@ export function formatCharacterPdfViewModel(
       dc: compactText(weapon?.useDC ?? "-"),
       damage: compactText(weapon?.damage ?? "-"),
       range: compactText(weapon?.range),
-      ammo: compactText(weapon?.ammo ?? ""),
-      bulk: compactText(weapon?.bulk ?? ""),
-      special: optionalText((weapon?.keywords ?? []).join(", ")),
+      details: [
+        typeof weapon?.ammo === "number" ? `Ammo ${weapon.ammo}` : "",
+        typeof weapon?.bulk === "number" ? `Bulk ${weapon.bulk}` : "",
+        optionalText((weapon?.keywords ?? []).join(", ")),
+      ]
+        .filter(Boolean)
+        .join(" · "),
     })),
     armour: {
       name: compactText(armour?.name),

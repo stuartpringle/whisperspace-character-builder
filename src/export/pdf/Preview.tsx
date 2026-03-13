@@ -91,10 +91,10 @@ function Pip({ x, y, radius = 13.5 }: { x: number; y: number; radius?: number })
 }
 
 function renderWeaponRows(view: CharacterPdfViewModel) {
-  const rows = view.weapons.length > 0 ? view.weapons : [{ name: "-", type: "-", dc: "-", damage: "-", range: "-", ammo: "", bulk: "", special: "" }];
+  const rows = view.weapons.length > 0 ? view.weapons : [{ name: "-", type: "-", dc: "-", damage: "-", range: "-", details: "" }];
   return rows.slice(0, 2).flatMap((weapon, rowIndex) => {
     const y = PDF_TEMPLATE.tables.weapon.y + rowIndex * PDF_TEMPLATE.tables.weapon.rowHeight;
-    const values = [weapon.name, weapon.type, weapon.dc, weapon.damage, weapon.range, weapon.ammo, weapon.bulk, weapon.special];
+    const values = [weapon.name, weapon.type, weapon.dc, weapon.damage, weapon.range, weapon.details];
     return PDF_TEMPLATE.tables.weapon.columns.map((column, index) => (
       <TextBlock
         key={`weapon-${rowIndex}-${index}`}
@@ -103,7 +103,7 @@ function renderWeaponRows(view: CharacterPdfViewModel) {
         width={column.width - 16}
         fontSize={PDF_TEMPLATE.tables.weapon.fontSize}
         bold={index === 0}
-        align={index >= 2 && index <= 6 ? "center" : "left"}
+        align={index >= 2 && index <= 4 ? "center" : "left"}
         text={values[index] ?? "-"}
       />
     ));
