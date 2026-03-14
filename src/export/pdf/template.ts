@@ -31,25 +31,25 @@ export const PDF_TEMPLATE = {
     speed: { x: 2181, y: 462, width: 100, fontSize: 60 },
   },
   attributes: {
-    phys: { x: 135, y: 806, width: 76, fontSize: 90 },
-    ref: { x: 135, y: 1212, width: 76, fontSize: 90 },
-    soc: { x: 135, y: 1548, width: 76, fontSize: 90 },
-    ment: { x: 135, y: 1980, width: 76, fontSize: 90 },
+    phys: { x: 135, y: 826, width: 76, fontSize: 90 },
+    ref: { x: 135, y: 1192, width: 76, fontSize: 90 },
+    soc: { x: 135, y: 1568, width: 76, fontSize: 90 },
+    ment: { x: 135, y: 1940, width: 76, fontSize: 90 },
   },
   inherentGroups: {
     phys: { startX: 798, startY: 729, rowHeight: 63, pipGap: 71 },
     ref: { startX: 798, startY: 1104, rowHeight: 63, pipGap: 71 },
-    soc: { startX: 860, startY: 1472, rowHeight: 43.5, pipGap: 58 },
-    ment: { startX: 860, startY: 1806, rowHeight: 43.5, pipGap: 58 },
+    soc: { startX: 798, startY: 1475, rowHeight: 63, pipGap: 71 },
+    ment: { startX: 798, startY: 1843, rowHeight: 63, pipGap: 71 },
   },
   focusGroups: {
     combat: { startX: 481, startY: 2502, rowHeight: 43.5, pipGap: 58 },
-    education: { startX: 1283, startY: 2480, rowHeight: 43.5, pipGap: 58 },
+    education: { startX: 1222, startY: 2486, rowHeight: 63, pipGap: 71 },
     vehicles: { startX: 2235, startY: 2502, rowHeight: 43.5, pipGap: 58 },
   },
   learningFocusPips: {
     combat: { x: 86, y: 2443 },
-    education: { x: 910, y: 2388 },
+    education: { x: 920, y: 2395 },
     vehicles: { x: 1834, y: 2443 },
   },
   tables: {
