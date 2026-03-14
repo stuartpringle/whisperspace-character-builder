@@ -37,8 +37,8 @@ export const PDF_TEMPLATE = {
     ment: { x: 135, y: 1980, width: 76, fontSize: 90 },
   },
   inherentGroups: {
-    phys: { startX: 860, startY: 800, rowHeight: 43.5, pipGap: 58 },
-    ref: { startX: 860, startY: 1136, rowHeight: 43.5, pipGap: 58 },
+    phys: { startX: 798, startY: 729, rowHeight: 63, pipGap: 71 },
+    ref: { startX: 798, startY: 1104, rowHeight: 63, pipGap: 71 },
     soc: { startX: 860, startY: 1472, rowHeight: 43.5, pipGap: 58 },
     ment: { startX: 860, startY: 1806, rowHeight: 43.5, pipGap: 58 },
   },
