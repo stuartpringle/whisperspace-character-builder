@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 import type { CharacterSheet } from "../../model/character";
 import { formatCharacterPdfViewModel, type CharacterPdfViewModel, type SkillsData } from "./format";
-import { PDF_TEMPLATE, PDF_TEMPLATE_HEIGHT, PDF_TEMPLATE_WIDTH } from "./template";
+import { getGridX, getGridY, PDF_TEMPLATE, PDF_TEMPLATE_HEIGHT, PDF_TEMPLATE_WIDTH } from "./template";
 
 const TEMPLATE_PNG_URL = new URL("../../../assets/character sheet blank.png", import.meta.url).toString();
 
@@ -189,7 +189,7 @@ export function CharacterPrintPreview({ sheet, skillsData, derivedStats, templat
         {(Object.entries(PDF_TEMPLATE.inherentGroups) as Array<[keyof typeof PDF_TEMPLATE.inherentGroups, (typeof PDF_TEMPLATE.inherentGroups)[keyof typeof PDF_TEMPLATE.inherentGroups]]>).flatMap(([key, group]) =>
           view.inherent[key].flatMap((skill, rowIndex) =>
             Array.from({ length: skill.rank }, (_, pipIndex) => (
-              <Pip key={`${key}-${skill.label}-${pipIndex}`} x={group.startX + pipIndex * group.pipGap} y={group.startY + rowIndex * group.rowHeight} />
+              <Pip key={`${key}-${skill.label}-${pipIndex}`} x={getGridX(group, pipIndex)} y={getGridY(group, rowIndex)} />
             ))
           )
         )}
@@ -197,7 +197,7 @@ export function CharacterPrintPreview({ sheet, skillsData, derivedStats, templat
         {(Object.entries(PDF_TEMPLATE.focusGroups) as Array<[keyof typeof PDF_TEMPLATE.focusGroups, (typeof PDF_TEMPLATE.focusGroups)[keyof typeof PDF_TEMPLATE.focusGroups]]>).flatMap(([key, group]) =>
           view.learned[key].flatMap((skill, rowIndex) =>
             Array.from({ length: skill.rank }, (_, pipIndex) => (
-              <Pip key={`${key}-${skill.label}-${pipIndex}`} x={group.startX + pipIndex * group.pipGap} y={group.startY + rowIndex * group.rowHeight} />
+              <Pip key={`${key}-${skill.label}-${pipIndex}`} x={getGridX(group, pipIndex)} y={getGridY(group, rowIndex)} />
             ))
           )
         )}

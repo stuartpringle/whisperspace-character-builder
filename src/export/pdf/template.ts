@@ -1,6 +1,23 @@
 export const PDF_TEMPLATE_WIDTH = 2400;
 export const PDF_TEMPLATE_HEIGHT = 3150;
 
+type PipGrid = {
+  startX: number;
+  startY: number;
+  rowHeight: number;
+  pipGap: number;
+  rowOffsets?: readonly number[];
+  colOffsets?: readonly number[];
+};
+
+export function getGridX(group: PipGrid, pipIndex: number) {
+  return group.startX + (group.colOffsets?.[pipIndex] ?? pipIndex * group.pipGap);
+}
+
+export function getGridY(group: PipGrid, rowIndex: number) {
+  return group.startY + (group.rowOffsets?.[rowIndex] ?? rowIndex * group.rowHeight);
+}
+
 export const PDF_TEMPLATE = {
   header: {
     name: { x: 56, y: 188, width: 760, fontSize: 70 },
@@ -43,9 +60,30 @@ export const PDF_TEMPLATE = {
     ment: { startX: 798, startY: 1843, rowHeight: 63, pipGap: 71 },
   },
   focusGroups: {
-    combat: { startX: 409, startY: 2486, rowHeight: 62, pipGap: 70 },
-    education: { startX: 1222, startY: 2486, rowHeight: 62, pipGap: 70 },
-    vehicles: { startX: 2029, startY: 2490, rowHeight: 62, pipGap: 70 },
+    combat: {
+      startX: 409,
+      startY: 2486,
+      rowHeight: 62,
+      pipGap: 70,
+      rowOffsets: [0, 63, 123, 183, 243, 303, 363, 423, 483],
+      colOffsets: [0, 70, 138, 206, 274],
+    },
+    education: {
+      startX: 1222,
+      startY: 2486,
+      rowHeight: 62,
+      pipGap: 70,
+      rowOffsets: [0, 63, 123, 183, 243, 303, 363, 423, 483, 543],
+      colOffsets: [0, 70, 138, 206, 274],
+    },
+    vehicles: {
+      startX: 2029,
+      startY: 2490,
+      rowHeight: 62,
+      pipGap: 70,
+      rowOffsets: [0, 63, 123, 183, 243, 303],
+      colOffsets: [0, 70, 138, 206, 274],
+    },
   },
   learningFocusPips: {
     combat: { x: 106, y: 2395 },

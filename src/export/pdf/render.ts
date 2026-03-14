@@ -1,7 +1,7 @@
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import type { CharacterSheet } from "../../model/character";
 import { formatCharacterPdfViewModel, type SkillsData } from "./format";
-import { PDF_TEMPLATE, PDF_TEMPLATE_HEIGHT, PDF_TEMPLATE_WIDTH } from "./template";
+import { getGridX, getGridY, PDF_TEMPLATE, PDF_TEMPLATE_HEIGHT, PDF_TEMPLATE_WIDTH } from "./template";
 
 const TEMPLATE_URL = new URL("../../../assets/character sheet blank.pdf", import.meta.url).toString();
 
@@ -283,8 +283,8 @@ export async function downloadCharacterPdf(
         for (let pipIndex = 0; pipIndex < skill.rank; pipIndex += 1) {
           drawFilledPip(
             page,
-            toPdfX(pageWidth, group.startX + pipIndex * group.pipGap),
-            toPdfY(pageHeight, group.startY + rowIndex * group.rowHeight),
+            toPdfX(pageWidth, getGridX(group, pipIndex)),
+            toPdfY(pageHeight, getGridY(group, rowIndex)),
             pipRadius
           );
         }
@@ -298,8 +298,8 @@ export async function downloadCharacterPdf(
         for (let pipIndex = 0; pipIndex < skill.rank; pipIndex += 1) {
           drawFilledPip(
             page,
-            toPdfX(pageWidth, group.startX + pipIndex * group.pipGap),
-            toPdfY(pageHeight, group.startY + rowIndex * group.rowHeight),
+            toPdfX(pageWidth, getGridX(group, pipIndex)),
+            toPdfY(pageHeight, getGridY(group, rowIndex)),
             pipRadius
           );
         }
