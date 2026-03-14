@@ -71,7 +71,7 @@ export const PDF_TEMPLATE = {
       startY: 2486,
       rowHeight: 62,
       pipGap: 70,
-      rowOffsets: [0, 63, 123, 183, 243, 303, 363, 423, 483, 543],
+      rowOffsets: [0, 63, 123, 182, 241, 300, 359, 418, 477, 538, 599],
       colOffsets: [0, 70, 138, 206, 274],
     },
     vehicles: {
