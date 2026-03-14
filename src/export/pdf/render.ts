@@ -334,11 +334,11 @@ export async function downloadCharacterPdf(
           page,
           weaponValues[index] ?? "-",
           toPdfX(pageWidth, column.x + 8),
-          toPdfY(pageHeight, PDF_TEMPLATE.tables.weapon.y + rowIndex * PDF_TEMPLATE.tables.weapon.rowHeight - 8),
+          toPdfY(pageHeight, PDF_TEMPLATE.tables.weapon.y + rowIndex * PDF_TEMPLATE.tables.weapon.rowHeight),
           toPdfX(pageWidth, column.width - 16),
           fontRegular,
-          scaleFont(pageWidth, 15),
-          scaleFont(pageWidth, 16),
+          scaleFont(pageWidth, PDF_TEMPLATE.tables.weapon.fontSize),
+          scaleFont(pageWidth, PDF_TEMPLATE.tables.weapon.fontSize),
           2
         );
         return;
@@ -350,7 +350,7 @@ export async function downloadCharacterPdf(
         toPdfY(pageHeight, PDF_TEMPLATE.tables.weapon.y + rowIndex * PDF_TEMPLATE.tables.weapon.rowHeight),
         toPdfX(pageWidth, column.width - 16),
         index === 0 ? fontBold : fontRegular,
-        scaleFont(pageWidth, index === 1 ? 15 : PDF_TEMPLATE.tables.weapon.fontSize),
+        scaleFont(pageWidth, PDF_TEMPLATE.tables.weapon.fontSize),
         {
           align: index >= 2 && index <= 6 ? "center" : "left",
           maxChars: index === 0 ? 20 : index === 7 ? 18 : 10,

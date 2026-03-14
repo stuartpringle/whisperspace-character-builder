@@ -102,13 +102,13 @@ function renderWeaponRows(view: CharacterPdfViewModel) {
       <TextBlock
         key={`weapon-${rowIndex}-${index}`}
         x={column.x + 8}
-        y={index === 1 ? y - 8 : y}
+        y={y}
         width={column.width - 16}
-        fontSize={index === 1 ? 15 : PDF_TEMPLATE.tables.weapon.fontSize}
+        fontSize={PDF_TEMPLATE.tables.weapon.fontSize}
         bold={index === 0}
         align={index >= 2 && index <= 6 ? "center" : "left"}
         maxLines={index === 1 ? 2 : 1}
-        lineHeight={index === 1 ? 16 : undefined}
+        lineHeight={index === 1 ? PDF_TEMPLATE.tables.weapon.fontSize : undefined}
         text={values[index] ?? "-"}
       />
     ));
