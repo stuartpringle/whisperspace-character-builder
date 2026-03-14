@@ -313,7 +313,9 @@ export async function downloadCharacterPdf(
     dc: "-",
     damage: "-",
     range: "-",
-    details: "",
+    ammo: "-",
+    bulk: "-",
+    special: "-",
   }];
   weaponRows.forEach((weapon, rowIndex) => {
     const weaponValues = [
@@ -322,9 +324,25 @@ export async function downloadCharacterPdf(
       weapon.dc,
       weapon.damage,
       weapon.range,
-      weapon.details,
+      weapon.ammo,
+      weapon.bulk,
+      weapon.special,
     ];
     PDF_TEMPLATE.tables.weapon.columns.forEach((column, index) => {
+      if (index === 1) {
+        drawWrappedTextBlock(
+          page,
+          weaponValues[index] ?? "-",
+          toPdfX(pageWidth, column.x + 8),
+          toPdfY(pageHeight, PDF_TEMPLATE.tables.weapon.y + rowIndex * PDF_TEMPLATE.tables.weapon.rowHeight - 8),
+          toPdfX(pageWidth, column.width - 16),
+          fontRegular,
+          scaleFont(pageWidth, 15),
+          scaleFont(pageWidth, 16),
+          2
+        );
+        return;
+      }
       drawTextBlock(
         page,
         weaponValues[index] ?? "-",
@@ -332,8 +350,11 @@ export async function downloadCharacterPdf(
         toPdfY(pageHeight, PDF_TEMPLATE.tables.weapon.y + rowIndex * PDF_TEMPLATE.tables.weapon.rowHeight),
         toPdfX(pageWidth, column.width - 16),
         index === 0 ? fontBold : fontRegular,
-        scaleFont(pageWidth, PDF_TEMPLATE.tables.weapon.fontSize),
-        { align: index >= 2 && index <= 4 ? "center" : "left", maxChars: index === 0 ? 20 : index === 5 ? 36 : 16 }
+        scaleFont(pageWidth, index === 1 ? 15 : PDF_TEMPLATE.tables.weapon.fontSize),
+        {
+          align: index >= 2 && index <= 6 ? "center" : "left",
+          maxChars: index === 0 ? 20 : index === 7 ? 18 : 10,
+        }
       );
     });
   });

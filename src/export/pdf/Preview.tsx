@@ -91,19 +91,24 @@ function Pip({ x, y, radius = 13.5 }: { x: number; y: number; radius?: number })
 }
 
 function renderWeaponRows(view: CharacterPdfViewModel) {
-  const rows = view.weapons.length > 0 ? view.weapons : [{ name: "-", type: "-", dc: "-", damage: "-", range: "-", details: "" }];
+  const rows =
+    view.weapons.length > 0
+      ? view.weapons
+      : [{ name: "-", type: "-", dc: "-", damage: "-", range: "-", ammo: "-", bulk: "-", special: "-" }];
   return rows.slice(0, 2).flatMap((weapon, rowIndex) => {
     const y = PDF_TEMPLATE.tables.weapon.y + rowIndex * PDF_TEMPLATE.tables.weapon.rowHeight;
-    const values = [weapon.name, weapon.type, weapon.dc, weapon.damage, weapon.range, weapon.details];
+    const values = [weapon.name, weapon.type, weapon.dc, weapon.damage, weapon.range, weapon.ammo, weapon.bulk, weapon.special];
     return PDF_TEMPLATE.tables.weapon.columns.map((column, index) => (
       <TextBlock
         key={`weapon-${rowIndex}-${index}`}
         x={column.x + 8}
-        y={y}
+        y={index === 1 ? y - 8 : y}
         width={column.width - 16}
-        fontSize={PDF_TEMPLATE.tables.weapon.fontSize}
+        fontSize={index === 1 ? 15 : PDF_TEMPLATE.tables.weapon.fontSize}
         bold={index === 0}
-        align={index >= 2 && index <= 4 ? "center" : "left"}
+        align={index >= 2 && index <= 6 ? "center" : "left"}
+        maxLines={index === 1 ? 2 : 1}
+        lineHeight={index === 1 ? 16 : undefined}
         text={values[index] ?? "-"}
       />
     ));

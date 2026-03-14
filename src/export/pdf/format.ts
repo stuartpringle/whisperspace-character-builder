@@ -33,7 +33,9 @@ export type CharacterPdfViewModel = {
     dc: string;
     damage: string;
     range: string;
-    details: string;
+    ammo: string;
+    bulk: string;
+    special: string;
   }>;
   armour: {
     name: string;
@@ -74,10 +76,26 @@ function titleizeToken(value: string): string {
     .join(" ");
 }
 
-function buildWeaponType(sheet: CharacterSheet, skillId: string | undefined): string {
-  const equippedKeywords = sheet.weapons?.[0]?.keywords ?? [];
+function buildWeaponType(
+  sheet: CharacterSheet,
+  skillsData: SkillsData,
+  skillId: string | undefined
+): string {
+  const equippedWeapon = sheet.weapons?.[0];
+  if (String(equippedWeapon?.range ?? "").trim().toLowerCase() === "melee") {
+    return "Melee (weapons)";
+  }
+  if (skillId) {
+    const skillLabel =
+      skillsData.inherent.find((skill) => skill.id === skillId)?.label ??
+      Object.values(skillsData.learned)
+        .flat()
+        .find((skill) => skill.id === skillId)?.label;
+    if (skillLabel) return skillLabel;
+    return titleizeToken(skillId);
+  }
+  const equippedKeywords = equippedWeapon?.keywords ?? [];
   if (equippedKeywords.length > 0) return titleizeToken(String(equippedKeywords[0] ?? ""));
-  if (skillId) return titleizeToken(skillId);
   if ((sheet.nanomancy?.knownEffects?.length ?? 0) > 0) return "nanomancy";
   return "-";
 }
@@ -158,17 +176,13 @@ export function formatCharacterPdfViewModel(
     learned,
     weapons: sheet.weapons.slice(0, 2).map((weapon) => ({
       name: compactText(weapon?.name),
-      type: compactText(buildWeaponType({ ...sheet, weapons: [weapon] }, weapon?.skillId)),
+      type: compactText(buildWeaponType({ ...sheet, weapons: [weapon] }, skillsData, weapon?.skillId)),
       dc: compactText(weapon?.useDC ?? "-"),
       damage: compactText(weapon?.damage ?? "-"),
       range: compactText(weapon?.range),
-      details: [
-        typeof weapon?.ammo === "number" ? `Ammo ${weapon.ammo}` : "",
-        typeof weapon?.bulk === "number" ? `Bulk ${weapon.bulk}` : "",
-        optionalText((weapon?.keywords ?? []).join(", ")),
-      ]
-        .filter(Boolean)
-        .join(" · "),
+      ammo: typeof weapon?.ammo === "number" ? String(weapon.ammo) : "-",
+      bulk: typeof weapon?.bulk === "number" ? String(weapon.bulk) : "-",
+      special: optionalText((weapon?.keywords ?? []).join(", ")) || "-",
     })),
     armour: {
       name: compactText(armour?.name),
