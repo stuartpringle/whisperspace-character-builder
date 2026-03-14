@@ -43,14 +43,14 @@ export const PDF_TEMPLATE = {
     ment: { startX: 798, startY: 1843, rowHeight: 63, pipGap: 71 },
   },
   focusGroups: {
-    combat: { startX: 481, startY: 2502, rowHeight: 43.5, pipGap: 58 },
-    education: { startX: 1222, startY: 2486, rowHeight: 63, pipGap: 71 },
-    vehicles: { startX: 2235, startY: 2502, rowHeight: 43.5, pipGap: 58 },
+    combat: { startX: 409, startY: 2486, rowHeight: 62, pipGap: 70 },
+    education: { startX: 1222, startY: 2486, rowHeight: 62, pipGap: 70 },
+    vehicles: { startX: 2029, startY: 2490, rowHeight: 62, pipGap: 70 },
   },
   learningFocusPips: {
-    combat: { x: 86, y: 2443 },
+    combat: { x: 106, y: 2395 },
     education: { x: 920, y: 2395 },
-    vehicles: { x: 1834, y: 2443 },
+    vehicles: { x: 1720, y: 2395 },
   },
   tables: {
     weapon: {
