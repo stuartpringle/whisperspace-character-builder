@@ -86,7 +86,7 @@ function TextBlock({
   );
 }
 
-function Pip({ x, y, radius = 13.5 }: { x: number; y: number; radius?: number }) {
+function Pip({ x, y, radius = 15 }: { x: number; y: number; radius?: number }) {
   return <circle cx={x} cy={y} r={radius} fill="#3f3f3f" />;
 }
 

@@ -212,7 +212,7 @@ export async function downloadCharacterPdf(
     2
   );
 
-  const pipRadius = (13.5 / PDF_TEMPLATE_WIDTH) * pageWidth;
+  const pipRadius = (15 / PDF_TEMPLATE_WIDTH) * pageWidth;
   PDF_TEMPLATE.topStats.wounds.slice(0, view.wounds.light).forEach((pip) => {
     drawFilledPip(page, toPdfX(pageWidth, pip.x), toPdfY(pageHeight, pip.y), pipRadius);
   });
