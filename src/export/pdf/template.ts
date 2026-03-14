@@ -98,9 +98,9 @@ export const PDF_TEMPLATE = {
         { x: 2138, width: 84 },
         { x: 2230, width: 132 },
       ],
-      y: 807,
+      y: 800,
       rowHeight: 42,
-      fontSize: 18,
+      fontSize: 22,
     },
     armour: {
       columns: [
