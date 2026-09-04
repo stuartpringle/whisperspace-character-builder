@@ -437,6 +437,7 @@ type WeaponsData = {
     bulk?: number;
     cost?: number;
     req?: string;
+    damageType?: string;
     keywords?: string[];
   }>;
 };
@@ -2204,6 +2205,7 @@ export default function App() {
             bulk: generatedWeapon.bulk,
             req: generatedWeapon.req,
             cost: generatedWeapon.cost,
+            damageType: generatedWeapon.damageType,
             keywords: [...(generatedWeapon.keywords ?? [])],
           }]
         : [],
@@ -2758,6 +2760,7 @@ export default function App() {
           bulk: entry.bulk,
           cost: entry.cost,
           req: entry.req,
+          damageType: entry.damageType,
           keywords: entry.keywords,
         },
       ],
@@ -6128,6 +6131,7 @@ export default function App() {
                           <span>Use DC</span>
                           <span>Damage</span>
                           <span>Range</span>
+                          <span>Dmg Type</span>
                           <span>Ammo</span>
                           <span>Keywords</span>
                           <span>Actions</span>
@@ -6201,6 +6205,7 @@ export default function App() {
                                 <span>{weapon.useDC ?? 0}</span>
                                 <span>{weapon.damage ?? 0}</span>
                                 <span>{weapon.range ?? "-"}</span>
+                                <span>{weapon.damageType || "-"}</span>
                                 {ammoEditable ? (
                                   <div className="inline row-controls" data-no-expand="true">
                                     <button className="ghost" onClick={() => nudgeWeaponAmmo(weaponIndex, -1)}>
@@ -6320,6 +6325,14 @@ export default function App() {
                                       <input
                                         value={weapon.range ?? ""}
                                         onChange={(e) => updateWeapon(weaponIndex, { range: e.target.value })}
+                                      />
+                                    </div>
+                                    <div>
+                                      <label>Damage Type</label>
+                                      <input
+                                        value={weapon.damageType ?? ""}
+                                        onChange={(e) => updateWeapon(weaponIndex, { damageType: e.target.value })}
+                                        placeholder="Ballistic / Blade / Energy / Explosive"
                                       />
                                     </div>
                                     <div>

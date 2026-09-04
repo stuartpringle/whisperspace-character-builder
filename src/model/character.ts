@@ -14,6 +14,7 @@ export type Weapon = {
   req?: string;
   cost?: number;
   gameplayEffects?: string[];
+  damageType?: string;
 };
 
 export type Armour = {

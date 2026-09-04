@@ -1260,7 +1260,7 @@ button:disabled {
 }
 
 .weapon-row {
-  grid-template-columns: 1.1fr 0.95fr 0.55fr 0.7fr 0.75fr 0.95fr 1.4fr auto;
+  grid-template-columns: 1.1fr 0.95fr 0.55fr 0.7fr 0.75fr 0.85fr 0.95fr 1.4fr auto;
 }
 
 .gear-row:active {
