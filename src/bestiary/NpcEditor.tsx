@@ -1,0 +1,704 @@
+import { useMemo, useState, type ReactNode } from "react";
+import {
+  NPC_COMPETENCY_IDS,
+  NPC_COMPETENCY_LABELS,
+  NPC_NATURAL_ATTACK_OPTIONS,
+  NPC_SPECIAL_KIND_TABLE,
+  NPC_TIERS,
+  NPC_TIER_RULES,
+  NPC_TYPES,
+  NPC_TYPE_LABELS,
+  buildNpcNaturalAttack,
+  npcExpectedCompetencyRatings,
+  npcSpecialSlotsUsed,
+  validateNpcRecordV1,
+  type NpcArmour,
+  type NpcAttack,
+  type NpcCompetencyId,
+  type NpcEnvelope,
+  type NpcMeta,
+  type NpcNaturalAttackKind,
+  type NpcRecordV1,
+  type NpcRuleTables,
+  type NpcSpecial,
+  type NpcSpecialKind,
+  type NpcTier,
+  type NpcType,
+  type NpcVisibility,
+} from "@whisperspace/sdk";
+import { csrfToken, describeNpcError, type PlatformClient } from "./client";
+import { canBeWhisperTouched, cleanNpc, npcFingerprint } from "./draft";
+import { NPC_RANGES, formatArmour, formatAttack, resolveArmour, resolveAttack, type BestiaryGear } from "./gear";
+import { NpcStatBlock } from "./StatBlock";
+
+const STEPS = ["Basics", "Competencies", "Attacks & Armour", "Specials & Tactics", "Images & Save"] as const;
+
+const SPECIAL_KIND_LABELS: Record<NpcSpecialKind, string> = {
+  special: "Special",
+  unsettling: "Unsettling Manifestation",
+  lesser: "Lesser Manifestation",
+  greater: "Greater Manifestation",
+};
+
+const VISIBILITY_LABELS: Record<NpcVisibility, string> = {
+  private: "Private (only you)",
+  public: "Public (anyone with the link, listed under Community)",
+  official: "Official (shown to everyone)",
+};
+
+type Props = {
+  client: PlatformClient;
+  initial: NpcRecordV1;
+  /** null while the NPC has never been saved. */
+  initialMeta: NpcMeta | null;
+  gear: BestiaryGear;
+  tables: NpcRuleTables | null;
+  isAdmin: boolean;
+  onSaved: (envelope: NpcEnvelope) => void;
+  onClose: () => void;
+};
+
+function splitList(value: string): string[] {
+  return value.split(",").map((v) => v.trim()).filter(Boolean);
+}
+
+function numberOrUndefined(value: string): number | undefined {
+  if (value.trim() === "") return undefined;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: ReactNode }) {
+  return (
+    <div className="npc-field">
+      <label>{label}</label>
+      {children}
+      {hint && <p className="muted npc-note">{hint}</p>}
+    </div>
+  );
+}
+
+export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin, onSaved, onClose }: Props) {
+  const [npc, setNpc] = useState<NpcRecordV1>(initial);
+  const [meta, setMeta] = useState<NpcMeta | null>(initialMeta);
+  const [visibility, setVisibility] = useState<NpcVisibility>(initialMeta?.visibility ?? "private");
+  const [savedFingerprint, setSavedFingerprint] = useState(() => (initialMeta ? npcFingerprint(initial) : ""));
+  const [savedVisibility, setSavedVisibility] = useState(initialMeta?.visibility ?? "private");
+  const [step, setStep] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ kind: "error" | "ok"; text: string } | null>(null);
+  const [conflict, setConflict] = useState<NpcRecordV1 | null>(null);
+
+  const cleaned = useMemo(() => cleanNpc(npc), [npc]);
+  const validation = useMemo(() => validateNpcRecordV1(cleaned), [cleaned]);
+  const dirty = !meta || npcFingerprint(npc) !== savedFingerprint || visibility !== savedVisibility;
+  const rules = NPC_TIER_RULES[npc.tier];
+
+  const patch = (changes: Partial<NpcRecordV1>) => setNpc((prev) => ({ ...prev, ...changes }));
+
+  const applySaved = (envelope: NpcEnvelope) => {
+    setNpc(envelope.record);
+    setMeta(envelope.meta);
+    setVisibility(envelope.meta.visibility);
+    setSavedVisibility(envelope.meta.visibility);
+    setSavedFingerprint(npcFingerprint(envelope.record));
+    onSaved(envelope);
+  };
+
+  const save = async () => {
+    if (!validation.ok) {
+      setMessage({ kind: "error", text: `Fix these first: ${validation.errors.join("; ")}` });
+      return;
+    }
+    setBusy(true);
+    setMessage(null);
+    setConflict(null);
+    const options = { csrfToken: csrfToken(), visibility };
+    const result = meta
+      ? await client.updateNpc(npc.id, cleaned, { ...options, ifUnmodifiedSince: npc.updatedAt })
+      : await client.createNpc(cleaned, options);
+    setBusy(false);
+    if (result.ok) {
+      applySaved(result.data);
+      setMessage({ kind: "ok", text: "Saved." });
+      return;
+    }
+    if (result.error === "conflict" && result.current) setConflict(result.current);
+    setMessage({ kind: "error", text: describeNpcError(result) });
+  };
+
+  const uploadImage = async (kind: "portrait" | "token", file: File | null | undefined) => {
+    if (!file || !meta) return;
+    setBusy(true);
+    setMessage(null);
+    const result = await client.uploadNpcImage(npc.id, kind, file, csrfToken());
+    setBusy(false);
+    if (!result.ok) {
+      setMessage({ kind: "error", text: describeNpcError(result) });
+      return;
+    }
+    // Keep unsaved edits; only take the new images and timestamp from the server.
+    setNpc((prev) => ({ ...prev, images: result.data.record.images, updatedAt: result.data.record.updatedAt }));
+    setMessage({ kind: "ok", text: `${kind === "portrait" ? "Portrait" : "Token"} uploaded.` });
+  };
+
+  const removeImage = async (kind: "portrait" | "token") => {
+    if (!meta) return;
+    setBusy(true);
+    const result = await client.deleteNpcImage(npc.id, kind, csrfToken());
+    setBusy(false);
+    if (!result.ok) {
+      setMessage({ kind: "error", text: describeNpcError(result) });
+      return;
+    }
+    setNpc((prev) => ({ ...prev, images: result.data.record.images, updatedAt: result.data.record.updatedAt }));
+  };
+
+  const close = () => {
+    if (dirty && !window.confirm("Discard unsaved changes to this NPC?")) return;
+    onClose();
+  };
+
+  // ---- step bodies ----------------------------------------------------------
+
+  const basics = (
+    <div className="stack">
+      <Field label="Name">
+        <input value={npc.name} onChange={(e) => patch({ name: e.target.value })} placeholder="Station Guard" />
+      </Field>
+      <div className="grid two">
+        <Field label="Type">
+          <select
+            value={npc.type}
+            onChange={(e) => {
+              const type = e.target.value as NpcType;
+              patch(canBeWhisperTouched(type) ? { type } : { type, whisperTouched: false });
+            }}
+          >
+            {NPC_TYPES.map((t) => <option key={t} value={t}>{NPC_TYPE_LABELS[t]}</option>)}
+          </select>
+        </Field>
+        <Field label="Tier" hint={rules.typical}>
+          <select value={npc.tier} onChange={(e) => patch({ tier: Number(e.target.value) as NpcTier })}>
+            {NPC_TIERS.map((t) => <option key={t} value={t}>Tier {t} — {NPC_TIER_RULES[t].typical}</option>)}
+          </select>
+        </Field>
+      </div>
+      <label className="npc-check">
+        <input
+          type="checkbox"
+          checked={Boolean(npc.whisperTouched)}
+          disabled={!canBeWhisperTouched(npc.type)}
+          onChange={(e) => patch({ whisperTouched: e.target.checked })}
+        />
+        Whisper-Touched
+        {!canBeWhisperTouched(npc.type) && <span className="muted"> (only living creatures can be)</span>}
+      </label>
+      <div className="grid two">
+        <Field label="Faction">
+          <input value={npc.faction ?? ""} onChange={(e) => patch({ faction: e.target.value })} placeholder="Optional" />
+        </Field>
+        <Field label="Movement (ft)">
+          <input
+            type="number"
+            min={0}
+            value={npc.movement ?? ""}
+            placeholder="30"
+            onChange={(e) => patch({ movement: numberOrUndefined(e.target.value) })}
+          />
+        </Field>
+      </div>
+      <Field label="Description">
+        <textarea value={npc.description ?? ""} onChange={(e) => patch({ description: e.target.value })} />
+      </Field>
+      <Field label="Tags" hint="Comma separated, e.g. station, security">
+        <input value={(npc.tags ?? []).join(", ")} onChange={(e) => patch({ tags: splitList(e.target.value) })} />
+      </Field>
+    </div>
+  );
+
+  const expected = npcExpectedCompetencyRatings(npc.tier);
+  const competencies = (
+    <div className="stack">
+      <p className="muted">
+        Tier {npc.tier} guideline: {expected.length ? expected.map((r) => `+${r}`).join(", ") : "no Competencies"}. Unlisted
+        Competencies are +0.
+      </p>
+      <div className="npc-competency-grid">
+        {NPC_COMPETENCY_IDS.map((id: NpcCompetencyId) => (
+          <label key={id} className="npc-competency-row">
+            <span>{NPC_COMPETENCY_LABELS[id]}</span>
+            <input
+              type="number"
+              min={-3}
+              max={6}
+              value={npc.competencies[id] ?? 0}
+              onChange={(e) =>
+                patch({ competencies: { ...npc.competencies, [id]: numberOrUndefined(e.target.value) ?? 0 } })
+              }
+            />
+          </label>
+        ))}
+      </div>
+      <h4>Toughness overrides</h4>
+      <p className="muted">Leave blank to use the tier's values. Use these for unusual creatures and villains.</p>
+      <div className="grid three">
+        {(["light", "moderate", "heavy"] as const).map((key) => (
+          <Field key={key} label={`${key} wounds`}>
+            <input
+              type="number"
+              min={0}
+              value={npc.wounds?.[key] ?? ""}
+              placeholder={String(rules.wounds[key])}
+              onChange={(e) => {
+                const value = numberOrUndefined(e.target.value);
+                const next = { ...(npc.wounds ?? rules.wounds), [key]: value ?? rules.wounds[key] };
+                const isDefault = (["light", "moderate", "heavy"] as const).every((k) => next[k] === rules.wounds[k]);
+                patch({ wounds: isDefault ? undefined : next });
+              }}
+            />
+          </Field>
+        ))}
+        <Field label="Stress limit">
+          <input
+            type="number"
+            min={0}
+            value={npc.stressLimit ?? ""}
+            placeholder={String(rules.stressLimit)}
+            onChange={(e) => patch({ stressLimit: numberOrUndefined(e.target.value) })}
+          />
+        </Field>
+      </div>
+    </div>
+  );
+
+  const attacks = npc.attacks ?? [];
+  const armour = npc.armour ?? [];
+  const setAttack = (i: number, a: NpcAttack) => patch({ attacks: attacks.map((x, j) => (j === i ? a : x)) });
+  const setArmour = (i: number, a: NpcArmour) => patch({ armour: armour.map((x, j) => (j === i ? a : x)) });
+  const [weaponPick, setWeaponPick] = useState("");
+  const [armourPick, setArmourPick] = useState("");
+  const [naturalKind, setNaturalKind] = useState<NpcNaturalAttackKind>("standard");
+
+  const attacksStep = (
+    <div className="stack">
+      <h4>Attacks</h4>
+      {attacks.length === 0 && <p className="muted">No attacks yet.</p>}
+      {attacks.map((attack, i) => (
+        <div key={i} className="npc-row-card">
+          {attack.source === "gear" ? (
+            <div className="npc-row-head">
+              <span>
+                <strong>{resolveAttack(attack, gear).name}</strong> — {formatAttack(resolveAttack(attack, gear))}
+              </span>
+            </div>
+          ) : (
+            <div className="grid three">
+              <Field label="Name">
+                <input value={attack.name} onChange={(e) => setAttack(i, { ...attack, name: e.target.value })} />
+              </Field>
+              <Field label="Use DC">
+                <input
+                  type="number"
+                  value={attack.useDC ?? ""}
+                  onChange={(e) => setAttack(i, { ...attack, useDC: numberOrUndefined(e.target.value) })}
+                />
+              </Field>
+              <Field label="Damage" hint={`Tier guideline: ${rules.naturalDamage.min}${rules.naturalDamage.max === null ? "+" : rules.naturalDamage.max === rules.naturalDamage.min ? "" : `–${rules.naturalDamage.max}`}`}>
+                <input
+                  type="number"
+                  value={attack.damage ?? ""}
+                  onChange={(e) => setAttack(i, { ...attack, damage: numberOrUndefined(e.target.value) })}
+                />
+              </Field>
+              <Field label="Range">
+                <select value={attack.range ?? "Melee"} onChange={(e) => setAttack(i, { ...attack, range: e.target.value })}>
+                  {NPC_RANGES.map((r) => <option key={r}>{r}</option>)}
+                </select>
+              </Field>
+              <Field label="Damage type">
+                <input
+                  value={attack.damageType ?? ""}
+                  placeholder="e.g. Kinetic"
+                  onChange={(e) => setAttack(i, { ...attack, damageType: e.target.value || undefined })}
+                />
+              </Field>
+              <Field label="Keywords">
+                <input
+                  value={(attack.keywords ?? []).join(", ")}
+                  onChange={(e) => {
+                    const keywords = splitList(e.target.value);
+                    setAttack(i, { ...attack, keywords: keywords.length ? keywords : undefined });
+                  }}
+                />
+              </Field>
+            </div>
+          )}
+          <div className="npc-row-foot">
+            <input
+              value={attack.notes ?? ""}
+              placeholder="Notes (optional)"
+              onChange={(e) => setAttack(i, { ...attack, notes: e.target.value || undefined })}
+            />
+            <button type="button" className="ghost danger" onClick={() => patch({ attacks: attacks.filter((_, j) => j !== i) })}>
+              Remove
+            </button>
+          </div>
+        </div>
+      ))}
+      <div className="npc-add-row">
+        <select value={weaponPick} onChange={(e) => setWeaponPick(e.target.value)}>
+          <option value="">Weapon from the rules…</option>
+          {gear.weapons.filter((w) => w.id).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+        </select>
+        <button
+          type="button"
+          className="ghost"
+          disabled={!weaponPick}
+          onClick={() => {
+            const weapon = gear.weapons.find((w) => w.id === weaponPick);
+            if (!weapon) return;
+            patch({ attacks: [...attacks, { source: "gear", gearId: weapon.id, name: weapon.name }] });
+            setWeaponPick("");
+          }}
+        >
+          Add weapon
+        </button>
+      </div>
+      <div className="npc-add-row">
+        <select value={naturalKind} onChange={(e) => setNaturalKind(e.target.value as NpcNaturalAttackKind)}>
+          {NPC_NATURAL_ATTACK_OPTIONS.map((o) => (
+            <option key={o.kind} value={o.kind}>
+              {o.label} natural attack (DC{o.useDC}, damage {o.damageModifier >= 0 ? "+" : ""}{o.damageModifier})
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          className="ghost"
+          onClick={() =>
+            patch({ attacks: [...attacks, buildNpcNaturalAttack(npc.tier, naturalKind, { name: "Claws", range: "Melee" })] })
+          }
+        >
+          Add natural attack
+        </button>
+      </div>
+
+      <h4>Armour</h4>
+      {armour.length === 0 && <p className="muted">No armour.</p>}
+      {armour.map((item, i) => (
+        <div key={i} className="npc-row-card">
+          {item.source === "gear" ? (
+            <div className="npc-row-head">
+              <span>
+                <strong>{resolveArmour(item, gear).name}</strong> — {formatArmour(resolveArmour(item, gear))}
+              </span>
+            </div>
+          ) : (
+            <div className="grid three">
+              <Field label="Name">
+                <input value={item.name} onChange={(e) => setArmour(i, { ...item, name: e.target.value })} />
+              </Field>
+              <Field label="Protection" hint={`Tier guideline: ${rules.protection.min}${rules.protection.max === null ? "+" : rules.protection.max === rules.protection.min ? "" : `–${rules.protection.max}`}`}>
+                <input
+                  type="number"
+                  value={item.protection ?? ""}
+                  onChange={(e) => setArmour(i, { ...item, protection: numberOrUndefined(e.target.value) })}
+                />
+              </Field>
+              <Field label="Durability">
+                <input
+                  type="number"
+                  value={item.durability ?? ""}
+                  onChange={(e) => setArmour(i, { ...item, durability: numberOrUndefined(e.target.value) })}
+                />
+              </Field>
+            </div>
+          )}
+          <div className="npc-row-foot">
+            <span />
+            <button type="button" className="ghost danger" onClick={() => patch({ armour: armour.filter((_, j) => j !== i) })}>
+              Remove
+            </button>
+          </div>
+        </div>
+      ))}
+      <div className="npc-add-row">
+        <select value={armourPick} onChange={(e) => setArmourPick(e.target.value)}>
+          <option value="">Armour from the rules…</option>
+          {gear.armour.filter((a) => a.id).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+        </select>
+        <button
+          type="button"
+          className="ghost"
+          disabled={!armourPick}
+          onClick={() => {
+            const item = gear.armour.find((a) => a.id === armourPick);
+            if (!item) return;
+            patch({ armour: [...armour, { source: "gear", gearId: item.id, name: item.name }] });
+            setArmourPick("");
+          }}
+        >
+          Add armour
+        </button>
+        <button
+          type="button"
+          className="ghost"
+          onClick={() =>
+            patch({ armour: [...armour, { source: "natural", name: "Tough Hide", protection: rules.protection.min }] })
+          }
+        >
+          Add natural armour
+        </button>
+      </div>
+    </div>
+  );
+
+  const specials = npc.specials ?? [];
+  const setSpecial = (i: number, s: NpcSpecial) => patch({ specials: specials.map((x, j) => (j === i ? s : x)) });
+  const [specialKind, setSpecialKind] = useState<NpcSpecialKind>("special");
+  const [specialPick, setSpecialPick] = useState("");
+  const availableKinds = (npc.whisperTouched ? ["special", "unsettling", "lesser", "greater"] : ["special"]) as NpcSpecialKind[];
+  const kindOptions = tables ? tables[NPC_SPECIAL_KIND_TABLE[specialKind]] : [];
+  const addSpecial = (special: NpcSpecial) => patch({ specials: [...specials, special] });
+
+  const specialsStep = (
+    <div className="stack">
+      <h4>Specials</h4>
+      <p className="muted">
+        Slots used: {npcSpecialSlotsUsed(specials)} / 3. Unsettling Manifestations are free; Whisper-Touched NPCs get one free
+        Lesser Manifestation.
+      </p>
+      {specials.map((special, i) => (
+        <div key={i} className="npc-row-card">
+          <div className="grid three">
+            <Field label="Name">
+              <input value={special.name} onChange={(e) => setSpecial(i, { ...special, name: e.target.value })} />
+            </Field>
+            <Field label="Kind">
+              <select
+                value={special.kind ?? "special"}
+                onChange={(e) => {
+                  const kind = e.target.value as NpcSpecialKind;
+                  setSpecial(i, { ...special, kind: kind === "special" ? undefined : kind, cost: kind === "greater" ? special.cost : undefined });
+                }}
+              >
+                {availableKinds.map((k) => <option key={k} value={k}>{SPECIAL_KIND_LABELS[k]}</option>)}
+              </select>
+            </Field>
+            {special.kind === "greater" && (
+              <Field label="Slots (X)">
+                <input
+                  type="number"
+                  min={1}
+                  value={special.cost ?? 1}
+                  onChange={(e) => {
+                    const cost = numberOrUndefined(e.target.value);
+                    setSpecial(i, { ...special, cost: cost && cost > 1 ? cost : undefined });
+                  }}
+                />
+              </Field>
+            )}
+          </div>
+          <textarea
+            className="npc-effect"
+            value={special.effect}
+            onChange={(e) => setSpecial(i, { ...special, effect: e.target.value })}
+          />
+          <div className="npc-row-foot">
+            <span />
+            <button type="button" className="ghost danger" onClick={() => patch({ specials: specials.filter((_, j) => j !== i) })}>
+              Remove
+            </button>
+          </div>
+        </div>
+      ))}
+      <div className="npc-add-row">
+        <select
+          value={specialKind}
+          onChange={(e) => {
+            setSpecialKind(e.target.value as NpcSpecialKind);
+            setSpecialPick("");
+          }}
+        >
+          {availableKinds.map((k) => <option key={k} value={k}>{SPECIAL_KIND_LABELS[k]}</option>)}
+        </select>
+        <select value={specialPick} onChange={(e) => setSpecialPick(e.target.value)}>
+          <option value="">{tables ? "Pick from the rules…" : "Rules tables unavailable"}</option>
+          {kindOptions.map((o) => <option key={o.name} value={o.name}>{o.roll}. {o.name}</option>)}
+        </select>
+        <button
+          type="button"
+          className="ghost"
+          disabled={!specialPick}
+          onClick={() => {
+            const option = kindOptions.find((o) => o.name === specialPick);
+            if (!option) return;
+            addSpecial({ name: option.name, effect: option.effect, ...(specialKind === "special" ? {} : { kind: specialKind }) });
+            setSpecialPick("");
+          }}
+        >
+          Add
+        </button>
+        <button
+          type="button"
+          className="ghost"
+          onClick={() => addSpecial({ name: "New Special", effect: "", ...(specialKind === "special" ? {} : { kind: specialKind }) })}
+        >
+          Add custom
+        </button>
+      </div>
+
+      <h4>Tactics</h4>
+      <div className="npc-add-row">
+        <select
+          value=""
+          onChange={(e) => {
+            const option = tables?.tactics.find((o) => o.name === e.target.value);
+            if (option) patch({ tactics: { name: option.name, text: option.effect } });
+          }}
+        >
+          <option value="">{tables ? "Pick a tactic from the rules…" : "Rules tables unavailable"}</option>
+          {(tables?.tactics ?? []).map((o) => <option key={o.name} value={o.name}>{o.roll}. {o.name}</option>)}
+        </select>
+        {npc.tactics && (
+          <button type="button" className="ghost danger" onClick={() => patch({ tactics: undefined })}>
+            Clear
+          </button>
+        )}
+      </div>
+      <div className="grid two">
+        <Field label="Tactic name">
+          <input
+            value={npc.tactics?.name ?? ""}
+            onChange={(e) => patch({ tactics: { text: npc.tactics?.text ?? "", name: e.target.value } })}
+          />
+        </Field>
+      </div>
+      <Field label="How it fights">
+        <textarea
+          value={npc.tactics?.text ?? ""}
+          onChange={(e) => patch({ tactics: { name: npc.tactics?.name, text: e.target.value } })}
+        />
+      </Field>
+    </div>
+  );
+
+  const imagesStep = (
+    <div className="stack">
+      <Field label="Visibility">
+        <select value={visibility} onChange={(e) => setVisibility(e.target.value as NpcVisibility)}>
+          {(["private", "public", ...(isAdmin || visibility === "official" ? ["official"] : [])] as NpcVisibility[]).map((v) => (
+            <option key={v} value={v}>{VISIBILITY_LABELS[v]}</option>
+          ))}
+        </select>
+      </Field>
+      <Field label="GM notes">
+        <textarea value={npc.notes ?? ""} onChange={(e) => patch({ notes: e.target.value })} />
+      </Field>
+      <h4>Images</h4>
+      {!meta ? (
+        <p className="muted">Save the NPC first, then you can add a portrait and a token image.</p>
+      ) : (
+        <div className="grid two">
+          {(["portrait", "token"] as const).map((kind) => (
+            <div key={kind} className="npc-image-slot">
+              <label>{kind === "portrait" ? "Portrait (up to 500px)" : "Token (square, up to 512px)"}</label>
+              {npc.images?.[kind] ? (
+                <img src={npc.images[kind]} alt={`${npc.name} ${kind}`} className={`npc-image-preview ${kind}`} />
+              ) : (
+                <p className="muted">None yet.</p>
+              )}
+              <div className="inline wrap">
+                <label className="ghost">
+                  Upload…
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    disabled={busy}
+                    onChange={(e) => {
+                      void uploadImage(kind, e.target.files?.[0]);
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+                {npc.images?.[kind] && (
+                  <button type="button" className="ghost danger" disabled={busy} onClick={() => void removeImage(kind)}>
+                    Remove
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
+  const bodies = [basics, competencies, attacksStep, specialsStep, imagesStep];
+
+  return (
+    <section className="card cut-corner-padded npc-editor">
+      <div className="npc-editor-head">
+        <h2>{meta ? `Edit ${npc.name || "NPC"}` : "New NPC"}</h2>
+        <div className="inline wrap">
+          {dirty && <span className="muted">Unsaved changes</span>}
+          <button type="button" className="primary" disabled={busy} onClick={() => void save()}>
+            {busy ? "Saving…" : "Save"}
+          </button>
+          <button type="button" className="ghost" onClick={close}>
+            {dirty ? "Cancel" : "Done"}
+          </button>
+        </div>
+      </div>
+      <nav className="npc-steps" aria-label="Editor steps">
+        {STEPS.map((label, i) => (
+          <button key={label} type="button" className={i === step ? "primary" : "ghost"} onClick={() => setStep(i)}>
+            {i + 1}. {label}
+          </button>
+        ))}
+      </nav>
+      {message && <p className={message.kind === "error" ? "npc-error" : "npc-ok"}>{message.text}</p>}
+      {conflict && (
+        <p>
+          <button
+            type="button"
+            className="ghost"
+            onClick={() => {
+              setNpc(conflict);
+              setSavedFingerprint(npcFingerprint(conflict));
+              setConflict(null);
+              setMessage(null);
+            }}
+          >
+            Load the latest version (discards your changes)
+          </button>
+        </p>
+      )}
+      <div className="npc-editor-body">
+        <div className="npc-editor-form">
+          {bodies[step]}
+          <div className="npc-step-nav">
+            <button type="button" className="ghost" disabled={step === 0} onClick={() => setStep(step - 1)}>
+              Back
+            </button>
+            {step < STEPS.length - 1 && (
+              <button type="button" className="ghost" onClick={() => setStep(step + 1)}>
+                Next: {STEPS[step + 1]}
+              </button>
+            )}
+          </div>
+        </div>
+        <aside className="npc-editor-preview">
+          {(validation.errors.length > 0 || validation.warnings.length > 0) && (
+            <div className="npc-checks">
+              {validation.errors.map((e) => <p key={e} className="npc-error">{e}</p>)}
+              {validation.warnings.map((w) => <p key={w} className="npc-warning">{w}</p>)}
+            </div>
+          )}
+          <NpcStatBlock npc={cleaned} gear={gear} />
+        </aside>
+      </div>
+    </section>
+  );
+}

@@ -12,6 +12,15 @@ import { validateCharacterRecordV1 } from "../model/validate";
 const API_BASE =
   (import.meta as any).env?.VITE_CHARACTER_API_BASE || CHARACTER_API_BASE;
 
+/** The CSRF token the character API set in the ws_csrf cookie, if any. */
+export function readCsrfCookie(): string | undefined {
+  const csrf = document.cookie
+    .split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith("ws_csrf="));
+  return csrf ? decodeURIComponent(csrf.split("=").slice(1).join("=")) : undefined;
+}
+
 function authHeaders(opts?: { includeApiKey?: boolean; includeCsrf?: boolean }) {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -21,13 +30,8 @@ function authHeaders(opts?: { includeApiKey?: boolean; includeCsrf?: boolean }) 
     if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
   }
   if (opts?.includeCsrf) {
-    const csrf = document.cookie
-      .split(";")
-      .map((part) => part.trim())
-      .find((part) => part.startsWith("ws_csrf="));
-    if (csrf) {
-      headers["X-CSRF-Token"] = decodeURIComponent(csrf.split("=").slice(1).join("="));
-    }
+    const csrf = readCsrfCookie();
+    if (csrf) headers["X-CSRF-Token"] = csrf;
   }
   return headers;
 }

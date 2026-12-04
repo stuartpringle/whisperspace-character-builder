@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BESTIARY_PATH, BestiaryPage } from "./bestiary/BestiaryPage";
 import { createPlatformClient } from "@whisperspace/sdk/platform-client";
  
 import type { AttributeKey, BuilderStep, CharacterSheet } from "./model/character";
@@ -275,9 +276,9 @@ type MotivationOption = {
   name: string;
 };
 
-type AuthUser = { id: string; email: string };
+type AuthUser = { id: string; email: string; isAdmin?: boolean };
 type SaveTarget = "cloud" | "local";
-type AppPage = "builder" | "view" | "characters" | "settings";
+type AppPage = "builder" | "view" | "characters" | "settings" | "bestiary";
 type SharedNavItem = {
   id: string;
   label: string;
@@ -471,6 +472,7 @@ export default function App() {
     if (path.startsWith("/character/")) return "view";
     if (path.startsWith("/characters")) return "characters";
     if (path.startsWith("/settings")) return "settings";
+    if (path === "/bestiary" || path.startsWith("/bestiary/")) return "bestiary";
     return "builder";
   };
   const [page, setPage] = useState<AppPage>(() => detectPage());
@@ -4272,6 +4274,15 @@ export default function App() {
       navigate("/");
     };
 
+    const bestiaryMenuButton = (
+      <button
+        className={activeMenuPage === "bestiary" ? "primary account-menu-item" : "ghost account-menu-item"}
+        onClick={() => navigate(BESTIARY_PATH)}
+      >
+        Bestiary
+      </button>
+    );
+
     if (!user) {
       return (
         <div className="account-block">
@@ -4288,6 +4299,7 @@ export default function App() {
             >
               Log in / Sign up
             </button>
+            {bestiaryMenuButton}
           </div>
         </div>
       );
@@ -4307,6 +4319,7 @@ export default function App() {
           >
             My Characters
           </button>
+          {bestiaryMenuButton}
           <button
             className={activeMenuPage === "settings" ? "primary account-menu-item" : "ghost account-menu-item"}
             onClick={() => {
@@ -4501,6 +4514,135 @@ export default function App() {
       </div>
     );
   };
+
+  const renderAuthDialog = () =>
+    authDialogOpen ? (
+        <div
+          className="modal"
+          onPointerDown={handleModalBackdropPointerDown}
+          onPointerUp={(event) =>
+            handleModalBackdropPointerUp(event, () => {
+              setAuthDialogOpen(false);
+              setAuthPostLoginAction("none");
+            })
+          }
+          onPointerCancel={handleModalBackdropPointerCancel}
+        >
+          <div className="modal-card cut-corner-padded" onClick={(event) => event.stopPropagation()}>
+            <div className="modal-header">
+              <h2>Log In / Sign Up</h2>
+              <button
+                className="ghost"
+                onClick={() => {
+                  setAuthDialogOpen(false);
+                  setAuthPostLoginAction("none");
+                }}
+              >
+                Close
+              </button>
+            </div>
+            {resetToken ? (
+              <div className="stack">
+                <p className="muted">Reset your password.</p>
+                <input
+                  type="password"
+                  value={resetPassword}
+                  onChange={(e) => setResetPassword(e.target.value)}
+                  placeholder="New password"
+                />
+                <button className="primary" onClick={handlePasswordReset} disabled={authLoading}>
+                  Set New Password
+                </button>
+              </div>
+            ) : (
+              <div className="stack">
+                <div className="inline">
+                  <button
+                    className={authMode === "login" ? "primary" : "ghost"}
+                    onClick={() => {
+                      setAuthMode("login");
+                      setAuthError("");
+                    }}
+                  >
+                    Log in
+                  </button>
+                  <button
+                    className={authMode === "signup" ? "primary" : "ghost"}
+                    onClick={() => {
+                      setAuthMode("signup");
+                      setAuthError("");
+                    }}
+                  >
+                    Sign up
+                  </button>
+                </div>
+                <input
+                  type="email"
+                  value={authEmail}
+                  onChange={(e) => setAuthEmail(e.target.value)}
+                  placeholder="Email"
+                  autoComplete="email"
+                />
+                <input
+                  type="password"
+                  value={authPassword}
+                  onChange={(e) => setAuthPassword(e.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      void handleAuth();
+                    }
+                  }}
+                  placeholder="Password"
+                  autoComplete={authMode === "login" ? "current-password" : "new-password"}
+                />
+                <button className="primary" onClick={handleAuth} disabled={authLoading}>
+                  {authMode === "login" ? "Log in" : "Create account"}
+                </button>
+                <button
+                  className="ghost"
+                  onClick={() =>
+                    (window.location.href = `${apiBase}/auth/oauth/google?state=${encodeURIComponent(
+                      window.location.origin
+                    )}`)
+                  }
+                >
+                  Continue with Google
+                </button>
+                <button
+                  className="ghost"
+                  onClick={() => {
+                    setShowResetRequest(!showResetRequest);
+                    setAuthError("");
+                  }}
+                >
+                  {showResetRequest ? "Hide password reset" : "Forgot password?"}
+                </button>
+                <div className={showResetRequest ? "stack reset-block" : "hidden"}>
+                  <label>Password reset email</label>
+                  <div className="inline wrap">
+                    <input
+                      type="email"
+                      value={resetEmail}
+                      onChange={(e) => setResetEmail(e.target.value)}
+                      placeholder="you@example.com"
+                      autoComplete="email"
+                    />
+                    <button className="ghost" onClick={handlePasswordRequest} disabled={authLoading}>
+                      Send reset link
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+            {authFeedback ? (
+              <p className={authFeedback.tone === "success" ? "success" : "error"}>
+                {authFeedback.text}
+              </p>
+            ) : null}
+          </div>
+        </div>
+    ) : null;
 
   if (page === "view" && viewId) {
     const viewName = viewSheet?.name || "Character View";
@@ -4767,6 +4909,24 @@ export default function App() {
         ) : null}
         {renderPrintPreviewModal()}
         {renderFooter()}
+      </div>
+    );
+  }
+
+  if (page === "bestiary") {
+    return (
+      <div className="app">
+        {renderHeader("Bestiary")}
+        <BestiaryPage
+          client={platformClient}
+          user={user}
+          gear={{ weapons: gearData?.weapons.weapons ?? [], armour: gearData?.armour.armor ?? [] }}
+          onRequestLogin={() => {
+            setAuthPostLoginAction("none");
+            setAuthDialogOpen(true);
+          }}
+        />
+        {renderAuthDialog()}
       </div>
     );
   }
@@ -7691,133 +7851,7 @@ export default function App() {
 
       {renderPrintPreviewModal()}
 
-      {authDialogOpen ? (
-        <div
-          className="modal"
-          onPointerDown={handleModalBackdropPointerDown}
-          onPointerUp={(event) =>
-            handleModalBackdropPointerUp(event, () => {
-              setAuthDialogOpen(false);
-              setAuthPostLoginAction("none");
-            })
-          }
-          onPointerCancel={handleModalBackdropPointerCancel}
-        >
-          <div className="modal-card cut-corner-padded" onClick={(event) => event.stopPropagation()}>
-            <div className="modal-header">
-              <h2>Log In / Sign Up</h2>
-              <button
-                className="ghost"
-                onClick={() => {
-                  setAuthDialogOpen(false);
-                  setAuthPostLoginAction("none");
-                }}
-              >
-                Close
-              </button>
-            </div>
-            {resetToken ? (
-              <div className="stack">
-                <p className="muted">Reset your password.</p>
-                <input
-                  type="password"
-                  value={resetPassword}
-                  onChange={(e) => setResetPassword(e.target.value)}
-                  placeholder="New password"
-                />
-                <button className="primary" onClick={handlePasswordReset} disabled={authLoading}>
-                  Set New Password
-                </button>
-              </div>
-            ) : (
-              <div className="stack">
-                <div className="inline">
-                  <button
-                    className={authMode === "login" ? "primary" : "ghost"}
-                    onClick={() => {
-                      setAuthMode("login");
-                      setAuthError("");
-                    }}
-                  >
-                    Log in
-                  </button>
-                  <button
-                    className={authMode === "signup" ? "primary" : "ghost"}
-                    onClick={() => {
-                      setAuthMode("signup");
-                      setAuthError("");
-                    }}
-                  >
-                    Sign up
-                  </button>
-                </div>
-                <input
-                  type="email"
-                  value={authEmail}
-                  onChange={(e) => setAuthEmail(e.target.value)}
-                  placeholder="Email"
-                  autoComplete="email"
-                />
-                <input
-                  type="password"
-                  value={authPassword}
-                  onChange={(e) => setAuthPassword(e.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault();
-                      void handleAuth();
-                    }
-                  }}
-                  placeholder="Password"
-                  autoComplete={authMode === "login" ? "current-password" : "new-password"}
-                />
-                <button className="primary" onClick={handleAuth} disabled={authLoading}>
-                  {authMode === "login" ? "Log in" : "Create account"}
-                </button>
-                <button
-                  className="ghost"
-                  onClick={() =>
-                    (window.location.href = `${apiBase}/auth/oauth/google?state=${encodeURIComponent(
-                      window.location.origin
-                    )}`)
-                  }
-                >
-                  Continue with Google
-                </button>
-                <button
-                  className="ghost"
-                  onClick={() => {
-                    setShowResetRequest(!showResetRequest);
-                    setAuthError("");
-                  }}
-                >
-                  {showResetRequest ? "Hide password reset" : "Forgot password?"}
-                </button>
-                <div className={showResetRequest ? "stack reset-block" : "hidden"}>
-                  <label>Password reset email</label>
-                  <div className="inline wrap">
-                    <input
-                      type="email"
-                      value={resetEmail}
-                      onChange={(e) => setResetEmail(e.target.value)}
-                      placeholder="you@example.com"
-                      autoComplete="email"
-                    />
-                    <button className="ghost" onClick={handlePasswordRequest} disabled={authLoading}>
-                      Send reset link
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-            {authFeedback ? (
-              <p className={authFeedback.tone === "success" ? "success" : "error"}>
-                {authFeedback.text}
-              </p>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
+      {renderAuthDialog()}
 
       {saveOptionsOpen ? (
         <div

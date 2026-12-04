@@ -3,7 +3,7 @@ import type { CharacterSheet } from "../model/character";
 import { CHARACTER_API_BASE } from "../model/api";
 
 export type BuilderAuthSession = {
-  user: { id: string; email: string } | null;
+  user: { id: string; email: string; isAdmin?: boolean } | null;
   csrfToken?: string;
   characterLimit?: number;
   limits?: { characterLimit?: number; maxCharacters?: number; characters?: number };

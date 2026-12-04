@@ -1,0 +1,70 @@
+import {
+  NPC_WHISPER_TOUCHED_TYPES,
+  type NpcRecordV1,
+  type NpcType,
+} from "@whisperspace/sdk";
+
+export function newNpcId(): string {
+  return crypto.randomUUID();
+}
+
+export function blankNpc(type: NpcType = "human"): NpcRecordV1 {
+  const now = new Date().toISOString();
+  return {
+    id: newNpcId(),
+    version: 1,
+    name: "",
+    tier: 1,
+    type,
+    competencies: {},
+    attacks: [],
+    armour: [],
+    specials: [],
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export function canBeWhisperTouched(type: NpcType): boolean {
+  return NPC_WHISPER_TOUCHED_TYPES.includes(type);
+}
+
+function trimmed(value: string | undefined): string | undefined {
+  const t = value?.trim();
+  return t ? t : undefined;
+}
+
+/**
+ * The record as it should be saved: empty optional fields dropped, +0
+ * Competencies unlisted, manifestations removed from non-Whisper-Touched NPCs.
+ */
+export function cleanNpc(npc: NpcRecordV1): NpcRecordV1 {
+  const out: NpcRecordV1 = {
+    ...npc,
+    name: npc.name.trim(),
+    faction: trimmed(npc.faction),
+    description: trimmed(npc.description),
+    notes: trimmed(npc.notes),
+    competencies: Object.fromEntries(
+      Object.entries(npc.competencies).filter(([, v]) => typeof v === "number" && v !== 0)
+    ),
+    tags: npc.tags?.map((t) => t.trim()).filter(Boolean),
+  };
+  if (!canBeWhisperTouched(out.type) || !out.whisperTouched) delete out.whisperTouched;
+  if (out.tactics && !out.tactics.text.trim()) delete out.tactics;
+  else if (out.tactics) out.tactics = { name: trimmed(out.tactics.name), text: out.tactics.text.trim() };
+  for (const key of ["attacks", "armour", "specials", "tags"] as const) {
+    if (!out[key]?.length) delete out[key];
+  }
+  for (const key of ["faction", "description", "notes"] as const) {
+    if (out[key] === undefined) delete out[key];
+  }
+  if (out.tactics && out.tactics.name === undefined) delete out.tactics.name;
+  return out;
+}
+
+/** Stable comparison key for unsaved-changes detection (ignores timestamps and images). */
+export function npcFingerprint(npc: NpcRecordV1): string {
+  const { createdAt: _c, updatedAt: _u, images: _i, ...rest } = cleanNpc(npc);
+  return JSON.stringify(rest);
+}

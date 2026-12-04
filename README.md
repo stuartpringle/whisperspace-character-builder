@@ -72,7 +72,17 @@ bash scripts/check-mcp.sh
 ## Hosting
 - Target: `https://builder.whisperspace.com/`
 - Build output: `dist/`
-- Deploy model: build from this project directory and serve the `dist/` folder directly.
+- Deploy model: build from this project directory and serve the `dist/` folder directly. Apache serves `dist/` live, so `npm run build` deploys; build elsewhere (`--outDir`) for local testing.
+
+## Bestiary
+
+`/bestiary` (code in `src/bestiary/`) lists and edits NPC stat blocks through the character API's `/npcs` endpoints (sdk platform client `listNpcs`/`createNpc`/...):
+
+- List: scopes Official + mine (default), Official, Community (public), Mine, Everything (admins); filters by type, tier, Whisper-Touched and name/faction.
+- `/bestiary/:id` shows the stat block; owners can edit/delete, anyone logged in can copy an NPC into their own list.
+- `/bestiary/new` and `/bestiary/:id/edit`: step-by-step editor (Basics, Competencies, Attacks & Armour, Specials & Tactics, Images & Save) with a live stat block and the sdk validator's errors (block saving) and guideline warnings (don't).
+- Pick-lists (Specials, Tactics, manifestations) come from the published rules chapter via `extractNpcRuleTables`; weapons/armour from the builder's gear data, referenced by `gearId`.
+- Portrait/token uploads are available once the NPC is saved. Admins (session `user.isAdmin`) can set visibility to Official.
 
 ## Notes
 
