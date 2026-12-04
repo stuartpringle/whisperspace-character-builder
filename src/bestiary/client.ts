@@ -17,6 +17,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   unsupported_image: "Use a PNG, JPEG, WebP or GIF image.",
   image_too_large: "That image is too large (max 7 MB, 16 megapixels).",
   rate_limited: "Too many requests. Please wait a moment and try again.",
+  prompt_too_long: "That image description is too long (max 2000 characters).",
+  style_too_long: "That art style is too long (max 1000 characters).",
 };
 
 /** A readable message for a failed NPC request. */

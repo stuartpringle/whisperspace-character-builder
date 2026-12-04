@@ -8,6 +8,7 @@ import {
   NPC_TIER_RULES,
   NPC_TYPES,
   NPC_TYPE_LABELS,
+  buildNpcImagePrompt,
   buildNpcNaturalAttack,
   npcExpectedCompetencyRatings,
   npcSpecialSlotsUsed,
@@ -35,6 +36,7 @@ import {
 import { csrfToken, describeNpcError, type PlatformClient } from "./client";
 import { canBeWhisperTouched, cleanNpc, npcFingerprint } from "./draft";
 import { NpcStatBlock } from "./StatBlock";
+import { HouseStyleEditor, describeImageJob, useNpcAiImages } from "./AiImages";
 
 const STEPS = ["Basics", "Competencies", "Attacks & Armour", "Specials & Tactics", "Images & Save"] as const;
 
@@ -146,6 +148,17 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
     setNpc((prev) => ({ ...prev, images: result.data.record.images, updatedAt: result.data.record.updatedAt }));
     setMessage({ kind: "ok", text: `${kind === "portrait" ? "Portrait" : "Token"} uploaded.` });
   };
+
+  // Admin-only AI images: take only the new images and timestamp, like an upload.
+  const ai = useNpcAiImages({
+    client,
+    npcId: meta ? npc.id : null,
+    enabled: isAdmin,
+    onImagesChanged: (record) => setNpc((prev) => ({ ...prev, images: record.images, updatedAt: record.updatedAt })),
+  });
+  const [aiPrompt, setAiPrompt] = useState<string | null>(null);
+  const draftPrompt = buildNpcImagePrompt(cleaned);
+  const promptText = aiPrompt ?? draftPrompt;
 
   const removeImage = async (kind: "portrait" | "token") => {
     if (!meta) return;
@@ -605,6 +618,30 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
       {!meta ? (
         <p className="muted">Save the NPC first, then you can add a portrait and a token image.</p>
       ) : (
+        <>
+        {isAdmin && (
+          <div className="stack">
+            <Field
+              label="AI image description"
+              hint={
+                aiPrompt === null
+                  ? "Drafted from the stat block; edit it before generating. The house art style and framing are added for you."
+                  : "Edited. The house art style and framing are added for you."
+              }
+            >
+              <textarea value={promptText} maxLength={2000} onChange={(e) => setAiPrompt(e.target.value)} />
+            </Field>
+            {aiPrompt !== null && aiPrompt !== draftPrompt && (
+              <div className="inline wrap">
+                <button type="button" className="ghost" onClick={() => setAiPrompt(null)}>
+                  Redraft from the stat block
+                </button>
+              </div>
+            )}
+            {ai.error && <p className="npc-error">{ai.error}</p>}
+            <HouseStyleEditor client={client} />
+          </div>
+        )}
         <div className="grid two">
           {(["portrait", "token"] as const).map((kind) => (
             <div key={kind} className="npc-image-slot">
@@ -627,15 +664,30 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
                     }}
                   />
                 </label>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    className="ghost"
+                    disabled={busy || ai.submitting !== null || ai.isPending(kind) || promptText.trim() === ""}
+                    onClick={() => void ai.generate(kind, promptText.trim())}
+                  >
+                    {ai.isPending(kind) ? "Generating…" : npc.images?.[kind] ? "Regenerate with AI" : "Generate with AI"}
+                  </button>
+                )}
                 {npc.images?.[kind] && (
                   <button type="button" className="ghost danger" disabled={busy} onClick={() => void removeImage(kind)}>
                     Remove
                   </button>
                 )}
               </div>
+              {(() => {
+                const status = isAdmin ? describeImageJob(ai.jobs[kind]) : null;
+                return status && <p className={status.kind === "error" ? "npc-error" : status.kind === "ok" ? "npc-ok" : "muted"}>{status.text}</p>;
+              })()}
             </div>
           ))}
         </div>
+        </>
       )}
     </div>
   );
