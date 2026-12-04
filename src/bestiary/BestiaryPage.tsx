@@ -192,7 +192,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
         onSaved={(envelope) => {
           setCurrent(envelope);
           if (route.kind === "new") {
-            window.history.replaceState({}, "", `${BESTIARY_PATH}/${encodeURIComponent(envelope.record.id)}/edit`);
+            window.history.replaceState({}, "", `${BESTIARY_PATH}/${encodeURIComponent(envelope.record.id)}/edit${window.location.search}`);
           }
         }}
         onClose={() => go(editing || current ? `${BESTIARY_PATH}/${encodeURIComponent((editing ?? current)!.record.id)}` : BESTIARY_PATH)}

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   NPC_COMPETENCY_IDS,
   NPC_COMPETENCY_LABELS,
@@ -39,6 +39,15 @@ import { NpcStatBlock } from "./StatBlock";
 import { HouseStyleEditor, describeImageJob, useNpcAiImages } from "./AiImages";
 
 const STEPS = ["Basics", "Competencies", "Attacks & Armour", "Specials & Tactics", "Images & Save"] as const;
+
+// The open step is kept in the URL (?step=images-and-save) so a reload stays on it.
+const STEP_PARAM = "step";
+const STEP_SLUGS = STEPS.map((label) => label.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-"));
+
+function stepFromUrl(): number {
+  const index = STEP_SLUGS.indexOf(new URLSearchParams(window.location.search).get(STEP_PARAM) ?? "");
+  return index >= 0 ? index : 0;
+}
 
 const SPECIAL_KIND_LABELS: Record<NpcSpecialKind, string> = {
   special: "Special",
@@ -91,7 +100,13 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
   const [visibility, setVisibility] = useState<NpcVisibility>(initialMeta?.visibility ?? "private");
   const [savedFingerprint, setSavedFingerprint] = useState(() => (initialMeta ? npcFingerprint(initial) : ""));
   const [savedVisibility, setSavedVisibility] = useState(initialMeta?.visibility ?? "private");
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(stepFromUrl);
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (step === 0) url.searchParams.delete(STEP_PARAM);
+    else url.searchParams.set(STEP_PARAM, STEP_SLUGS[step]);
+    if (url.href !== window.location.href) window.history.replaceState(window.history.state, "", url);
+  }, [step]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ kind: "error" | "ok"; text: string } | null>(null);
   const [conflict, setConflict] = useState<NpcRecordV1 | null>(null);
