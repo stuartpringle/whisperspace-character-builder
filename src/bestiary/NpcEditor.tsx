@@ -134,11 +134,12 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
     setMessage({ kind: "error", text: describeNpcError(result) });
   };
 
+  const [frameToken, setFrameToken] = useState(true);
   const uploadImage = async (kind: "portrait" | "token", file: File | null | undefined) => {
     if (!file || !meta) return;
     setBusy(true);
     setMessage(null);
-    const result = await client.uploadNpcImage(npc.id, kind, file, csrfToken());
+    const result = await client.uploadNpcImage(npc.id, kind, file, csrfToken(), { frame: kind !== "token" || frameToken });
     setBusy(false);
     if (!result.ok) {
       setMessage({ kind: "error", text: describeNpcError(result) });
@@ -682,6 +683,12 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
                   </button>
                 )}
               </div>
+              {kind === "token" && (
+                <label className="npc-check">
+                  <input type="checkbox" checked={frameToken} onChange={(e) => setFrameToken(e.target.checked)} />
+                  Make uploads round with a border (untick for a finished token image)
+                </label>
+              )}
               {(() => {
                 const status = isAdmin ? describeImageJob(ai.jobs[kind]) : null;
                 return status && <p className={status.kind === "error" ? "npc-error" : status.kind === "ok" ? "npc-ok" : "muted"}>{status.text}</p>;

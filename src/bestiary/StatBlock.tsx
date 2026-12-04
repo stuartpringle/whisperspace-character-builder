@@ -38,12 +38,15 @@ export function NpcStatBlock({ npc, gear }: { npc: NpcRecordV1; gear: NpcGearDat
   return (
     <article className="npc-statblock">
       {npc.images?.portrait && <img className="npc-portrait" src={npc.images.portrait} alt={`${npc.name} portrait`} />}
-      <header>
-        <h2>{npc.name || "Unnamed NPC"}</h2>
-        <p className="npc-subline">
-          <strong>Tier {npc.tier}</strong> ({NPC_TIER_RULES[npc.tier].typical}) · {typeLine}
-          {npc.whisperTouched && <span className="tag-chip npc-whisper-chip">Whisper-Touched</span>}
-        </p>
+      <header className="npc-statblock-head">
+        {npc.images?.token && <img className="npc-statblock-token" src={npc.images.token} alt={`${npc.name} token`} />}
+        <div>
+          <h2>{npc.name || "Unnamed NPC"}</h2>
+          <p className="npc-subline">
+            <strong>Tier {npc.tier}</strong> ({NPC_TIER_RULES[npc.tier].typical}) · {typeLine}
+            {npc.whisperTouched && <span className="tag-chip npc-whisper-chip">Whisper-Touched</span>}
+          </p>
+        </div>
       </header>
 
       <dl className="npc-vitals">

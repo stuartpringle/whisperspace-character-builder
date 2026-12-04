@@ -1931,9 +1931,22 @@ input:checked + .slider:before {
 
 .npc-portrait {
   width: 100%;
-  max-width: 500px;
+  max-width: 800px;
   border-radius: 10px;
   justify-self: center;
+}
+
+.npc-statblock-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.npc-statblock-token {
+  width: 64px;
+  height: 64px;
+  flex: none;
+  object-fit: contain;
 }
 
 .link-button {
