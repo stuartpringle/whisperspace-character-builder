@@ -10,10 +10,10 @@ import {
   type NpcRuleTables,
   type NpcSummary,
   type NpcType,
+  type NpcGearData,
 } from "@whisperspace/sdk";
 import { csrfToken, describeNpcError, type PlatformClient } from "./client";
 import { blankNpc } from "./draft";
-import type { BestiaryGear } from "./gear";
 import { NpcEditor } from "./NpcEditor";
 import { NpcStatBlock } from "./StatBlock";
 
@@ -22,7 +22,7 @@ type BestiaryUser = { id: string; email: string; isAdmin?: boolean } | null;
 type Props = {
   client: PlatformClient;
   user: BestiaryUser;
-  gear: BestiaryGear;
+  gear: NpcGearData;
   onRequestLogin: () => void;
 };
 

@@ -25,10 +25,15 @@ import {
   type NpcTier,
   type NpcType,
   type NpcVisibility,
+  NPC_RANGES,
+  formatNpcArmour,
+  formatNpcAttack,
+  resolveNpcArmour,
+  resolveNpcAttack,
+  type NpcGearData,
 } from "@whisperspace/sdk";
 import { csrfToken, describeNpcError, type PlatformClient } from "./client";
 import { canBeWhisperTouched, cleanNpc, npcFingerprint } from "./draft";
-import { NPC_RANGES, formatArmour, formatAttack, resolveArmour, resolveAttack, type BestiaryGear } from "./gear";
 import { NpcStatBlock } from "./StatBlock";
 
 const STEPS = ["Basics", "Competencies", "Attacks & Armour", "Specials & Tactics", "Images & Save"] as const;
@@ -51,7 +56,7 @@ type Props = {
   initial: NpcRecordV1;
   /** null while the NPC has never been saved. */
   initialMeta: NpcMeta | null;
-  gear: BestiaryGear;
+  gear: NpcGearData;
   tables: NpcRuleTables | null;
   isAdmin: boolean;
   onSaved: (envelope: NpcEnvelope) => void;
@@ -289,7 +294,7 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
           {attack.source === "gear" ? (
             <div className="npc-row-head">
               <span>
-                <strong>{resolveAttack(attack, gear).name}</strong> — {formatAttack(resolveAttack(attack, gear))}
+                <strong>{resolveNpcAttack(attack, gear).name}</strong> — {formatNpcAttack(resolveNpcAttack(attack, gear))}
               </span>
             </div>
           ) : (
@@ -391,7 +396,7 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
           {item.source === "gear" ? (
             <div className="npc-row-head">
               <span>
-                <strong>{resolveArmour(item, gear).name}</strong> — {formatArmour(resolveArmour(item, gear))}
+                <strong>{resolveNpcArmour(item, gear).name}</strong> — {formatNpcArmour(resolveNpcArmour(item, gear))}
               </span>
             </div>
           ) : (

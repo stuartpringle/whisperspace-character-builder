@@ -7,8 +7,12 @@ import {
   resolveNpcStats,
   type NpcRecordV1,
   type NpcSpecial,
+  formatNpcArmour,
+  formatNpcAttack,
+  resolveNpcArmour,
+  resolveNpcAttack,
+  type NpcGearData,
 } from "@whisperspace/sdk";
-import { formatArmour, formatAttack, resolveArmour, resolveAttack, type BestiaryGear } from "./gear";
 
 const KIND_LABELS: Record<string, string> = {
   unsettling: "Unsettling Manifestation",
@@ -24,7 +28,7 @@ function specialLabel(special: NpcSpecial): string | null {
 }
 
 /** The rules' NPC stat block layout. */
-export function NpcStatBlock({ npc, gear }: { npc: NpcRecordV1; gear: BestiaryGear }) {
+export function NpcStatBlock({ npc, gear }: { npc: NpcRecordV1; gear: NpcGearData }) {
   const [showAll, setShowAll] = useState(false);
   const stats = resolveNpcStats(npc);
   const competencies = listNpcCompetencies(npc);
@@ -74,10 +78,10 @@ export function NpcStatBlock({ npc, gear }: { npc: NpcRecordV1; gear: BestiaryGe
           <h4>Attacks</h4>
           <ul>
             {npc.attacks!.map((attack, i) => {
-              const resolved = resolveAttack(attack, gear);
+              const resolved = resolveNpcAttack(attack, gear);
               return (
                 <li key={i}>
-                  <strong>{resolved.name}</strong> — {formatAttack(resolved)}
+                  <strong>{resolved.name}</strong> — {formatNpcAttack(resolved)}
                   {resolved.missing && <span className="npc-warning"> (weapon no longer in the rules)</span>}
                   {attack.notes && <span className="muted"> · {attack.notes}</span>}
                 </li>
@@ -92,10 +96,10 @@ export function NpcStatBlock({ npc, gear }: { npc: NpcRecordV1; gear: BestiaryGe
           <h4>Armour</h4>
           <ul>
             {npc.armour!.map((armour, i) => {
-              const resolved = resolveArmour(armour, gear);
+              const resolved = resolveNpcArmour(armour, gear);
               return (
                 <li key={i}>
-                  <strong>{resolved.name}</strong> — {formatArmour(resolved)}
+                  <strong>{resolved.name}</strong> — {formatNpcArmour(resolved)}
                   {armour.source === "natural" && <span className="muted"> (natural)</span>}
                   {resolved.missing && <span className="npc-warning"> (armour no longer in the rules)</span>}
                 </li>
