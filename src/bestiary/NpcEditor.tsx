@@ -647,7 +647,7 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
         <div className="grid two">
           {(["portrait", "token"] as const).map((kind) => (
             <div key={kind} className="npc-image-slot">
-              <label>{kind === "portrait" ? "Portrait (up to 500px)" : "Token (square, up to 512px)"}</label>
+              <label>{kind === "portrait" ? "Portrait (up to 800px)" : "Token (square, up to 512px)"}</label>
               {npc.images?.[kind] ? (
                 <img src={npc.images[kind]} alt={`${npc.name} ${kind}`} className={`npc-image-preview ${kind}`} />
               ) : (
