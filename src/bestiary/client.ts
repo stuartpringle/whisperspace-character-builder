@@ -19,6 +19,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   rate_limited: "Too many requests. Please wait a moment and try again.",
   prompt_too_long: "That image description is too long (max 2000 characters).",
   style_too_long: "That art style is too long (max 1000 characters).",
+  setting_too_long: "That setting text is too long (max 1500 characters).",
 };
 
 /** A readable message for a failed NPC request. */

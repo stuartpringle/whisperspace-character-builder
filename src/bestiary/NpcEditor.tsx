@@ -154,6 +154,7 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
     client,
     npcId: meta ? npc.id : null,
     enabled: isAdmin,
+    savedAt: meta ? savedFingerprint : "",
     onImagesChanged: (record) => setNpc((prev) => ({ ...prev, images: record.images, updatedAt: record.updatedAt })),
   });
   const [aiPrompt, setAiPrompt] = useState<string | null>(null);
@@ -624,9 +625,10 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
             <Field
               label="AI image description"
               hint={
-                aiPrompt === null
-                  ? "Drafted from the stat block; edit it before generating. The house art style and framing are added for you."
-                  : "Edited. The house art style and framing are added for you."
+                `${aiPrompt === null ? "Drafted from the stat block; edit it before generating." : "Edited."} The art style, setting` +
+                (ai.factionLook ? `, the ${ai.factionLook} faction look` : "") +
+                " and framing are added for you" +
+                (dirty ? " (faction from the last save)." : ".")
               }
             >
               <textarea value={promptText} maxLength={2000} onChange={(e) => setAiPrompt(e.target.value)} />
