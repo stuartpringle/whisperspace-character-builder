@@ -1,10 +1,11 @@
 import { useDocumentTitle } from "../../ui/useDocumentTitle";
 import { AppHeader } from "../chrome/AppHeader";
 import { AppFooter } from "../chrome/AppFooter";
+import { ConnectionsSection } from "./ConnectionsSection";
 
 import type { BuilderApp } from "../useBuilderApp";
 
-/** Account settings: default visibility and landing page. */
+/** Account settings: default visibility and landing page, and connections to other apps. */
 export function SettingsPage({ app }: { app: BuilderApp }) {
   const {
     user,
@@ -15,6 +16,7 @@ export function SettingsPage({ app }: { app: BuilderApp }) {
     setSettingsLandingPage,
     settingsStatus,
     saveSettings,
+    platformClient,
   } = app;
   useDocumentTitle("Settings");
   return (
@@ -60,6 +62,7 @@ export function SettingsPage({ app }: { app: BuilderApp }) {
           </div>
         </div>
       </section>
+      {user ? <ConnectionsSection client={platformClient} /> : null}
       {<AppFooter app={app} />}
     </div>
   );

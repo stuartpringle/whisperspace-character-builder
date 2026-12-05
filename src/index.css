@@ -2474,3 +2474,56 @@ input:checked + .slider:before {
 summary {
   cursor: pointer;
 }
+
+/* Settings → Connections */
+.connection-create {
+  align-items: flex-end;
+}
+.connection-name {
+  flex: 1 1 260px;
+}
+.connection-new {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding: 12px 14px;
+  border: 1px solid rgba(120, 170, 255, 0.45);
+  border-radius: 10px;
+  background: rgba(60, 110, 220, 0.12);
+}
+.connection-new p {
+  margin: 0;
+}
+.connection-key-row {
+  align-items: center;
+  width: 100%;
+}
+.connection-key {
+  flex: 1 1 320px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(3, 8, 20, 0.8);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.connection-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.connection-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid rgba(102, 132, 188, 0.32);
+  border-radius: 10px;
+}
+.connection-list p {
+  margin: 4px 0 0;
+}
