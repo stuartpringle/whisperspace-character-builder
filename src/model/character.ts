@@ -128,6 +128,7 @@ export type BuilderStep =
   | "archetype"
   | "feats"
   | "nanomancy"
+  | "empathy"
   | "skills"
   | "equipment"
   | "review";

@@ -37,6 +37,12 @@ import {
   nanomancyFieldLabel,
   nanomancyNpcSpecial,
   withNpcNanomancy,
+  EMPATH_PATHS,
+  EMPATHIC_ABILITIES,
+  empathPathLabel,
+  empathyNpcSpecial,
+  withNpcEmpathy,
+  type EmpathPath,
   type NanomancyField,
 } from "@whisperspace/sdk";
 import { csrfToken, describeNpcError, type PlatformClient } from "./client";
@@ -514,6 +520,8 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
   const addSpecial = (special: NpcSpecial) => patch({ specials: [...specials, special] });
   const [nanoField, setNanoField] = useState<NanomancyField>("burner");
   const [nanoEffect, setNanoEffect] = useState("");
+  const [empathPath, setEmpathPath] = useState<EmpathPath>("reader");
+  const [empathAbility, setEmpathAbility] = useState("");
 
   const specialsStep = (
     <div className="stack">
@@ -639,6 +647,45 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
           }}
         >
           Add effect
+        </button>
+      </div>
+
+      <h5>Empathy</h5>
+      <p className="muted">
+        Empath NPCs roll 1d12 + Social; resisting them uses Willpower. Each Empathic Ability is a Special. Quick empath adds
+        the path&apos;s abilities in the free slots and raises Social to the tier&apos;s top rating.
+      </p>
+      <div className="npc-add-row">
+        <select aria-label="Empath path" value={empathPath} onChange={(e) => setEmpathPath(e.target.value as EmpathPath)}>
+          {EMPATH_PATHS.map((p) => <option key={p} value={p}>{empathPathLabel(p)}</option>)}
+        </select>
+        <button
+          type="button"
+          className="ghost"
+          disabled={npcSpecialSlotsUsed(specials) >= 3}
+          onClick={() => patch(withNpcEmpathy(npc, empathPath))}
+        >
+          Quick empath
+        </button>
+        <select aria-label="Empathic ability" value={empathAbility} onChange={(e) => setEmpathAbility(e.target.value)}>
+          <option value="">Pick an Empathic Ability…</option>
+          {EMPATH_PATHS.map((p) => (
+            <optgroup key={p} label={empathPathLabel(p)}>
+              {EMPATHIC_ABILITIES.filter((a) => a.path === p).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </optgroup>
+          ))}
+        </select>
+        <button
+          type="button"
+          className="ghost"
+          disabled={!empathAbility}
+          onClick={() => {
+            const ability = EMPATHIC_ABILITIES.find((a) => a.id === empathAbility);
+            if (ability) addSpecial(empathyNpcSpecial(ability));
+            setEmpathAbility("");
+          }}
+        >
+          Add ability
         </button>
       </div>
 

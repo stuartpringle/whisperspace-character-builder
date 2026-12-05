@@ -1,4 +1,5 @@
 import { useSave } from "./useSave";
+import { empathPathsFor } from "../model/empathy";
 import { repairResetGear } from "../model/gearRepair";
 import { useRulesData } from "./useRulesData";
 import { useCharacterList } from "./useCharacterList";
@@ -66,6 +67,7 @@ export function useBuilderApp() {
   const stepPushRef = useRef(false);
   const stepCardRef = useRef<HTMLElement | null>(null);
   const nanomancyUnlocked = useMemo(() => hasNanomancyFeat(sheet), [sheet]);
+  const empathPaths = useMemo(() => empathPathsFor(sheet), [sheet]);
   const [importError, setImportError] = useState<string>("");
   const [skillSearch, setSkillSearch] = useState<string>("");
   const [derivedStats, setDerivedStats] = useState<{ speed: number; capacity: number }>({
@@ -301,11 +303,10 @@ export function useBuilderApp() {
     else window.history.replaceState(window.history.state, "", url);
   }, [page, step]);
 
+  // Nanomancy and Empathy steps only exist with their feats.
   useEffect(() => {
-    if (step !== "nanomancy") return;
-    if (nanomancyUnlocked) return;
-    setStep("feats");
-  }, [step, nanomancyUnlocked]);
+    if ((step === "nanomancy" && !nanomancyUnlocked) || (step === "empathy" && empathPaths.length === 0)) setStep("feats");
+  }, [step, nanomancyUnlocked, empathPaths.length]);
 
   useEffect(() => {
     const onPop = () => {
@@ -550,8 +551,8 @@ export function useBuilderApp() {
 
   const [exportMenuOpen, setExportMenuOpen] = useState<boolean>(false);
   const visibleSteps = useMemo(
-    () => STEPS.filter((s) => s.id !== "nanomancy" || nanomancyUnlocked),
-    [nanomancyUnlocked]
+    () => STEPS.filter((s) => (s.id !== "nanomancy" || nanomancyUnlocked) && (s.id !== "empathy" || empathPaths.length > 0)),
+    [nanomancyUnlocked, empathPaths.length]
   );
   const currentStepIndex = useMemo(
     () => Math.max(0, visibleSteps.findIndex((s) => s.id === step)),
@@ -1215,30 +1216,14 @@ export function useBuilderApp() {
   const {
     addKnownNanomancyEffect,
     availableNanomancyEffects,
-    deriveNanomancyStats,
-    getNanomancyConfig,
     knownNanomancyEffects,
     nanomancyAddEffectId,
     nanomancyAddOpen,
     nanomancyEffectMeta,
     nanomancyEffectsKnown,
-    nanomancyExpanded,
-    nanomancyNetDice,
-    nanomancyRollResult,
-    nanomancyTargets,
-    nanomancyUseEffectId,
-    patchNanomancyConfig,
     removeKnownNanomancyEffect,
-    resolveNanomancyTarget,
-    resolveNanomancyUseSummary,
-    rollNanomancyEffect,
     setNanomancyAddEffectId,
     setNanomancyAddOpen,
-    setNanomancyEffectsKnown,
-    setNanomancyExpanded,
-    setNanomancyNetDice,
-    setNanomancyTargets,
-    setNanomancyUseEffectId,
     updateNanomancy,
   } = useNanomancy({
     sheet,
@@ -1313,6 +1298,8 @@ export function useBuilderApp() {
     setRandomWizardStyle,
     randomWizardNanomancer,
     setRandomWizardNanomancer,
+    randomWizardEmpath,
+    setRandomWizardEmpath,
     openRandomWizard,
     randomWizardError,
     randomWizardFocus,
@@ -1334,6 +1321,7 @@ export function useBuilderApp() {
     featOptions,
   });
   return {
+    empathPaths,
     exportMenuOpen,
     setExportMenuOpen,
     stepIssues,
@@ -1347,21 +1335,11 @@ export function useBuilderApp() {
     step,
     stepCardRef,
     nanomancyUnlocked,
-    nanomancyNetDice,
-    setNanomancyNetDice,
     nanomancyEffectsKnown,
-    setNanomancyEffectsKnown,
-    nanomancyExpanded,
-    setNanomancyExpanded,
-    nanomancyTargets,
-    setNanomancyTargets,
     nanomancyAddOpen,
     setNanomancyAddOpen,
     nanomancyAddEffectId,
     setNanomancyAddEffectId,
-    nanomancyUseEffectId,
-    setNanomancyUseEffectId,
-    nanomancyRollResult,
     skillsData,
     skillsStatus,
     skillsError,
@@ -1513,6 +1491,8 @@ export function useBuilderApp() {
     setRandomWizardStyle,
     randomWizardNanomancer,
     setRandomWizardNanomancer,
+    randomWizardEmpath,
+    setRandomWizardEmpath,
     inventoryRowKey,
     weaponRowKey,
     updateInventoryItem,
@@ -1550,16 +1530,10 @@ export function useBuilderApp() {
     removeFeat,
     updateNanomancy,
     nanomancyEffectMeta,
-    resolveNanomancyTarget,
-    deriveNanomancyStats,
-    resolveNanomancyUseSummary,
     knownNanomancyEffects,
     availableNanomancyEffects,
-    getNanomancyConfig,
-    patchNanomancyConfig,
     addKnownNanomancyEffect,
     removeKnownNanomancyEffect,
-    rollNanomancyEffect,
     localSaveList,
     deleteLocalSave,
     refreshCharacterList,

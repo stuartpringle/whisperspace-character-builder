@@ -2284,3 +2284,32 @@ input:checked + .slider:before {
 @media (max-width: 600px) {
   .random-preview-row { flex-direction: column; }
 }
+
+/* Ability lists (Nanomancy and Empathy steps) */
+.ability-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.ability-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ability-list-name {
+  all: unset;
+  cursor: pointer;
+  display: grid;
+  gap: 2px;
+  flex: 1;
+}
+.ability-list-name:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+.ability-list-body {
+  margin-top: 8px;
+}

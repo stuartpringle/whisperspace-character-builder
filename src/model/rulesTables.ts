@@ -1,3 +1,4 @@
+import { empathFeatName, empathPathForFeat } from "@whisperspace/sdk";
 // Character-creation tables read from the rules API's rules.json (chapters of paragraphs and
 // tables): backgrounds, motivations and the feat list.
 
@@ -63,7 +64,10 @@ export function parseRulesTables(data: unknown): RulesTables {
         for (const row of rows.slice(1)) {
           category = cellText(row?.[0]) || category;
           const name = cellText(row?.[1]);
-          if (name) out.feats.push({ category, name, requirement: cellText(row?.[2]), description: cellText(row?.[3]) });
+          // Empath feats are "Empath: Reader" etc., as the Empaths chapter names them.
+          const empathPath = category.toLowerCase() === "empathy" ? empathPathForFeat(name) : undefined;
+          const featName = empathPath ? empathFeatName(empathPath) : name;
+          if (name) out.feats.push({ category, name: featName, requirement: cellText(row?.[2]), description: cellText(row?.[3]) });
         }
       }
     }

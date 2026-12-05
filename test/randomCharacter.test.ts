@@ -150,11 +150,11 @@ test("feats: requirements, nanomancers take Nanomancy, others never get Nanomanc
   assert.equal(featRequirementMet("", attrs, []), true);
   for (let seed = 1; seed <= 50; seed += 1) {
     for (const focus of FOCUSES) {
-      const feat = rollFeat(featOptions, focus, { phys: 3, ref: 3, soc: 3, ment: 3 }, false, seededRng(seed));
+      const feat = rollFeat(featOptions, focus, { phys: 3, ref: 3, soc: 3, ment: 3 }, "any", seededRng(seed));
       assert.ok(feat && feat.category !== "Nanomancy", `${focus} ${seed}: ${feat?.name}`);
     }
   }
-  assert.equal(rollFeat(featOptions, "combat", attrs, true)?.name, "Nanomancy");
+  assert.equal(rollFeat(featOptions, "combat", attrs, "nanomancer")?.name, "Nanomancy");
 });
 
 test("nanomancy picks: one effect from the primary field and one from another", () => {
@@ -173,4 +173,14 @@ test("rules feats bring their flat effects (Military Discipline: Cool Under Fire
   const md = featOptions.find((f) => f.name === "Military Discipline")!;
   assert.deepEqual(featFromOption(md).gameplayEffects, ["cool_under_fire+1"]);
   assert.deepEqual(featFromOption(featOptions.find((f) => f.name === "Haggler")!).gameplayEffects, []);
+});
+
+test("Empath option: an Empath feat by path; other rolls never give Empathy feats", () => {
+  const attrs = { phys: 3, ref: 3, soc: 3, ment: 3 };
+  const names = new Set<string>();
+  for (let seed = 1; seed <= 60; seed += 1) {
+    names.add(rollFeat(featOptions, "education", attrs, "empath", seededRng(seed))!.name);
+    assert.notEqual(rollFeat(featOptions, "education", attrs, "any", seededRng(seed))?.category, "Empathy");
+  }
+  assert.deepEqual([...names].sort(), ["Empath: Pusher", "Empath: Reader", "Empath: Vessel"]);
 });

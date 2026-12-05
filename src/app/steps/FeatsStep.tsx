@@ -6,6 +6,7 @@ export function FeatsStep({ app }: { app: BuilderApp }) {
   const {
     sheet,
     nanomancyUnlocked,
+    empathPaths,
     featOptions,
     featPick,
     setFeatPick,
@@ -68,6 +69,9 @@ export function FeatsStep({ app }: { app: BuilderApp }) {
       )}
       {nanomancyUnlocked ? (
         <p className="muted">The Nanomancy feat adds a Nanomancy step after this one.</p>
+      ) : null}
+      {empathPaths.length > 0 ? (
+        <p className="muted">Empath feats add an Empathy step listing their abilities.</p>
       ) : null}
       {(sheet.feats ?? []).length === 0 ? (
         <p className="muted">No feats added yet.</p>

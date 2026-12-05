@@ -3,6 +3,7 @@ import { startingCreditsFor } from "./character";
 import type { GearData } from "./gearCatalog";
 import type { FeatOption } from "./rulesTables";
 import { armourFromCatalog, inventoryFromCatalog, weaponFromCatalog, type CatalogArmour, type CatalogWeapon } from "./catalogGear";
+import { EMPATH_PATHS, empathFeatName, empathPathLabel, type EmpathPath } from "@whisperspace/sdk";
 import { NANOMANCY_EFFECTS, NANOMANCY_FEAT_NAME, NANOMANCY_FEAT_REQUIREMENT, NANOMANCY_FIELDS, type NanomancyField } from "@whisperspace/sdk";
 import { MAX_RANK_INHERENT, MAX_RANK_OFF_FOCUS, MAX_RANK_ON_FOCUS, type LearningFocus, type SkillsData } from "./skills";
 
@@ -314,6 +315,22 @@ export const NANOMANCER_MIN_POINTS = 4 * (NANOMANCY_FEAT_REQUIREMENT.value - 1) 
 export const rollIsNanomancer = (choice: NanomancerChoice, rng: Rng = Math.random) =>
   choice === "yes" || (choice === "random" && rng() < NANOMANCER_CHANCE);
 
+/** Wizard choice for Empaths, like the Nanomancer one. A starting character has one feat, so not both. */
+export type EmpathChoice = NanomancerChoice;
+export const EMPATH_CHANCE = 0.2;
+export const rollIsEmpath = (choice: EmpathChoice, rng: Rng = Math.random) =>
+  choice === "yes" || (choice === "random" && rng() < EMPATH_CHANCE);
+
+/** Which special feat the wizard's starting feat is. */
+export type FeatKind = "nanomancer" | "empath" | "any";
+
+/** Path preferences per focus: combat favours Pusher, education Reader and Vessel. */
+const EMPATH_PATH_WEIGHTS: Record<LearningFocus, Record<EmpathPath, number>> = {
+  combat: { pusher: 3, reader: 1, vessel: 1 },
+  education: { reader: 2, vessel: 2, pusher: 1 },
+  vehicles: { reader: 2, pusher: 1.5, vessel: 1 },
+};
+
 /** How much each feat category suits a learning focus (unlisted categories: 1). */
 const FEAT_CATEGORY_WEIGHTS: Record<LearningFocus, Record<string, number>> = {
   combat: { Assassin: 2, Battlefield: 3, "Close Quarters": 3, Defence: 3, Firearms: 3, Momentum: 3, Cyberware: 1.5, Leadership: 1.5, Medical: 0.5, Mechanical: 0.5, Mercantile: 0.5, Empathy: 0.5 },
@@ -332,17 +349,30 @@ export function featRequirementMet(requirement: string, attributes: Record<Attri
 
 /**
  * One starting feat (the rules: "Pick an Archetype or a Feat"; archetypes aren't finished).
- * Nanomancers take the Nanomancy feat. Others get a feat they qualify for, weighted toward
- * their focus; Nanomancy-category feats are left to the Nanomancer option.
+ * Nanomancers take the Nanomancy feat; Empaths an Empath feat, its path weighted by focus.
+ * Others get a feat they qualify for, weighted toward their focus; Nanomancy and Empathy
+ * feats are left to those options.
  */
 export function rollFeat(
   options: FeatOption[],
   focus: LearningFocus,
   attributes: Record<AttributeKey, number>,
-  nanomancer: boolean,
+  kind: FeatKind,
   rng: Rng = Math.random
 ): FeatOption | undefined {
-  if (nanomancer) {
+  if (kind === "empath") {
+    const path = weightedPick(EMPATH_PATHS, (p) => EMPATH_PATH_WEIGHTS[focus][p], rng) ?? "reader";
+    const name = empathFeatName(path);
+    return (
+      options.find((f) => f.name === name) ?? {
+        category: "Empathy",
+        name,
+        requirement: "",
+        description: `Gain access to all ${empathPathLabel(path)} Empathic Abilities`,
+      }
+    );
+  }
+  if (kind === "nanomancer") {
     return (
       options.find((f) => f.name.toLowerCase() === NANOMANCY_FEAT_NAME.toLowerCase()) ?? {
         category: "Nanomancy",
@@ -352,7 +382,7 @@ export function rollFeat(
       }
     );
   }
-  const pool = options.filter((f) => f.category !== "Nanomancy" && featRequirementMet(f.requirement, attributes, []));
+  const pool = options.filter((f) => f.category !== "Nanomancy" && f.category !== "Empathy" && featRequirementMet(f.requirement, attributes, []));
   return weightedPick(pool, (f) => FEAT_CATEGORY_WEIGHTS[focus][f.category] ?? 1, rng);
 }
 

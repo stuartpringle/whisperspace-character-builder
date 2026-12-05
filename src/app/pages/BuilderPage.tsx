@@ -6,7 +6,7 @@ import { UnsavedPrompt } from "../chrome/UnsavedPrompt";
 import { AuthDialog } from "../chrome/AuthDialog";
 import { Modal } from "../../ui/Modal";
 import { type LearningFocus } from "../../model/skills";
-import { NANOMANCER_CHANCE, SKILL_STYLES, spentOn, type NanomancerChoice, type SkillStyle } from "../../model/randomCharacter";
+import { EMPATH_CHANCE, NANOMANCER_CHANCE, SKILL_STYLES, spentOn, type EmpathChoice, type NanomancerChoice, type SkillStyle } from "../../model/randomCharacter";
 import { findNanomancyEffect, nanomancyFieldLabel } from "@whisperspace/sdk";
 import { hasNanomancyFeat } from "../../model/nanomancy";
 import { downloadCharacter, exportCharacterPdf } from "../../storage/transfer";
@@ -15,6 +15,7 @@ import { OriginStep } from "../steps/OriginStep";
 import { ArchetypeStep } from "../steps/ArchetypeStep";
 import { FeatsStep } from "../steps/FeatsStep";
 import { NanomancyStep } from "../steps/NanomancyStep";
+import { EmpathyStep } from "../steps/EmpathyStep";
 import { SkillsStep } from "../steps/SkillsStep";
 import { EquipmentStep } from "../steps/EquipmentStep";
 import { ReviewStep } from "../steps/ReviewStep";
@@ -80,6 +81,8 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
     setRandomWizardStyle,
     randomWizardNanomancer,
     setRandomWizardNanomancer,
+    randomWizardEmpath,
+    setRandomWizardEmpath,
     exportMenuOpen,
     setExportMenuOpen,
     quickSave,
@@ -128,6 +131,8 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
         {step === "feats" && <FeatsStep app={app} />}
 
         {step === "nanomancy" && <NanomancyStep app={app} />}
+
+        {step === "empathy" && <EmpathyStep app={app} />}
 
         {step === "skills" && <SkillsStep app={app} />}
 
@@ -202,6 +207,18 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
                 <option value="yes">Yes, nanomancer</option>
               </select>
               <p className="muted">Nanomancers take the Nanomancy feat (MENT 2), a field and two effects.</p>
+            </div>
+            <div>
+              <label htmlFor="random-empath">Empath</label>
+              <select id="random-empath"
+                value={randomWizardEmpath}
+                onChange={(event) => setRandomWizardEmpath(event.target.value as EmpathChoice)}
+              >
+                <option value="no">No empath</option>
+                <option value="random">Random ({Math.round(EMPATH_CHANCE * 100)}% chance)</option>
+                <option value="yes">Yes, empath</option>
+              </select>
+              <p className="muted">Empaths take an Empath feat (Reader, Pusher or Vessel). The starting feat can&apos;t be both.</p>
             </div>
           </div>
           <p className="muted">

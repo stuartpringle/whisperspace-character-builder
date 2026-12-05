@@ -7,6 +7,7 @@ export const STEPS: { id: BuilderStep; label: string; hint: string }[] = [
   { id: "archetype", label: "Archetype", hint: "Background and role" },
   { id: "feats", label: "Feats", hint: "Core advantages" },
   { id: "nanomancy", label: "Nanomancy", hint: "Field and effects" },
+  { id: "empathy", label: "Empathy", hint: "Empathic abilities" },
   { id: "skills", label: "Skills & Attributes", hint: "Ranks and derived profile" },
   { id: "equipment", label: "Equipment", hint: "Loadout and credits" },
   { id: "review", label: "Review", hint: "Summary" },

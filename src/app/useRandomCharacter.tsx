@@ -15,11 +15,14 @@ import {
   rollFeat,
   rollGear,
   rollIsNanomancer,
+  rollIsEmpath,
+  type EmpathChoice,
   rollNanomancy,
   type NanomancerChoice,
   type SkillStyle,
 } from "../model/randomCharacter";
 import { hasNanomancyFeat } from "../model/nanomancy";
+import { hasEmpathFeat } from "../model/empathy";
 
 /** Which part of the preview to roll again. */
 export type RandomPart = "all" | "name" | "story" | "skills" | "gear" | "feat" | "nanomancy";
@@ -47,6 +50,7 @@ export function useRandomCharacter(deps: {
   const [randomWizardFocus, setRandomWizardFocus] = useState<LearningFocus>("combat");
   const [randomWizardStyle, setRandomWizardStyle] = useState<SkillStyle>("balanced");
   const [randomWizardNanomancer, setRandomWizardNanomancer] = useState<NanomancerChoice>("no");
+  const [randomWizardEmpath, setRandomWizardEmpath] = useState<EmpathChoice>("no");
   const [randomWizardError, setRandomWizardError] = useState<string>("");
   const [randomPreview, setRandomPreview] = useState<CharacterSheet | null>(null);
 
@@ -92,6 +96,17 @@ export function useRandomCharacter(deps: {
       !current || part === "skills"
         ? randomWizardNanomancer === "yes" || (randomWizardNanomancer === "random" && (current ? wasNanomancer : rollIsNanomancer("random")))
         : wasNanomancer;
+    // One starting feat, so a nanomancer is not also an Empath.
+    if (randomWizardNanomancer === "yes" && randomWizardEmpath === "yes") {
+      setRandomWizardError("A starting character has one feat: choose Nanomancer or Empath, not both.");
+      return;
+    }
+    const wasEmpath = current ? hasEmpathFeat(current) : false;
+    const empath =
+      !nanomancer &&
+      (!current || part === "skills"
+        ? randomWizardEmpath === "yes" || (randomWizardEmpath === "random" && (current ? wasEmpath : rollIsEmpath("random")))
+        : wasEmpath);
     if (nanomancer && randomWizardSkillPoints < NANOMANCER_MIN_POINTS) {
       setRandomWizardError(`A nanomancer needs at least ${NANOMANCER_MIN_POINTS} skill points (the Nanomancy feat requires MENT 2).`);
       return;
@@ -117,9 +132,9 @@ export function useRandomCharacter(deps: {
     const keptFeat = current?.feats?.[0];
     const keptOption = featOptions.find((f) => f.name === keptFeat?.name);
     const featStillFits =
-      !!keptFeat && nanomancer === wasNanomancer && (!keptOption || featRequirementMet(keptOption.requirement, next.attributes, []));
+      !!keptFeat && nanomancer === wasNanomancer && empath === wasEmpath && (!keptOption || featRequirementMet(keptOption.requirement, next.attributes, []));
     if (!current || part === "feat" || (part === "skills" && !featStillFits)) {
-      const feat = rollFeat(featOptions, randomWizardFocus, next.attributes, nanomancer);
+      const feat = rollFeat(featOptions, randomWizardFocus, next.attributes, nanomancer ? "nanomancer" : empath ? "empath" : "any");
       next.feats = feat ? [featFromOption(feat)] : [];
     }
     if (!nanomancer) next.nanomancy = createBlankCharacter().nanomancy;
@@ -150,6 +165,8 @@ export function useRandomCharacter(deps: {
     randomWizardSkillPoints,
     randomWizardStyle,
     randomWizardNanomancer,
+    randomWizardEmpath,
+    setRandomWizardEmpath,
     setRandomWizardNanomancer,
     rollRandomPreview,
     setRandomPreview,
