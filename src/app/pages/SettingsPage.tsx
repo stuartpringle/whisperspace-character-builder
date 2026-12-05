@@ -1,3 +1,5 @@
+import { AppHeader } from "../chrome/AppHeader";
+import { AppFooter } from "../chrome/AppFooter";
 
 import type { BuilderApp } from "../useBuilderApp";
 
@@ -12,12 +14,10 @@ export function SettingsPage({ app }: { app: BuilderApp }) {
     setSettingsLandingPage,
     settingsStatus,
     saveSettings,
-    renderHeader,
-    renderFooter,
   } = app;
   return (
     <div className="app">
-      {renderHeader("Settings")}
+      {<AppHeader app={app} title={"Settings"} />}
       <section className="card cut-corner-padded">
         <div className="grid two">
           <div className="stack">
@@ -58,7 +58,7 @@ export function SettingsPage({ app }: { app: BuilderApp }) {
           </div>
         </div>
       </section>
-      {renderFooter()}
+      {<AppFooter app={app} />}
     </div>
   );
 }

@@ -1,3 +1,7 @@
+import { AppHeader } from "../chrome/AppHeader";
+import { AppFooter } from "../chrome/AppFooter";
+import { UnsavedPrompt } from "../chrome/UnsavedPrompt";
+import { AuthDialog } from "../chrome/AuthDialog";
 import { Modal } from "../../ui/Modal";
 import { deleteCharacter } from "../../platform/characterApi";
 import { type CharacterSortKey, type CharacterSummaryEntry } from "../../app/constants";
@@ -55,10 +59,6 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
     toggleSort,
     sortHeaderLabel,
     toggleCharacterVisibility,
-    renderHeader,
-    renderFooter,
-    renderUnsavedPrompt,
-    renderAuthDialog,
     setCharacterGroup,
     duplicateCharacter,
     duplicatingCharacterId,
@@ -240,7 +240,7 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
   if (!user) {
     return (
       <div className="app">
-        {renderHeader("My Characters", "Saved on this device")}
+        {<AppHeader app={app} title={"My Characters"} subtitle={"Saved on this device"} />}
         {localSavesCard ?? (
           <section className="card cut-corner-padded">
             <p className="muted">No characters saved on this device yet.</p>
@@ -260,9 +260,9 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
             </button>
           </div>
         </section>
-        {renderFooter()}
-        {renderUnsavedPrompt()}
-        {renderAuthDialog()}
+        {<AppFooter app={app} />}
+        {<UnsavedPrompt app={app} />}
+        {<AuthDialog app={app} />}
       </div>
     );
   }
@@ -282,10 +282,7 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
   }, {});
   return (
     <div className="app">
-      {renderHeader(
-        "My Characters",
-        `${characterSummaries.length} / ${characterLimit} slots used`
-      )}
+      {<AppHeader app={app} title={"My Characters"} subtitle={`${characterSummaries.length} / ${characterLimit} slots used`} />}
       <section className="card cut-corner-padded">
         <div className="character-list-toolbar">
           <button
@@ -408,7 +405,7 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
         ) : null}
       </section>
       {localSavesCard}
-      {renderFooter()}
+      {<AppFooter app={app} />}
     {groupsManagerOpen ? (
         <Modal title="Groups" onClose={() => setGroupsManagerOpen(false)}>
           <div className="character-group-modal-add">
@@ -495,7 +492,7 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
           </div>
         </Modal>
       ) : null}
-    {renderUnsavedPrompt()}
+    {<UnsavedPrompt app={app} />}
     </div>
   );
 }

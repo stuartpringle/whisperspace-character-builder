@@ -1,3 +1,8 @@
+import { PrintPreviewModal } from "../chrome/PrintPreviewModal";
+import { AppHeader } from "../chrome/AppHeader";
+import { AppFooter } from "../chrome/AppFooter";
+import { UnsavedPrompt } from "../chrome/UnsavedPrompt";
+import { AuthDialog } from "../chrome/AuthDialog";
 import { Modal } from "../../ui/Modal";
 import { type LearningFocus } from "../../model/skills";
 import { downloadCharacter, exportCharacterPdf } from "../../storage/transfer";
@@ -55,7 +60,6 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
     setImportDragActive,
     skillValidation,
     openPrintPreview,
-    renderPrintPreviewModal,
     visibleSteps,
     currentStepIndex,
     goToStep,
@@ -68,15 +72,11 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
     openSaveOptions,
     executeSave,
     handleImportDrop,
-    renderHeader,
-    renderFooter,
-    renderUnsavedPrompt,
-    renderAuthDialog,
     stepIssues,
   } = app;
   return (
     <div className="app">
-      {renderHeader("Character Builder", undefined, true)}
+      {<AppHeader app={app} title={"Character Builder"} builderControls={true} />}
 
       <nav className="steps">
         {visibleSteps.map((s, index) => (
@@ -139,7 +139,7 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
       </section>
 
 
-      {renderFooter()}
+      {<AppFooter app={app} />}
 
       {randomWizardOpen ? (
         <Modal title="Random Character Wizard" onClose={() => setRandomWizardOpen(false)}>
@@ -232,9 +232,9 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
         </Modal>
       ) : null}
 
-      {renderPrintPreviewModal()}
+      {<PrintPreviewModal app={app} />}
 
-      {renderAuthDialog()}
+      {<AuthDialog app={app} />}
 
       {saveOptionsOpen ? (
         <Modal title={saveTarget === "cloud" ? "Save" : "Save (LocalStorage)"} onClose={() => setSaveOptionsOpen(false)}>
@@ -358,7 +358,7 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
       ) : null}
 
 
-      {renderUnsavedPrompt()}
+      {<UnsavedPrompt app={app} />}
     </div>
   );
 }

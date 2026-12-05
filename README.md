@@ -39,7 +39,9 @@ The dev server proxies `/character-api` to the live API (`vite.config.ts`, with 
 ## Code Layout
 
 - `src/App.tsx` only routes between pages.
-- `src/app/useBuilderApp.tsx`: all app state and actions (rules data, the character being edited, saving, accounts, the character list, routing). Pages and steps receive its result as `app`.
+- `src/app/useBuilderApp.tsx`: the app's core state (page, character, step, accounts, derived stats) and the object pages and steps receive as `app`. It composes domain hooks:
+  - `useRulesData` (Rules API data and caches), `useCharacterList` (My Characters: list, groups, sort, visibility, duplicate), `useSave` (save, save options, conflicts, local saves, Reset), `useGear` (equipment and credits), `useNanomancy`, `useRandomCharacter`.
+- `src/app/chrome/`: shared page parts used by several pages (`AppHeader`, `AccountMenu`, `AppFooter`, `AuthDialog`, `UnsavedPrompt`, `PrintPreviewModal`, `SkillRow`, `SkillPips`, `SkillIcon`).
 - `src/app/pages/`: `BuilderPage` (header, step tabs), `CharactersPage`, `ViewPage`, `SettingsPage`, `BestiaryRoute`.
 - `src/app/steps/`: one component per builder step (`OriginStep` … `ReviewStep`).
 - `src/app/constants.ts`: steps, pages, storage keys, shared nav, save-error messages.

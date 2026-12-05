@@ -1,3 +1,6 @@
+import { PrintPreviewModal } from "../chrome/PrintPreviewModal";
+import { AppHeader } from "../chrome/AppHeader";
+import { AppFooter } from "../chrome/AppFooter";
 import { Modal } from "../../ui/Modal";
 import type { AttributeKey } from "../../model/character";
 import { downloadCharacter, exportCharacterPdf } from "../../storage/transfer";
@@ -18,11 +21,8 @@ export function ViewPage({ app }: { app: BuilderApp }) {
     viewExportOpen,
     setViewExportOpen,
     openPrintPreview,
-    renderPrintPreviewModal,
     skillLabelById,
     isWeaponEquipped,
-    renderHeader,
-    renderFooter,
   } = app;
   const viewName = viewSheet?.name || "Character View";
   const viewFocus = viewSheet?.learningFocus
@@ -41,7 +41,7 @@ export function ViewPage({ app }: { app: BuilderApp }) {
 
   return (
     <div className="app">
-      {renderHeader(viewName, viewSubtitle)}
+      {<AppHeader app={app} title={viewName} subtitle={viewSubtitle} />}
       {viewError ? <p className="error">{viewError}</p> : null}
       <section className="card cut-corner-padded">
         {viewSheet ? (
@@ -269,8 +269,8 @@ export function ViewPage({ app }: { app: BuilderApp }) {
           </div>
         </Modal>
       ) : null}
-      {renderPrintPreviewModal()}
-      {renderFooter()}
+      {<PrintPreviewModal app={app} />}
+      {<AppFooter app={app} />}
     </div>
   );
 }

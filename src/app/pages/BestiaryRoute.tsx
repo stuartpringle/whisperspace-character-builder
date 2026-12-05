@@ -1,3 +1,5 @@
+import { AppHeader } from "../chrome/AppHeader";
+import { AuthDialog } from "../chrome/AuthDialog";
 import { BestiaryPage } from "../../bestiary/BestiaryPage";
 import type { BuilderApp } from "../useBuilderApp";
 
@@ -9,12 +11,10 @@ export function BestiaryRoute({ app }: { app: BuilderApp }) {
     setAuthDialogOpen,
     setAuthPostLoginAction,
     gearData,
-    renderHeader,
-    renderAuthDialog,
   } = app;
   return (
     <div className="app">
-      {renderHeader("Bestiary")}
+      {<AppHeader app={app} title={"Bestiary"} />}
       <BestiaryPage
         client={platformClient}
         user={user}
@@ -24,7 +24,7 @@ export function BestiaryRoute({ app }: { app: BuilderApp }) {
           setAuthDialogOpen(true);
         }}
       />
-      {renderAuthDialog()}
+      {<AuthDialog app={app} />}
     </div>
   );
 }

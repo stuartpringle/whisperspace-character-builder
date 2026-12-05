@@ -1,3 +1,5 @@
+import { SkillIcon } from "../chrome/SkillIcon";
+import { SkillRow } from "../chrome/SkillRow";
 import type { AttributeKey } from "../../model/character";
 import { MAX_RANK_INHERENT, MAX_RANK_OFF_FOCUS, MAX_RANK_ON_FOCUS, type LearningFocus, type SkillEntry } from "../../model/skills";
 import { ATTRIBUTE_FULL_LABELS, ATTRIBUTE_GROUP_META, FOCUS_META } from "../../model/labels";
@@ -17,12 +19,10 @@ export function SkillsStep({ app }: { app: BuilderApp }) {
     setSkillPointsAdjustError,
     skillGroupsCollapsed,
     skillValidation,
-    renderSkillIcon,
     inherentSkillGroups,
     updateSheet,
     learningFocus,
     toggleSkillGroup,
-    renderSkillRow,
   } = app;
   return (
     <div className="stack">
@@ -149,7 +149,7 @@ export function SkillsStep({ app }: { app: BuilderApp }) {
                   <button className="skill-group-header" onClick={() => toggleSkillGroup(groupKey)}>
                     <span className="skill-group-title">
                       <span className={`skill-icon skill-icon-${attrKey}`}>
-                        {renderSkillIcon(attrKey)}
+                        {<SkillIcon group={attrKey} />}
                       </span>
                       {ATTRIBUTE_GROUP_META[attrKey].title}
                     </span>
@@ -157,7 +157,7 @@ export function SkillsStep({ app }: { app: BuilderApp }) {
                   </button>
                   {skillGroupsCollapsed[groupKey] ? null : (
                     <div className="skills-table">
-                      {filtered.map((skill) => renderSkillRow(skill, ATTRIBUTE_GROUP_META[attrKey].short, MAX_RANK_INHERENT))}
+                      {filtered.map((skill) => <SkillRow key={skill.id} app={app} skill={skill} hint={ATTRIBUTE_GROUP_META[attrKey].short} maxRank={MAX_RANK_INHERENT} />)}
                     </div>
                   )}
                 </div>
@@ -181,7 +181,7 @@ export function SkillsStep({ app }: { app: BuilderApp }) {
                   <div key={focus} className="skills-subsection">
                     <button className="skill-group-header" onClick={() => toggleSkillGroup(groupKey)}>
                       <span className="skill-group-title">
-                        <span className={`skill-icon skill-icon-${focus}`}>{renderSkillIcon(focus)}</span>
+                        <span className={`skill-icon skill-icon-${focus}`}>{<SkillIcon group={focus} />}</span>
                         {FOCUS_META[focus].title}
                         {focus === learningFocus ? " (Selected Focus)" : ""}
                       </span>
@@ -189,7 +189,7 @@ export function SkillsStep({ app }: { app: BuilderApp }) {
                     </button>
                     {skillGroupsCollapsed[groupKey] ? null : (
                       <div className="skills-table">
-                        {filtered.map((skill) => renderSkillRow(skill, focus.charAt(0).toUpperCase() + focus.slice(1), maxRank))}
+                        {filtered.map((skill) => <SkillRow key={skill.id} app={app} skill={skill} hint={focus.charAt(0).toUpperCase() + focus.slice(1)} maxRank={maxRank} />)}
                       </div>
                     )}
                   </div>
