@@ -2099,3 +2099,160 @@ input:checked + .slider:before {
   margin: 0;
   font-size: 0.85rem;
 }
+
+/* Skill budget stays in view while scrolling the skill list. */
+.skill-points-panel {
+  position: sticky;
+  top: 8px;
+  z-index: 5;
+  background: rgba(10, 20, 39, 0.96);
+}
+
+.skill-rank-controls button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.step-issue {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-left: 6px;
+  border-radius: 999px;
+  background: #f87171;
+  color: #0b1220;
+  font-size: 0.7rem;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
+/* Catalog list on the Equipment step: one Buy/Add button per row. */
+.catalog-browser {
+  display: grid;
+  gap: 8px;
+}
+
+.catalog-browser-tools {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.catalog-browser-tools input {
+  flex: 1 1 220px;
+}
+
+.catalog-browser-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 300px;
+  overflow-y: auto;
+  border: 1px solid rgba(89, 113, 161, 0.34);
+  border-radius: 12px;
+}
+
+.catalog-browser-list > li {
+  padding: 8px 12px;
+}
+
+.catalog-browser-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 4px 12px;
+  align-items: center;
+  border-bottom: 1px solid rgba(89, 113, 161, 0.2);
+}
+
+.catalog-browser-row:last-child {
+  border-bottom: none;
+}
+
+.catalog-browser-name {
+  all: unset;
+  cursor: pointer;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.catalog-browser-name:focus-visible {
+  outline: 2px solid rgba(96, 165, 250, 0.8);
+  outline-offset: 2px;
+}
+
+.catalog-browser-name .muted {
+  font-size: 0.82rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.catalog-browser-row.open .catalog-browser-name .muted {
+  white-space: normal;
+}
+
+.catalog-browser-cost {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.catalog-browser-details {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 6px 16px;
+  margin: 4px 0 6px;
+  font-size: 0.85rem;
+}
+
+.catalog-browser-details dt {
+  opacity: 0.7;
+}
+
+.catalog-browser-details dd {
+  margin: 0;
+}
+
+/* Character list actions wrap instead of squeezing (group, visibility, link, edit, duplicate, delete). */
+.character-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.character-row-groups select {
+  max-width: 160px;
+}
+
+/* On narrow screens rows stack; label each value and pair the four attributes. */
+@media (max-width: 720px) {
+  .character-row {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .character-row > .character-name-link,
+  .character-row > [data-label="Last saved"],
+  .character-row > [data-label="Skill points"],
+  .character-row > [data-label="Weapon"],
+  .character-row > [data-label="Armour"],
+  .character-row > .character-row-actions {
+    grid-column: 1 / -1;
+  }
+
+  .character-row > [data-label] {
+    text-align: left;
+  }
+
+  .character-row > [data-label]::before {
+    content: attr(data-label) ": ";
+    color: #9db2d6;
+    font-size: 0.8rem;
+  }
+
+  .character-row-actions {
+    justify-content: flex-start;
+  }
+}

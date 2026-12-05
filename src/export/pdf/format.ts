@@ -1,4 +1,5 @@
 import type { AttributeKey, CharacterSheet } from "../../model/character";
+import { activeArmour } from "../../model/armour";
 import { MAX_RANK_INHERENT, MAX_RANK_OFF_FOCUS, MAX_RANK_ON_FOCUS, type LearningFocus, type SkillEntry, type SkillsData } from "../../model/skills";
 
 export type { LearningFocus, SkillEntry, SkillsData };
@@ -87,14 +88,6 @@ function buildWeaponType(
   return "-";
 }
 
-function getActiveArmour(sheet: CharacterSheet) {
-  if (sheet.equippedArmourId && sheet.armours?.length) {
-    const match = sheet.armours.find((armour) => armour.id === sheet.equippedArmourId);
-    if (match) return match;
-  }
-  return sheet.armour ?? sheet.armours?.[0];
-}
-
 function formatInventoryEntry(item: CharacterSheet["inventory"][number]): string {
   const name = compactText(item.name, "Item");
   const quantity =
@@ -137,7 +130,7 @@ export function formatCharacterPdfViewModel(
     }));
   });
 
-  const armour = getActiveArmour(sheet);
+  const armour = activeArmour(sheet);
 
   return {
     name: compactText(sheet.name, "Unnamed Character"),

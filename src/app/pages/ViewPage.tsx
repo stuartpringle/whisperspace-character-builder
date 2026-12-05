@@ -4,6 +4,7 @@ import { downloadCharacter, exportCharacterPdf } from "../../storage/transfer";
 import { deriveCharacterStats } from "../../platform/derive";
 import { fieldLabel, hasNanomancyFeat, type NanomancyField } from "../../model/nanomancy";
 import { ATTRIBUTE_FULL_LABELS } from "../../model/labels";
+import { activeArmour, armourList } from "../../model/armour";
 import type { BuilderApp } from "../useBuilderApp";
 
 /** The public/owner view of one saved character (/character/:id). */
@@ -31,12 +32,8 @@ export function ViewPage({ app }: { app: BuilderApp }) {
   const viewSubtitle = viewSheet
     ? `${viewFocus} Focus • Updated ${viewUpdated} • ${viewSheet.motivation || "Motivation missing"}`
     : undefined;
-  const viewArmours =
-    ((viewSheet?.armours ?? []).length ? (viewSheet?.armours ?? []) : viewSheet?.armour ? [viewSheet.armour] : []);
-  const viewEquippedArmour =
-    viewArmours.find((entry) => entry.id === viewSheet?.equippedArmourId) ??
-    viewSheet?.armour ??
-    viewArmours[0];
+  const viewArmours = viewSheet ? armourList(viewSheet) : [];
+  const viewEquippedArmour = viewSheet ? activeArmour(viewSheet) : undefined;
   const equippedProtection =
     (viewEquippedArmour?.durability?.current ?? 0) <= 0
       ? 0

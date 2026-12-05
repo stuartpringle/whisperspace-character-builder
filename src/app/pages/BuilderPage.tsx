@@ -43,8 +43,6 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
     saveTarget,
     creditsModalOpen,
     setCreditsModalOpen,
-    catalogPreview,
-    setCatalogPreview,
     saveVisibility,
     setSaveVisibility,
     saveNew,
@@ -74,6 +72,7 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
     renderFooter,
     renderUnsavedPrompt,
     renderAuthDialog,
+    stepIssues,
   } = app;
   return (
     <div className="app">
@@ -88,7 +87,14 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
             onClick={() => goToStep(s.id)}
           >
             <span className="step-index">{index + 1}</span>
-            <span className="step-label">{s.label}</span>
+            <span className="step-label">
+              {s.label}
+              {stepIssues[s.id] ? (
+                <span className="step-issue" title={stepIssues[s.id]} aria-label={`Needs attention: ${stepIssues[s.id]}`}>
+                  !
+                </span>
+              ) : null}
+            </span>
             <span className="step-hint">{s.hint}</span>
           </button>
         ))}
@@ -297,33 +303,6 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
               />
             </label>
           </div>
-        </Modal>
-      ) : null}
-
-      {catalogPreview ? (
-        <Modal title={catalogPreview.title} onClose={() => setCatalogPreview(null)} cardClassName="preview-modal-card">
-          {(() => {
-            const nameRow = catalogPreview.rows.find((row) => row.label === "Name");
-            const detailRows = catalogPreview.rows.filter((row) => row.label !== "Name");
-            return (
-              <>
-                {nameRow ? (
-                  <div className="preview-row preview-name-row">
-                    <span className="muted">{nameRow.label}</span>
-                    <strong>{nameRow.value}</strong>
-                  </div>
-                ) : null}
-                <div className="preview-grid two-col">
-                  {detailRows.map((row) => (
-                    <div key={row.label} className="preview-row">
-                      <span className="muted">{row.label}</span>
-                      <strong>{row.value}</strong>
-                    </div>
-                  ))}
-                </div>
-              </>
-            );
-          })()}
         </Modal>
       ) : null}
 

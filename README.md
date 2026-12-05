@@ -107,6 +107,9 @@ bash scripts/check-mcp.sh
 - [done] Skills are loaded from the Rules API and validated with calc endpoints.
 - [done] Gear catalog (items, cyberware, narcotics, hacker gear) loaded from the Rules API.
 - [done] Weapons and armour catalogs loaded from the Rules API.
+- [done] Equipment step shops from searchable catalog lists (`ui/CatalogBrowser`): one Buy/Add click per item, details on click, Buy is the default mode; catalog search no longer hides owned gear.
+- [done] Skills: + / - disabled at the point budget and rank limits; the budget panel stays in view; step tabs show a "!" badge while a step has problems (skills over budget).
+- [done] My Characters: group dropdown on each row (keyboard/touch alternative to dragging), Duplicate action, labelled values on narrow screens, correct empty-list message.
 - [done] Derived stats displayed in Review (Attributes, CUF, Speed, Carrying Capacity).
 - [done] Wounds and Stress displayed in Review.
 - [done] Move derived stats off the Attributes step and into Review.
@@ -154,7 +157,7 @@ bash scripts/check-mcp.sh
 - [done] Remove buttons now use a stronger hover state for clearer destructive affordance.
 - [done] Gear row headers now label collapsed weapon/item columns for readability.
 - [done] Reload control now uses an icon button with hover tooltip.
-- [done] Gear search now filters both catalog options and currently equipped inventory/weapon rows.
+- [done] Gear search now filters both catalog options and currently equipped inventory/weapon rows. (Replaced 2026-12-05: catalog lists below.)
 - [done] Gameplay effect editor now auto-collapses after adding a new effect.
 - [done] Drag/reorder handlers now set HTML5 `dataTransfer` payloads for better browser compatibility.
 - [done] Builder flow now follows character-creation order: `Origin -> Archetype -> Feats -> Skills -> Attributes -> Equipment -> Review`.

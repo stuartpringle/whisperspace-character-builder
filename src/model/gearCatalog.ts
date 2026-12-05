@@ -100,15 +100,3 @@ export type WeaponKeywordsData = {
 };
 
 export type GearAcquisitionMode = "buy" | "acquire";
-
-export type CatalogPreviewState = {
-  title: string;
-  rows: Array<{ label: string; value: string }>;
-};
-
-export type SelectedGearEntry = {
-  kind: GearType | "hacker_rig" | "hacker_software";
-  label: string;
-  cost?: number;
-  details: Record<string, unknown>;
-};

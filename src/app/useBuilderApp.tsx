@@ -15,9 +15,11 @@ import { buildDerivedCalcPayloads, deriveCharacterStats } from "../platform/deri
 import { CharacterPrintPreview } from "../export/pdf/Preview";
 import { createMathRollProvider, ModularDiceRoller, type DiceRollRequest, type DiceRollResult } from "../ui/dice";
 import { NANOMANCY_EFFECTS, hasNanomancyFeat, toBandIndex, resolveNanomancyDC, type RangeBand, type NanomancyEffect, type NanomancyEffectConfig } from "../model/nanomancy";
-import { type GearType, type ItemsData, type CyberwareData, type NarcoticsData, type HackingGearData, type WeaponsData, type ArmourData, type GearData, type SkillTooltips, type WeaponKeywordsData, type GearAcquisitionMode, type CatalogPreviewState, type SelectedGearEntry } from "../model/gearCatalog";
+import { type GearType, type ItemsData, type CyberwareData, type NarcoticsData, type HackingGearData, type WeaponsData, type ArmourData, type GearData, type SkillTooltips, type WeaponKeywordsData, type GearAcquisitionMode } from "../model/gearCatalog";
 import { pick, generateSciFiName } from "../model/names";
-import { STEPS, STEP_KEY, STEP_PARAM, isBuilderStep, initialBuilderStep, CHARACTER_LIMIT, CHARACTER_VISIBILITY_PREFS_KEY, CHARACTER_GROUPS_KEY, SHARED_NAV_SRC, SHARED_NAV_FALLBACK, clampInt, editableSheetKey, describeCharacterSaveError, type SaveTarget, type AppPage, type SharedNavItem, type SortDirection, type CharacterSortKey, type CharacterSummaryEntry, type EditorAction } from "../app/constants";
+import type { CatalogEntry } from "../ui/CatalogBrowser";
+import { activeArmour as findActiveArmour, armourList, withArmours } from "../model/armour";
+import { STEPS, STEP_KEY, STEP_PARAM, isBuilderStep, initialBuilderStep, CHARACTER_LIMIT, CHARACTER_VISIBILITY_PREFS_KEY, CHARACTER_GROUPS_KEY, SHARED_NAV_SRC, SHARED_NAV_FALLBACK, clampInt, editableSheetKey, describeCharacterSaveError, type SaveTarget, type AppPage, type SharedNavItem, type SortDirection, type CharacterSortKey, type CharacterSummaryEntry, type EditorAction } from "./constants";
 
 /**
  * All of the builder app's state and actions (the former body of App): rules data, the
@@ -129,7 +131,6 @@ export function useBuilderApp() {
   const [saveOptionsOpen, setSaveOptionsOpen] = useState<boolean>(false);
   const [saveTarget, setSaveTarget] = useState<SaveTarget>("cloud");
   const [creditsModalOpen, setCreditsModalOpen] = useState<boolean>(false);
-  const [catalogPreview, setCatalogPreview] = useState<CatalogPreviewState | null>(null);
   const [saveVisibility, setSaveVisibility] = useState<"private" | "public">(
     () => ((localStorage.getItem("ws_pref_visibility") as "private" | "public") || "private")
   );
@@ -198,19 +199,9 @@ export function useBuilderApp() {
   const [gearStatus, setGearStatus] = useState<string>("idle");
   const [gearError, setGearError] = useState<string>("");
   const [gearPickType, setGearPickType] = useState<GearType>("item");
-  const [gearAcquisitionMode, setGearAcquisitionMode] = useState<GearAcquisitionMode>("acquire");
+  const [gearAcquisitionMode, setGearAcquisitionMode] = useState<GearAcquisitionMode>("buy");
   const [gearActionError, setGearActionError] = useState<string>("");
-  const [gearPickName, setGearPickName] = useState<string>("");
-  const [gearSearch, setGearSearch] = useState<string>("");
   const [customGearType, setCustomGearType] = useState<GearType>("item");
-  const [weaponPickId, setWeaponPickId] = useState<string>("");
-  const [weaponSearch, setWeaponSearch] = useState<string>("");
-  const [armourPickId, setArmourPickId] = useState<string>("");
-  const [armourSearch, setArmourSearch] = useState<string>("");
-  const [draggingInventoryIndex, setDraggingInventoryIndex] = useState<number | null>(null);
-  const [draggingWeaponIndex, setDraggingWeaponIndex] = useState<number | null>(null);
-  const [inventoryDragOverIndex, setInventoryDragOverIndex] = useState<number | null>(null);
-  const [weaponDragOverIndex, setWeaponDragOverIndex] = useState<number | null>(null);
   const [inventoryExpanded, setInventoryExpanded] = useState<Record<string, boolean>>({});
   const [weaponExpanded, setWeaponExpanded] = useState<Record<string, boolean>>({});
   const [armourExpanded, setArmourExpanded] = useState<Record<string, boolean>>({});
@@ -231,8 +222,6 @@ export function useBuilderApp() {
   const [deriveRetryTick, setDeriveRetryTick] = useState(0);
   const deriveLastKey = useRef<string>("");
   const deriveHandledManualTick = useRef<number>(0);
-  const weaponDragReorderAt = useRef<number>(0);
-  const inventoryDragReorderAt = useRef<number>(0);
   const previousUserRef = useRef<AuthUser | null>(null);
   const activeSessionUserIdRef = useRef<string | null>(null);
   const previousCharacterListUserIdRef = useRef<string | null>(null);
@@ -700,18 +689,6 @@ export function useBuilderApp() {
         localStorage.setItem("ws_rules_gear_json", JSON.stringify(payload));
         setGearData(payload);
         setGearStatus("ready");
-        if (!gearPickName) {
-          const firstItem = items.items?.[0]?.name ?? "";
-          setGearPickName(firstItem);
-        }
-        if (!weaponPickId) {
-          const firstWeapon = weapons.weapons?.[0]?.id ?? "";
-          setWeaponPickId(firstWeapon);
-        }
-        if (!armourPickId) {
-          const firstArmour = armour.armor?.[0]?.id ?? "";
-          setArmourPickId(firstArmour);
-        }
         setRulesCacheNote("");
       } catch {
         if (!active) return;
@@ -1215,25 +1192,11 @@ export function useBuilderApp() {
       ? `${reviewBackgroundSummary.slice(0, 36)}...`
       : reviewBackgroundSummary
     : "Not set";
-  const armourCollection = useMemo(() => {
-    const existing = (sheet.armours ?? []).map((entry, index) => ({
-      ...entry,
-      id: entry.id ?? `armour-${index}`,
-    }));
-    if (existing.length) return existing;
-    if (sheet.armour) {
-      return [{ ...sheet.armour, id: sheet.armour.id ?? "equipped" }];
-    }
-    return [];
-  }, [sheet.armour, sheet.armours]);
-  const activeArmour = useMemo(() => {
-    const equippedId = sheet.equippedArmourId;
-    if (equippedId) {
-      const matched = armourCollection.find((entry) => entry.id === equippedId);
-      if (matched) return matched;
-    }
-    return sheet.armour ?? armourCollection[0];
-  }, [armourCollection, sheet.armour, sheet.equippedArmourId]);
+  const armourCollection = useMemo(() => armourList(sheet), [sheet.armour, sheet.armours]);
+  const activeArmour = useMemo(
+    () => findActiveArmour(sheet),
+    [sheet.armour, sheet.armours, sheet.equippedArmourId]
+  );
   const reviewLoadoutCount =
     (sheet.weapons ?? []).length + armourCollection.length + (sheet.inventory ?? []).length;
   const authFeedback = useMemo(() => {
@@ -1592,8 +1555,15 @@ export function useBuilderApp() {
 
   const inventoryRowKey = (item: CharacterSheet["inventory"][number], idx: number) =>
     item.id ?? `inventory-${idx}`;
-  const weaponRowKey = (weapon: CharacterSheet["weapons"][number], idx: number) =>
-    `${weapon.id ?? "weapon"}-${idx}`;
+  /**
+   * Row key that survives reordering: the weapon id plus which copy it is (catalog weapons
+   * keep the catalog id, so two of the same gun share it). Unnamed entries fall back to position.
+   */
+  const weaponRowKey = (weapon: CharacterSheet["weapons"][number], idx: number) => {
+    if (!weapon.id) return `weapon-${idx}`;
+    const copy = (sheet.weapons ?? []).slice(0, idx).filter((entry) => entry.id === weapon.id).length;
+    return `${weapon.id}#${copy}`;
+  };
 
   const updateInventoryItem = (
     index: number,
@@ -1683,138 +1653,6 @@ export function useBuilderApp() {
     updateSheet({ ...sheet, inventory: reorder(current, from, to) });
   };
 
-  const filterOptions = (options: Array<{ key: string; label: string }>, query: string) => {
-    const q = query.trim().toLowerCase();
-    if (!q) return options;
-    return options.filter((opt) => opt.label.toLowerCase().includes(q));
-  };
-
-  const buildGearOptions = (type: GearType, query = "") => {
-    if (!gearData) return [];
-    if (type === "item") {
-      return filterOptions(
-        gearData.items.items.map((entry) => ({
-          key: entry.name,
-          label: `${entry.name} (${unitCost(entry.cost)} credits)`,
-        })),
-        query
-      );
-    }
-    if (type === "cyberware") {
-      return filterOptions(
-        gearData.cyberware.cyberware.map((entry) => ({
-          key: entry.name,
-          label: `${entry.name} (${unitCost(entry.cost)} credits)`,
-        })),
-        query
-      );
-    }
-    if (type === "narcotics") {
-      return filterOptions(
-        gearData.narcotics.narcotics.map((entry) => ({
-          key: entry.name,
-          label: `${entry.name} (${unitCost(entry.cost)} credits)`,
-        })),
-        query
-      );
-    }
-    return filterOptions(
-      [
-        ...gearData.hacking.rigs.map((entry) => ({
-          key: `rig:${entry.name}`,
-          label: `Rig: ${entry.name} (${unitCost(entry.cost)} credits)`,
-        })),
-        ...gearData.hacking.software.map((entry) => ({
-          key: `software:${entry.name}`,
-          label: `Software: ${entry.name} (${unitCost(entry.cost)} credits)`,
-        })),
-      ],
-      query
-    );
-  };
-
-  const buildWeaponOptions = (query = "") => {
-    if (!gearData) return [];
-    return filterOptions(
-      gearData.weapons.weapons.map((entry) => ({
-        key: entry.id ?? entry.name,
-        label: `${entry.name} (${unitCost(entry.cost)} credits)`,
-      })),
-      query
-    );
-  };
-
-  const buildArmourOptions = (query = "") => {
-    if (!gearData) return [];
-    return filterOptions(
-      gearData.armour.armor.map((entry) => ({
-        key: entry.id ?? entry.name,
-        label: `${entry.name} (${unitCost(entry.cost)} credits)`,
-      })),
-      query
-    );
-  };
-
-  const selectedWeaponEntry = useMemo(() => {
-    if (!gearData || !weaponPickId) return null;
-    return (
-      gearData.weapons.weapons.find((weapon) => weapon.id === weaponPickId) ??
-      gearData.weapons.weapons.find((weapon) => weapon.name === weaponPickId) ??
-      null
-    );
-  }, [gearData, weaponPickId]);
-
-  const selectedArmourEntry = useMemo(() => {
-    if (!gearData || !armourPickId) return null;
-    return (
-      gearData.armour.armor.find((armor) => armor.id === armourPickId) ??
-      gearData.armour.armor.find((armor) => armor.name === armourPickId) ??
-      null
-    );
-  }, [gearData, armourPickId]);
-
-  const selectedGearEntry = useMemo(() => {
-    if (!gearData || !gearPickName) return null as SelectedGearEntry | null;
-    if (gearPickType === "item") {
-      const entry = gearData.items.items.find((item) => item.name === gearPickName);
-      return entry
-        ? { kind: "item", label: entry.name, cost: entry.cost, details: { ...entry } }
-        : null;
-    }
-    if (gearPickType === "cyberware") {
-      const entry = gearData.cyberware.cyberware.find((item) => item.name === gearPickName);
-      return entry
-        ? { kind: "cyberware", label: entry.name, cost: entry.cost, details: { ...entry } }
-        : null;
-    }
-    if (gearPickType === "narcotics") {
-      const entry = gearData.narcotics.narcotics.find((item) => item.name === gearPickName);
-      return entry
-        ? { kind: "narcotics", label: entry.name, cost: entry.cost, details: { ...entry } }
-        : null;
-    }
-    if (gearPickName.startsWith("rig:")) {
-      const name = gearPickName.replace("rig:", "");
-      const entry = gearData.hacking.rigs.find((item) => item.name === name);
-      return entry
-        ? { kind: "hacker_rig", label: `Rig: ${entry.name}`, cost: entry.cost, details: { ...entry } }
-        : null;
-    }
-    if (gearPickName.startsWith("software:")) {
-      const name = gearPickName.replace("software:", "");
-      const entry = gearData.hacking.software.find((item) => item.name === name);
-      return entry
-        ? {
-            kind: "hacker_software",
-            label: `Software: ${entry.name}`,
-            cost: entry.cost,
-            details: { ...entry },
-          }
-        : null;
-    }
-    return null;
-  }, [gearData, gearPickName, gearPickType]);
-
   const formatPreviewValue = (value: unknown): string => {
     if (value === null || value === undefined || value === "") return "-";
     if (Array.isArray(value)) return value.length ? value.map((v) => String(v)).join(", ") : "-";
@@ -1862,39 +1700,60 @@ export function useBuilderApp() {
     return rows;
   };
 
-  const openCatalogPreview = (kind: "weapon" | "armour" | "gear") => {
-    if (kind === "weapon") {
-      if (!selectedWeaponEntry) return;
-      const rows = buildPreviewRows(selectedWeaponEntry as Record<string, unknown>, { skillLabelById });
-      setCatalogPreview({ title: `Weapon Preview: ${selectedWeaponEntry.name ?? "Weapon"}`, rows });
-      return;
-    }
-    if (kind === "armour") {
-      if (!selectedArmourEntry) return;
-      const rows = buildPreviewRows(selectedArmourEntry as Record<string, unknown>);
-      setCatalogPreview({ title: `Armour Preview: ${selectedArmourEntry.name ?? "Armour"}`, rows });
-      return;
-    }
-    if (!selectedGearEntry) return;
-    const rows = buildPreviewRows(selectedGearEntry.details);
-    setCatalogPreview({ title: `Gear Preview: ${selectedGearEntry.label}`, rows });
-  };
+  /** Catalog rows for the equipment step's shop lists: key stats in one line, full details on open. */
+  const catalogEntries = useMemo(() => {
+    const join = (parts: Array<string | false | undefined>) => parts.filter(Boolean).join(" · ");
+    const entry = (key: string, name: string, cost: number | undefined, summary: string, details: Record<string, unknown>) => ({
+      key,
+      name,
+      cost: unitCost(cost),
+      summary,
+      details: buildPreviewRows(details, { skillLabelById }).filter((row) => row.label !== "Name"),
+    });
+    const empty = { weapons: [], armour: [], gear: { item: [], cyberware: [], narcotics: [], hacker_gear: [] } };
+    if (!gearData) return empty as unknown as { weapons: CatalogEntry[]; armour: CatalogEntry[]; gear: Record<GearType, CatalogEntry[]> };
+    return {
+      weapons: gearData.weapons.weapons.map((w) =>
+        entry(w.id ?? w.name, w.name, w.cost, join([
+          skillLabelById[w.skillId ?? ""] ?? w.skillId,
+          w.useDC !== undefined && `DC ${w.useDC}`,
+          w.damage !== undefined && `Dmg ${w.damage}`,
+          w.range,
+        ]), w)
+      ),
+      armour: gearData.armour.armor.map((a) =>
+        entry(a.id ?? a.name, a.name, a.cost, join([
+          a.protection !== undefined && `Protection ${a.protection}`,
+          a.durability !== undefined && `Durability ${a.durability}`,
+          a.bulk !== undefined && `Bulk ${a.bulk}`,
+        ]), a)
+      ),
+      gear: {
+        item: gearData.items.items.map((i) => entry(i.name, i.name, i.cost, i.effect ?? "", i)),
+        cyberware: gearData.cyberware.cyberware.map((c) =>
+          entry(c.name, c.name, c.cost, join([c.tier !== undefined && `Tier ${c.tier}`, c.effect]), c)
+        ),
+        narcotics: gearData.narcotics.narcotics.map((n) => entry(n.name, n.name, n.cost, n.effect ?? "", n)),
+        hacker_gear: [
+          ...gearData.hacking.rigs.map((r) =>
+            entry(`rig:${r.name}`, `Rig: ${r.name}`, r.cost, join([
+              r.systemTierAccess !== undefined && `System tier ${r.systemTierAccess}`,
+              r.maxSoftwareTier !== undefined && `Max software tier ${r.maxSoftwareTier}`,
+            ]), r)
+          ),
+          ...gearData.hacking.software.map((sw) =>
+            entry(`software:${sw.name}`, `Software: ${sw.name}`, sw.cost, join([sw.tier !== undefined && `Tier ${sw.tier}`, sw.notes]), sw)
+          ),
+        ],
+      } as Record<GearType, CatalogEntry[]>,
+    };
+    // buildPreviewRows and unitCost are pure helpers.
+  }, [gearData, skillLabelById]);
 
-  const purchasePreview = useCallback(
-    (costValue: number | undefined) => {
-      const cost = normalizeCost(costValue);
-      const credits = sheet.credits ?? 0;
-      const remaining = Math.max(0, credits - cost);
-      const affordable = credits >= cost;
-      return { cost, credits, remaining, affordable };
-    },
-    [sheet.credits]
-  );
-
-  const addSelectedGear = () => {
-    if (!gearData || !gearPickName) return;
-    if (gearPickType === "item") {
-      const entry = gearData.items.items.find((item) => item.name === gearPickName);
+  const addCatalogGear = (gearType: GearType, gearKey: string) => {
+    if (!gearData || !gearKey) return;
+    if (gearType === "item") {
+      const entry = gearData.items.items.find((item) => item.name === gearKey);
       if (!entry) return;
       addInventoryItem({
         id: crypto.randomUUID(),
@@ -1908,8 +1767,8 @@ export function useBuilderApp() {
       }, { purchaseCost: entry.cost });
       return;
     }
-    if (gearPickType === "cyberware") {
-      const entry = gearData.cyberware.cyberware.find((item) => item.name === gearPickName);
+    if (gearType === "cyberware") {
+      const entry = gearData.cyberware.cyberware.find((item) => item.name === gearKey);
       if (!entry) return;
       addInventoryItem({
         id: crypto.randomUUID(),
@@ -1926,8 +1785,8 @@ export function useBuilderApp() {
       }, { purchaseCost: entry.cost });
       return;
     }
-    if (gearPickType === "narcotics") {
-      const entry = gearData.narcotics.narcotics.find((item) => item.name === gearPickName);
+    if (gearType === "narcotics") {
+      const entry = gearData.narcotics.narcotics.find((item) => item.name === gearKey);
       if (!entry) return;
       addInventoryItem({
         id: crypto.randomUUID(),
@@ -1943,9 +1802,9 @@ export function useBuilderApp() {
       }, { purchaseCost: entry.cost });
       return;
     }
-    if (gearPickType === "hacker_gear") {
-      if (gearPickName.startsWith("rig:")) {
-        const name = gearPickName.replace("rig:", "");
+    if (gearType === "hacker_gear") {
+      if (gearKey.startsWith("rig:")) {
+        const name = gearKey.replace("rig:", "");
         const entry = gearData.hacking.rigs.find((item) => item.name === name);
         if (!entry) return;
         addInventoryItem({
@@ -1960,8 +1819,8 @@ export function useBuilderApp() {
         }, { purchaseCost: entry.cost });
       return;
     }
-      if (gearPickName.startsWith("software:")) {
-        const name = gearPickName.replace("software:", "");
+      if (gearKey.startsWith("software:")) {
+        const name = gearKey.replace("software:", "");
         const entry = gearData.hacking.software.find((item) => item.name === name);
         if (!entry) return;
         addInventoryItem({
@@ -2037,11 +1896,11 @@ export function useBuilderApp() {
     });
   };
 
-  const addSelectedWeapon = () => {
-    if (!gearData || !weaponPickId) return;
+  const addCatalogWeapon = (weaponKey: string) => {
+    if (!gearData || !weaponKey) return;
     const entry =
-      gearData.weapons.weapons.find((weapon) => weapon.id === weaponPickId) ??
-      gearData.weapons.weapons.find((weapon) => weapon.name === weaponPickId);
+      gearData.weapons.weapons.find((weapon) => weapon.id === weaponKey) ??
+      gearData.weapons.weapons.find((weapon) => weapon.name === weaponKey);
     if (!entry) return;
     const purchaseCost = normalizeCost(entry.cost);
     if (!ensurePurchasable(purchaseCost, entry.name)) return;
@@ -2132,42 +1991,23 @@ export function useBuilderApp() {
   };
 
   const setEquippedArmourById = (id: string | undefined) => {
-    const armours = armourCollection ?? [];
-    const equipped = id ? armours.find((entry) => entry.id === id) : undefined;
-    updateSheet({
-      ...sheet,
-      armours,
-      equippedArmourId: equipped?.id,
-      armour: equipped,
-    });
+    updateSheet({ ...sheet, ...withArmours(armourCollection, id) });
   };
 
   const updateArmourById = (id: string | undefined, next: Partial<NonNullable<CharacterSheet["armour"]>>) => {
     if (!id) return;
-    const armours = (armourCollection ?? []).map((entry) =>
-      entry.id === id ? ({ ...entry, ...next }) : entry
-    );
-    const equipped = armours.find((entry) => entry.id === (sheet.equippedArmourId ?? id));
-    updateSheet({
-      ...sheet,
-      armours,
-      armour: equipped,
-      equippedArmourId: equipped?.id,
-    });
+    const armours = armourCollection.map((entry) => (entry.id === id ? { ...entry, ...next } : entry));
+    updateSheet({ ...sheet, ...withArmours(armours, activeArmour?.id) });
   };
 
   const removeArmourById = (id: string | undefined, options?: { sell?: boolean }) => {
     if (!id) return;
-    const removed = (armourCollection ?? []).find((entry) => entry.id === id);
-    const armours = (armourCollection ?? []).filter((entry) => entry.id !== id);
-    const nextEquippedId = sheet.equippedArmourId === id ? armours[0]?.id : sheet.equippedArmourId;
-    const equipped = armours.find((entry) => entry.id === nextEquippedId);
+    const removed = armourCollection.find((entry) => entry.id === id);
+    const armours = armourCollection.filter((entry) => entry.id !== id);
     const sellValue = options?.sell && removed ? unitCost(removed.cost) : 0;
     updateSheet({
       ...sheet,
-      armours,
-      equippedArmourId: equipped?.id,
-      armour: equipped,
+      ...withArmours(armours, activeArmour?.id),
       credits: creditAfterSale(sellValue),
     });
   };
@@ -2182,10 +2022,6 @@ export function useBuilderApp() {
     updateSheet({ ...sheet, weapons: reorder(current, from, to) });
   };
 
-  const isInteractiveDragTarget = (target: EventTarget | null) => {
-    if (!(target instanceof HTMLElement)) return false;
-    return Boolean(target.closest("button, input, select, textarea, a, [data-no-drag='true']"));
-  };
 
   const nudgeWeaponAmmo = (index: number, delta: number) => {
     const current = sheet.weapons?.[index];
@@ -2283,11 +2119,11 @@ export function useBuilderApp() {
     updateWeapon(index, { ammo: Math.max(0, weapon.ammo ?? 0) });
   };
 
-  const equipArmour = () => {
-    if (!gearData || !armourPickId) return;
+  const addCatalogArmour = (armourKey: string) => {
+    if (!gearData || !armourKey) return;
     const entry =
-      gearData.armour.armor.find((armor) => armor.id === armourPickId) ??
-      gearData.armour.armor.find((armor) => armor.name === armourPickId);
+      gearData.armour.armor.find((armor) => armor.id === armourKey) ??
+      gearData.armour.armor.find((armor) => armor.name === armourKey);
     if (!entry) return;
     const purchaseCost = normalizeCost(entry.cost);
     if (!ensurePurchasable(purchaseCost, entry.name)) return;
@@ -2304,17 +2140,10 @@ export function useBuilderApp() {
       special: entry.special,
       keywords: entry.keywords,
     };
-    const current = armourCollection ?? [];
-    const armours = [...current, candidate];
-    const equipped =
-      (sheet.equippedArmourId ? armours.find((armor) => armor.id === sheet.equippedArmourId) : undefined) ??
-      armours[0];
     setGearActionError("");
     updateSheet({
       ...sheet,
-      armours,
-      equippedArmourId: equipped?.id,
-      armour: equipped,
+      ...withArmours([...armourCollection, candidate], activeArmour?.id),
       credits: spendCreditsForPurchase(purchaseCost),
     });
   };
@@ -2883,6 +2712,43 @@ export function useBuilderApp() {
     if (current.length === 1 && current[0] === normalizedGroup) return;
     setCustomCharacterGroups((saved) => normalizeCharacterTags([...saved, normalizedGroup]));
     void saveCharacterTags(characterId, [normalizedGroup]);
+  };
+
+  /** Put a character in one group, or none ("" = Ungrouped). Keyboard/touch alternative to dragging. */
+  const setCharacterGroup = (characterId: string, group: string) => {
+    if (group) assignCharacterToGroup(characterId, group);
+    else if ((characterTagsById[characterId] ?? []).length) removeAllCharacterGroups(characterId);
+  };
+
+  const [duplicatingCharacterId, setDuplicatingCharacterId] = useState<string | null>(null);
+  /** Save a private copy of a cloud character as a new character ("<name> (copy)"). */
+  const duplicateCharacter = async (characterId: string) => {
+    const source = characterSheetsById[characterId] ?? (await fetchCharacter(characterId).catch(() => null));
+    if (!source) {
+      setCharacterListError("Couldn't load that character to copy it.");
+      return;
+    }
+    if (characterSummaries.length >= characterLimit) {
+      setCharacterListError(`Character limit reached (${characterLimit}). Delete one before making a copy.`);
+      return;
+    }
+    setDuplicatingCharacterId(characterId);
+    setCharacterListError("");
+    try {
+      const now = new Date().toISOString();
+      const copy = { ...source, id: crypto.randomUUID(), name: `${source.name || "Unnamed Character"} (copy)`, createdAt: now, updatedAt: now };
+      const result = await saveCharacter(copy, { create: true, visibility: "private", useOptimisticLock: false });
+      if (!result.ok) {
+        setCharacterListError(describeCharacterSaveError(result));
+        return;
+      }
+      rememberCloudRevision(result.sheet.id, result.sheet.updatedAt);
+      await refreshCharacterList();
+    } catch {
+      setCharacterListError("Couldn't copy the character. Check your connection and try again.");
+    } finally {
+      setDuplicatingCharacterId(null);
+    }
   };
 
   const removeAllCharacterGroups = (characterId: string) => {
@@ -3706,36 +3572,21 @@ export function useBuilderApp() {
     </footer>
   );
 
-  const filteredInventoryRows = useMemo(() => {
-    const q = gearSearch.trim().toLowerCase();
-    return (sheet.inventory ?? [])
-      .map((gear, index) => ({ gear, index }))
-      .filter(({ gear }) => {
-        if (!q) return true;
-        return `${gear.name ?? ""} ${gear.type}`.toLowerCase().includes(q);
-      });
-  }, [sheet.inventory, gearSearch]);
+  const inventoryRows = useMemo(() => (sheet.inventory ?? []).map((gear, index) => ({ gear, index })), [sheet.inventory]);
+  const weaponRows = useMemo(() => (sheet.weapons ?? []).map((weapon, index) => ({ weapon, index })), [sheet.weapons]);
+  const armourRows = useMemo(
+    () => armourCollection.map((armor, index) => ({ armor, index, key: armor.id ?? `armour-${index}` })),
+    [armourCollection]
+  );
 
-  const filteredWeaponRows = useMemo(() => {
-    const q = weaponSearch.trim().toLowerCase();
-    return (sheet.weapons ?? [])
-      .map((weapon, index) => ({ weapon, index }))
-      .filter(({ weapon }) => {
-        if (!q) return true;
-        const skill = skillLabelById[weapon.skillId ?? ""] ?? weapon.skillId ?? "";
-        return `${weapon.name ?? ""} ${skill}`.toLowerCase().includes(q);
-      });
-  }, [sheet.weapons, weaponSearch, skillLabelById]);
-
-  const filteredArmourRows = useMemo(() => {
-    const q = armourSearch.trim().toLowerCase();
-    return armourCollection
-      .map((armor, index) => ({ armor, index, key: `${armor.id ?? "armour"}-${index}` }))
-      .filter(({ armor }) => {
-        if (!q) return true;
-        return `${armor.name ?? ""}`.toLowerCase().includes(q);
-      });
-  }, [armourCollection, armourSearch]);
+  /** No skill points left (per the rules API's last check), so ranks can't go up. */
+  const outOfSkillPoints = typeof skillValidation?.remaining === "number" && skillValidation.remaining <= 0;
+  /** Steps with problems to fix, shown as a badge on the step tab. */
+  const stepIssues: Partial<Record<BuilderStep, string>> = {
+    ...(skillValidation && !skillValidation.valid
+      ? { skills: skillValidation.errors[0] ?? "Skill allocation is over the limits" }
+      : {}),
+  };
 
   /** One skill: name, focus/attribute hint, an info toggle (works on touch), pips and rank controls. */
   const renderSkillRow = (skill: SkillEntry, hint: string, maxRank: number) => {
@@ -3760,7 +3611,12 @@ export function useBuilderApp() {
         <div className="skill-controls-wrap">
           {renderSkillPips(rank)}
           <div className="skill-rank-controls">
-            <button className="ghost" aria-label={`Lower ${skill.label}`} onClick={() => nudgeSkillRank(skill.id, -1, maxRank)}>
+            <button
+              className="ghost"
+              aria-label={`Lower ${skill.label}`}
+              disabled={(sheet.skills?.[skill.id] ?? 0) <= 0}
+              onClick={() => nudgeSkillRank(skill.id, -1, maxRank)}
+            >
               -
             </button>
             <input
@@ -3771,7 +3627,13 @@ export function useBuilderApp() {
               value={rank}
               onChange={(e) => updateSkillRank(skill.id, (Number(e.target.value) || 0) - gameplaySkillDelta(skill.id), maxRank)}
             />
-            <button className="ghost" aria-label={`Raise ${skill.label}`} onClick={() => nudgeSkillRank(skill.id, 1, maxRank)}>
+            <button
+              className="ghost"
+              aria-label={`Raise ${skill.label}`}
+              disabled={outOfSkillPoints || (sheet.skills?.[skill.id] ?? 0) >= maxRank}
+              title={outOfSkillPoints ? "No skill points left" : undefined}
+              onClick={() => nudgeSkillRank(skill.id, 1, maxRank)}
+            >
               +
             </button>
           </div>
@@ -3948,6 +3810,11 @@ export function useBuilderApp() {
     ) : null;
 
   return {
+    stepIssues,
+    setCharacterGroup,
+    duplicateCharacter,
+    duplicatingCharacterId,
+    catalogEntries,
     page,
     platformClient,
     sheet,
@@ -4014,8 +3881,6 @@ export function useBuilderApp() {
     saveTarget,
     creditsModalOpen,
     setCreditsModalOpen,
-    catalogPreview,
-    setCatalogPreview,
     saveVisibility,
     setSaveVisibility,
     saveNew,
@@ -4074,28 +3939,8 @@ export function useBuilderApp() {
     setGearAcquisitionMode,
     gearActionError,
     setGearActionError,
-    gearPickName,
-    setGearPickName,
-    gearSearch,
-    setGearSearch,
     customGearType,
     setCustomGearType,
-    weaponPickId,
-    setWeaponPickId,
-    weaponSearch,
-    setWeaponSearch,
-    armourPickId,
-    setArmourPickId,
-    armourSearch,
-    setArmourSearch,
-    draggingInventoryIndex,
-    setDraggingInventoryIndex,
-    draggingWeaponIndex,
-    setDraggingWeaponIndex,
-    inventoryDragOverIndex,
-    setInventoryDragOverIndex,
-    weaponDragOverIndex,
-    setWeaponDragOverIndex,
     inventoryExpanded,
     setInventoryExpanded,
     weaponExpanded,
@@ -4104,8 +3949,6 @@ export function useBuilderApp() {
     setArmourExpanded,
     skillValidation,
     diceBusy,
-    weaponDragReorderAt,
-    inventoryDragReorderAt,
     syncCharacterViewModeQuery,
     openPrintPreview,
     renderPrintPreviewModal,
@@ -4146,17 +3989,9 @@ export function useBuilderApp() {
     adjustInventoryQuantity,
     reorder,
     reorderInventory,
-    buildGearOptions,
-    buildWeaponOptions,
-    buildArmourOptions,
-    selectedWeaponEntry,
-    selectedArmourEntry,
-    selectedGearEntry,
-    openCatalogPreview,
-    purchasePreview,
-    addSelectedGear,
+    addCatalogGear,
     addCustomGear,
-    addSelectedWeapon,
+    addCatalogWeapon,
     getWeaponAmmoCap,
     isWeaponAmmoEditable,
     updateWeapon,
@@ -4168,12 +4003,11 @@ export function useBuilderApp() {
     removeArmourById,
     setArmourGameplayEffectsById,
     reorderWeapons,
-    isInteractiveDragTarget,
     nudgeWeaponAmmo,
     isWeaponEquipped,
     toggleWeaponEquip,
     reloadWeaponAmmo,
-    equipArmour,
+    addCatalogArmour,
     applyBackground,
     rollBackground,
     applyMotivation,
@@ -4215,9 +4049,9 @@ export function useBuilderApp() {
     resolveWeaponKeywordTooltip,
     renderHeader,
     renderFooter,
-    filteredInventoryRows,
-    filteredWeaponRows,
-    filteredArmourRows,
+    inventoryRows,
+    weaponRows,
+    armourRows,
     renderSkillRow,
     renderUnsavedPrompt,
     renderAuthDialog,

@@ -1,3 +1,5 @@
+import { CatalogBrowser } from "../../ui/CatalogBrowser";
+import { useDragReorder } from "../../ui/useDragReorder";
 import { GameplayEffectEditor } from "../../ui/GameplayEffectEditor";
 import { type GearType } from "../../model/gearCatalog";
 import type { BuilderApp } from "../useBuilderApp";
@@ -16,40 +18,17 @@ export function EquipmentStep({ app }: { app: BuilderApp }) {
     setGearAcquisitionMode,
     gearActionError,
     setGearActionError,
-    gearPickName,
-    setGearPickName,
-    gearSearch,
-    setGearSearch,
     customGearType,
     setCustomGearType,
-    weaponPickId,
-    setWeaponPickId,
-    weaponSearch,
-    setWeaponSearch,
-    armourPickId,
-    setArmourPickId,
-    armourSearch,
-    setArmourSearch,
-    draggingInventoryIndex,
-    setDraggingInventoryIndex,
-    draggingWeaponIndex,
-    setDraggingWeaponIndex,
-    inventoryDragOverIndex,
-    setInventoryDragOverIndex,
-    weaponDragOverIndex,
-    setWeaponDragOverIndex,
     inventoryExpanded,
     setInventoryExpanded,
     weaponExpanded,
     setWeaponExpanded,
     armourExpanded,
     setArmourExpanded,
-    weaponDragReorderAt,
-    inventoryDragReorderAt,
     skillLabelById,
     gameplayTargets,
     gameplayLabel,
-    armourCollection,
     activeArmour,
     gearTotals,
     canAffordCost,
@@ -60,17 +39,9 @@ export function EquipmentStep({ app }: { app: BuilderApp }) {
     removeInventoryItem,
     adjustInventoryQuantity,
     reorderInventory,
-    buildGearOptions,
-    buildWeaponOptions,
-    buildArmourOptions,
-    selectedWeaponEntry,
-    selectedArmourEntry,
-    selectedGearEntry,
-    openCatalogPreview,
-    purchasePreview,
-    addSelectedGear,
+    addCatalogGear,
     addCustomGear,
-    addSelectedWeapon,
+    addCatalogWeapon,
     getWeaponAmmoCap,
     isWeaponAmmoEditable,
     updateWeapon,
@@ -82,17 +53,19 @@ export function EquipmentStep({ app }: { app: BuilderApp }) {
     removeArmourById,
     setArmourGameplayEffectsById,
     reorderWeapons,
-    isInteractiveDragTarget,
     nudgeWeaponAmmo,
     isWeaponEquipped,
     toggleWeaponEquip,
     reloadWeaponAmmo,
-    equipArmour,
+    addCatalogArmour,
     resolveWeaponKeywordTooltip,
-    filteredInventoryRows,
-    filteredWeaponRows,
-    filteredArmourRows,
+    inventoryRows,
+    weaponRows,
+    armourRows,
+    catalogEntries,
   } = app;
+  const weaponDrag = useDragReorder(reorderWeapons);
+  const inventoryDrag = useDragReorder(reorderInventory);
   return (
     <div className="stack">
       {gearStatus === "loading" ? (
@@ -130,62 +103,16 @@ export function EquipmentStep({ app }: { app: BuilderApp }) {
           <div className="gear-arsenal">
             <div className="gear-section stack">
               <h3>Weapons</h3>
-              <div className="gear-picker">
-                <div>
-                  <label>Search Weapons</label>
-                  <input aria-label="Search Weapons"
-                    value={weaponSearch}
-                    onChange={(e) => {
-                      const next = e.target.value;
-                      setWeaponSearch(next);
-                      const options = buildWeaponOptions(next);
-                      if (!options.find((opt) => opt.key === weaponPickId)) {
-                        setWeaponPickId(options[0]?.key ?? "");
-                      }
-                    }}
-                    placeholder="Search weapons"
-                  />
-                </div>
-                <div>
-                  <label>Weapon Catalog</label>
-                  <select aria-label="Weapon Catalog" value={weaponPickId} onChange={(e) => setWeaponPickId(e.target.value)}>
-                    {buildWeaponOptions(weaponSearch).map((opt) => (
-                      <option key={opt.key} value={opt.key}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="gear-actions">
-                  <label aria-hidden="true">&nbsp;</label>
-                  <div className="inline wrap catalog-actions">
-                    <button
-                      className="ghost"
-                      onClick={() => openCatalogPreview("weapon")}
-                      disabled={!selectedWeaponEntry}
-                    >
-                      Preview
-                    </button>
-                    <button
-                      className="ghost"
-                      onClick={addSelectedWeapon}
-                      disabled={
-                        gearAcquisitionMode === "buy" &&
-                        !purchasePreview(selectedWeaponEntry?.cost).affordable
-                      }
-                    >
-                      {gearAcquisitionMode === "buy"
-                        ? "Buy Weapon"
-                        : "Add Weapon"}
-                    </button>
-                  </div>
-                </div>
-              </div>
-              {filteredWeaponRows.length === 0 ? (
+              <CatalogBrowser
+                noun="weapons"
+                entries={catalogEntries.weapons}
+                mode={gearAcquisitionMode}
+                credits={sheet.credits ?? 0}
+                onAdd={addCatalogWeapon}
+              />
+              {weaponRows.length === 0 ? (
                 <p className="muted">
-                  {(sheet.weapons ?? []).length === 0
-                    ? "No weapons equipped."
-                    : "No weapons match your search."}
+                  No weapons yet.
                 </p>
               ) : (
                 <div className="gear-list">
@@ -200,7 +127,7 @@ export function EquipmentStep({ app }: { app: BuilderApp }) {
                     <span>Keywords</span>
                     <span>Actions</span>
                   </div>
-                  {filteredWeaponRows.map(({ weapon, index: weaponIndex }) => {
+                  {weaponRows.map(({ weapon, index: weaponIndex }) => {
                     const key = weaponRowKey(weapon, weaponIndex);
                     const expanded = Boolean(weaponExpanded[key]);
                     const ammoEditable = isWeaponAmmoEditable(weapon);
@@ -208,51 +135,13 @@ export function EquipmentStep({ app }: { app: BuilderApp }) {
                     const equipped = isWeaponEquipped(weapon);
                     return (
                       <div
-                        className={`gear-card cut-corner-padded ${expanded ? "expanded" : "collapsed"}${
-                          draggingWeaponIndex === weaponIndex ? " dragging" : ""
-                        }${weaponDragOverIndex === weaponIndex ? " drag-over" : ""}`}
+                        className={`gear-card cut-corner-padded ${expanded ? "expanded" : "collapsed"}${weaponDrag.cardClass(weaponIndex)}`}
                         key={key}
-                        onDragOver={(event) => {
-                          event.preventDefault();
-                          event.dataTransfer.dropEffect = "move";
-                          // getData() is empty during dragover in browsers, so track the dragged row in state.
-                          const from = draggingWeaponIndex;
-                          if (from === null) return;
-                          const now = Date.now();
-                          if (
-                            from !== weaponIndex &&
-                            weaponDragOverIndex !== weaponIndex &&
-                            now - weaponDragReorderAt.current > 80
-                          ) {
-                            reorderWeapons(from, weaponIndex);
-                            setDraggingWeaponIndex(weaponIndex);
-                            weaponDragReorderAt.current = now;
-                          }
-                          setWeaponDragOverIndex(weaponIndex);
-                        }}
-                        onDragLeave={() => setWeaponDragOverIndex(null)}
-                        onDrop={(event) => {
-                          event.preventDefault();
-                          setDraggingWeaponIndex(null);
-                          setWeaponDragOverIndex(null);
-                        }}
+                        {...weaponDrag.cardProps(weaponIndex)}
                       >
                         <div
                           className="gear-row gear-row-interactive weapon-row"
-                          draggable
-                          onDragStart={(event) => {
-                            if (isInteractiveDragTarget(event.target)) {
-                              event.preventDefault();
-                              return;
-                            }
-                            event.dataTransfer.effectAllowed = "move";
-                            event.dataTransfer.setData("text/plain", String(weaponIndex));
-                            setDraggingWeaponIndex(weaponIndex);
-                          }}
-                          onDragEnd={() => {
-                            setDraggingWeaponIndex(null);
-                            setWeaponDragOverIndex(null);
-                          }}
+                          {...weaponDrag.handleProps(weaponIndex)}
                           onClick={(event) => {
                             const target = event.target as HTMLElement;
                             if (target.closest("[data-no-expand='true']")) return;
@@ -458,62 +347,16 @@ export function EquipmentStep({ app }: { app: BuilderApp }) {
 
             <div className="gear-section stack">
               <h3>Armour</h3>
-              <div className="gear-picker">
-                <div>
-                  <label>Search Armour</label>
-                  <input aria-label="Search Armour"
-                    value={armourSearch}
-                    onChange={(e) => {
-                      const next = e.target.value;
-                      setArmourSearch(next);
-                      const options = buildArmourOptions(next);
-                      if (!options.find((opt) => opt.key === armourPickId)) {
-                        setArmourPickId(options[0]?.key ?? "");
-                      }
-                    }}
-                    placeholder="Search armour"
-                  />
-                </div>
-                <div>
-                  <label>Armour Catalog</label>
-                  <select aria-label="Armour Catalog" value={armourPickId} onChange={(e) => setArmourPickId(e.target.value)}>
-                    {buildArmourOptions(armourSearch).map((opt) => (
-                      <option key={opt.key} value={opt.key}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="gear-actions">
-                  <label aria-hidden="true">&nbsp;</label>
-                  <div className="inline wrap catalog-actions">
-                    <button
-                      className="ghost"
-                      onClick={() => openCatalogPreview("armour")}
-                      disabled={!selectedArmourEntry}
-                    >
-                      Preview
-                    </button>
-                    <button
-                      className="ghost"
-                      onClick={equipArmour}
-                      disabled={
-                        gearAcquisitionMode === "buy" &&
-                        !purchasePreview(selectedArmourEntry?.cost).affordable
-                      }
-                    >
-                      {gearAcquisitionMode === "buy"
-                        ? "Buy Armour"
-                        : "Add Armour"}
-                    </button>
-                  </div>
-                </div>
-              </div>
-              {filteredArmourRows.length === 0 ? (
+              <CatalogBrowser
+                noun="armour"
+                entries={catalogEntries.armour}
+                mode={gearAcquisitionMode}
+                credits={sheet.credits ?? 0}
+                onAdd={addCatalogArmour}
+              />
+              {armourRows.length === 0 ? (
                 <p className="muted">
-                  {(armourCollection ?? []).length === 0
-                    ? "No armour equipped."
-                    : "No armour matches your search."}
+                  No armour yet.
                 </p>
               ) : (
                 <div className="gear-list">
@@ -524,11 +367,9 @@ export function EquipmentStep({ app }: { app: BuilderApp }) {
                     <span>Cost</span>
                     <span>Actions</span>
                   </div>
-                  {filteredArmourRows.map(({ armor, key }) => {
+                  {armourRows.map(({ armor, key }) => {
                     const expanded = Boolean(armourExpanded[key]);
-                    const isEquipped =
-                      sheet.equippedArmourId === armor.id ||
-                      (!sheet.equippedArmourId && activeArmour?.id === armor.id);
+                    const isEquipped = activeArmour?.id === armor.id;
                     return (
                       <div
                         key={key}
@@ -683,75 +524,22 @@ export function EquipmentStep({ app }: { app: BuilderApp }) {
 
             <div className="gear-section stack">
               <h3>Items</h3>
-              <div className="gear-picker">
-                <div>
-                  <label>Gear Type</label>
-                  <select aria-label="Gear Type"
-                    value={gearPickType}
-                    onChange={(e) => {
-                      const nextType = e.target.value as GearType;
-                      setGearPickType(nextType);
-                      const options = buildGearOptions(nextType, gearSearch);
-                      setGearPickName(options[0]?.key ?? "");
-                    }}
-                  >
-                    <option value="item">Item</option>
+              <CatalogBrowser
+                noun="gear"
+                entries={catalogEntries.gear[gearPickType]}
+                mode={gearAcquisitionMode}
+                credits={sheet.credits ?? 0}
+                onAdd={(key) => addCatalogGear(gearPickType, key)}
+                filters={
+                  <select aria-label="Gear type" value={gearPickType} onChange={(e) => setGearPickType(e.target.value as GearType)}>
+                    <option value="item">Items</option>
                     <option value="cyberware">Cyberware</option>
                     <option value="narcotics">Narcotics</option>
                     <option value="hacker_gear">Hacker Gear</option>
                   </select>
-                </div>
-                <div>
-                  <label>Catalog</label>
-                  <select aria-label="Catalog" value={gearPickName} onChange={(e) => setGearPickName(e.target.value)}>
-                    {buildGearOptions(gearPickType, gearSearch).map((opt) => (
-                      <option key={opt.key} value={opt.key}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="gear-actions">
-                  <label aria-hidden="true">&nbsp;</label>
-                  <div className="inline wrap catalog-actions">
-                    <button
-                      className="ghost"
-                      onClick={() => openCatalogPreview("gear")}
-                      disabled={!selectedGearEntry}
-                    >
-                      Preview
-                    </button>
-                    <button
-                      className="ghost"
-                      onClick={addSelectedGear}
-                      disabled={
-                        gearAcquisitionMode === "buy" &&
-                        !purchasePreview(selectedGearEntry?.cost).affordable
-                      }
-                    >
-                      {gearAcquisitionMode === "buy"
-                        ? "Buy Gear"
-                        : "Add Gear"}
-                    </button>
-                  </div>
-                </div>
-              </div>
+                }
+              />
               <div className="gear-tools">
-                <div>
-                  <label>Search Catalog</label>
-                  <input aria-label="Search Catalog"
-                    value={gearSearch}
-                    onChange={(e) => {
-                      const next = e.target.value;
-                      setGearSearch(next);
-                      const options = buildGearOptions(gearPickType, next);
-                      if (!options.find((opt) => opt.key === gearPickName)) {
-                        setGearPickName(options[0]?.key ?? "");
-                      }
-                    }}
-                    placeholder="Search gear"
-                  />
-                </div>
                 <div>
                   <label>Custom Gear Type</label>
                   <select aria-label="Custom Gear Type"
@@ -771,11 +559,9 @@ export function EquipmentStep({ app }: { app: BuilderApp }) {
                   </button>
                 </div>
               </div>
-              {filteredInventoryRows.length === 0 ? (
+              {inventoryRows.length === 0 ? (
                 <p className="muted">
-                  {(sheet.inventory ?? []).length === 0
-                    ? "No inventory items yet."
-                    : "No inventory items match your search."}
+                  No items yet.
                 </p>
               ) : (
                 <div className="gear-list">
@@ -788,56 +574,18 @@ export function EquipmentStep({ app }: { app: BuilderApp }) {
                     <span>Cost</span>
                     <span>Actions</span>
                   </div>
-                  {filteredInventoryRows.map(({ gear, index: inventoryIndex }) => {
+                  {inventoryRows.map(({ gear, index: inventoryIndex }) => {
                     const key = inventoryRowKey(gear, inventoryIndex);
                     const expanded = Boolean(inventoryExpanded[key]);
                     return (
                       <div
-                        className={`gear-card cut-corner-padded ${expanded ? "expanded" : "collapsed"}${
-                          draggingInventoryIndex === inventoryIndex ? " dragging" : ""
-                        }${inventoryDragOverIndex === inventoryIndex ? " drag-over" : ""}`}
+                        className={`gear-card cut-corner-padded ${expanded ? "expanded" : "collapsed"}${inventoryDrag.cardClass(inventoryIndex)}`}
                         key={key}
-                        onDragOver={(event) => {
-                          event.preventDefault();
-                          event.dataTransfer.dropEffect = "move";
-                          // getData() is empty during dragover in browsers, so track the dragged row in state.
-                          const from = draggingInventoryIndex;
-                          if (from === null) return;
-                          const now = Date.now();
-                          if (
-                            from !== inventoryIndex &&
-                            inventoryDragOverIndex !== inventoryIndex &&
-                            now - inventoryDragReorderAt.current > 80
-                          ) {
-                            reorderInventory(from, inventoryIndex);
-                            setDraggingInventoryIndex(inventoryIndex);
-                            inventoryDragReorderAt.current = now;
-                          }
-                          setInventoryDragOverIndex(inventoryIndex);
-                        }}
-                        onDragLeave={() => setInventoryDragOverIndex(null)}
-                        onDrop={(event) => {
-                          event.preventDefault();
-                          setDraggingInventoryIndex(null);
-                          setInventoryDragOverIndex(null);
-                        }}
+                        {...inventoryDrag.cardProps(inventoryIndex)}
                       >
                         <div
                           className="gear-row gear-row-interactive"
-                          draggable
-                          onDragStart={(event) => {
-                            if (isInteractiveDragTarget(event.target)) {
-                              event.preventDefault();
-                              return;
-                            }
-                            event.dataTransfer.effectAllowed = "move";
-                            event.dataTransfer.setData("text/plain", String(inventoryIndex));
-                            setDraggingInventoryIndex(inventoryIndex);
-                          }}
-                          onDragEnd={() => {
-                            setDraggingInventoryIndex(null);
-                            setInventoryDragOverIndex(null);
-                          }}
+                          {...inventoryDrag.handleProps(inventoryIndex)}
                           onClick={(event) => {
                             const target = event.target as HTMLElement;
                             if (target.closest("[data-no-expand='true']")) return;

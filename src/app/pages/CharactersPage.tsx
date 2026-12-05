@@ -1,6 +1,7 @@
 import { Modal } from "../../ui/Modal";
 import { deleteCharacter } from "../../platform/characterApi";
 import { type CharacterSortKey, type CharacterSummaryEntry } from "../../app/constants";
+import { activeArmour } from "../../model/armour";
 import type { BuilderApp } from "../useBuilderApp";
 
 /** My Characters: cloud characters (table or groups) and characters saved on this device. */
@@ -58,6 +59,9 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
     renderFooter,
     renderUnsavedPrompt,
     renderAuthDialog,
+    setCharacterGroup,
+    duplicateCharacter,
+    duplicatingCharacterId,
   } = app;
 
 
@@ -84,7 +88,7 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
     </div>
   );
 
-  const renderCharacterRow = (entry: CharacterSummaryEntry, showGroupTags: boolean) => {
+  const renderCharacterRow = (entry: CharacterSummaryEntry) => {
     const full = characterSheetsById[entry.id];
     const rowTags = characterTagsById[entry.id] ?? [];
     const shareUrl = `${window.location.origin}/character/${entry.id}`;
@@ -105,24 +109,31 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
         <a className="character-name-link" href={shareUrl}>
           {entry.name || "Unnamed Character"}
         </a>
-        <span>{entry.updatedAt ? new Date(entry.updatedAt).toLocaleString() : "-"}</span>
-        <span className="num">{full?.skillPoints ?? 0}</span>
-        <span className="num">{full?.attributes?.phys ?? 0}</span>
-        <span className="num">{full?.attributes?.ref ?? 0}</span>
-        <span className="num">{full?.attributes?.soc ?? 0}</span>
-        <span className="num">{full?.attributes?.ment ?? 0}</span>
-        <span>{full?.weapons?.[0]?.name ?? "-"}</span>
-        <span>{full?.armour?.name ?? "-"}</span>
+        <span data-label="Last saved">{entry.updatedAt ? new Date(entry.updatedAt).toLocaleString() : "-"}</span>
+        <span className="num" data-label="Skill points">{full?.skillPoints ?? 0}</span>
+        <span className="num" data-label="Phys">{full?.attributes?.phys ?? 0}</span>
+        <span className="num" data-label="Ref">{full?.attributes?.ref ?? 0}</span>
+        <span className="num" data-label="Soc">{full?.attributes?.soc ?? 0}</span>
+        <span className="num" data-label="Ment">{full?.attributes?.ment ?? 0}</span>
+        <span data-label="Weapon">{full?.weapons?.[0]?.name ?? "-"}</span>
+        <span data-label="Armour">{(full ? activeArmour(full)?.name : undefined) ?? "-"}</span>
         <div className="inline character-row-actions">
-          {showGroupTags ? (
-            <div className="character-row-groups" aria-label="Character groups">
-              {rowTags.length > 0 ? rowTags.map((group) => (
-                <span key={`${entry.id}-${group}`} className="tag-chip">
-                  {group}
-                </span>
-              )) : <span className="muted tag-empty">Ungrouped</span>}
-            </div>
-          ) : <div className="character-row-groups" />}
+          <div className="character-row-groups">
+            {availableCharacterGroups.length > 0 ? (
+              <select
+                aria-label={`Group for ${entry.name || "Unnamed Character"}`}
+                value={rowTags[0] ?? ""}
+                onChange={(e) => setCharacterGroup(entry.id, e.target.value)}
+              >
+                <option value="">Ungrouped</option>
+                {availableCharacterGroups.map((group) => (
+                  <option key={group} value={group}>
+                    {group}
+                  </option>
+                ))}
+              </select>
+            ) : null}
+          </div>
           <div className="switch-wrap visibility-toggle" aria-label="Character visibility">
             <label className="switch">
               <input
@@ -171,6 +182,13 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
             }
           >
             Edit
+          </button>
+          <button
+            className="ghost"
+            disabled={duplicatingCharacterId === entry.id}
+            onClick={() => void duplicateCharacter(entry.id)}
+          >
+            {duplicatingCharacterId === entry.id ? "Copying…" : "Duplicate"}
           </button>
           <button
             className="ghost danger"
@@ -310,9 +328,15 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
           <div className="character-table">
             {renderCharacterTableHead()}
             {sortedSearchedCharacters.length > 0 ? (
-              sortedSearchedCharacters.map((entry) => renderCharacterRow(entry, hasCustomGroups))
+              sortedSearchedCharacters.map((entry) => renderCharacterRow(entry))
             ) : (
-              <p className="muted">No characters match the current search.</p>
+              <p className="muted">
+                {characterListLoading
+                  ? ""
+                  : characterSummaries.length === 0
+                    ? "No characters saved to your account yet."
+                    : "No characters match the current search."}
+              </p>
             )}
           </div>
         ) : (
@@ -333,7 +357,7 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
                 <div className="character-table">
                   {renderCharacterTableHead()}
                   {(characterGroupMembers[group]?.length ?? 0) > 0 ? (
-                    (characterGroupMembers[group] ?? []).map((entry) => renderCharacterRow(entry, true))
+                    (characterGroupMembers[group] ?? []).map((entry) => renderCharacterRow(entry))
                   ) : (
                     <p className="muted">No characters in this group yet.</p>
                   )}
@@ -354,7 +378,7 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
               <div className="character-table">
                 {renderCharacterTableHead()}
                 {ungroupedCharacters.length > 0 ? (
-                ungroupedCharacters.map((entry) => renderCharacterRow(entry, true))
+                ungroupedCharacters.map((entry) => renderCharacterRow(entry))
               ) : (
                 <p className="muted">No ungrouped characters.</p>
               )}

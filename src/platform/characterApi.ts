@@ -4,7 +4,7 @@
 import { createPlatformClient } from "@whisperspace/sdk/platform-client";
 import type { CharacterSheet } from "../model/character";
 import { CHARACTER_API_BASE } from "../model/api";
-import { validateCharacterRecordV1 } from "../model/validate";
+import { validateCharacterRecordV1 } from "@whisperspace/sdk";
 import { cloudRevision } from "../storage/local";
 
 /** The API base: VITE_CHARACTER_API_BASE (the dev server uses its /character-api proxy), else production. */
