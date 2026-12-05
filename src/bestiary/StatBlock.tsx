@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Modal } from "../ui/Modal";
 import {
   NPC_TIER_RULES,
   NPC_TYPE_LABELS,
@@ -30,14 +31,25 @@ function specialLabel(special: NpcSpecial): string | null {
 /** The rules' NPC stat block layout. */
 export function NpcStatBlock({ npc, gear }: { npc: NpcRecordV1; gear: NpcGearData }) {
   const [showAll, setShowAll] = useState(false);
+  const [portraitOpen, setPortraitOpen] = useState(false);
   const stats = resolveNpcStats(npc);
   const competencies = listNpcCompetencies(npc);
   const listed = competencies.filter((c) => c.listed);
   const typeLine = [NPC_TYPE_LABELS[npc.type], npc.faction].filter(Boolean).join(", ");
 
   return (
-    <article className="npc-statblock">
-      {npc.images?.portrait && <img className="npc-portrait" src={npc.images.portrait} alt={`${npc.name} portrait`} />}
+    <article className={`npc-statblock${npc.images?.portrait ? " has-portrait" : ""}`}>
+      {npc.images?.portrait && (
+        <button type="button" className="npc-portrait-thumb" onClick={() => setPortraitOpen(true)} title="View full size">
+          <img src={npc.images.portrait} alt={`${npc.name} portrait`} />
+        </button>
+      )}
+      {portraitOpen && npc.images?.portrait && (
+        <Modal title={npc.name || "Portrait"} onClose={() => setPortraitOpen(false)} cardClassName="npc-portrait-card">
+          <img className="npc-portrait-full" src={npc.images.portrait} alt={`${npc.name} portrait`} />
+        </Modal>
+      )}
+      <div className="npc-statblock-main">
       <header className="npc-statblock-head">
         {npc.images?.token && <img className="npc-statblock-token" src={npc.images.token} alt={`${npc.name} token`} />}
         <div>
@@ -145,6 +157,7 @@ export function NpcStatBlock({ npc, gear }: { npc: NpcRecordV1; gear: NpcGearDat
           <p className="npc-prose">{npc.notes}</p>
         </section>
       )}
+    </div>
     </article>
   );
 }
