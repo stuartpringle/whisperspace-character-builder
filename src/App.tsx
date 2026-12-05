@@ -12,6 +12,7 @@ import {
   loadDraft,
   loadLastSaved,
   loadLocalSaves,
+  rememberCloudRevision,
   saveDraft,
   saveLastSaved,
   saveLocalSaves,
@@ -466,6 +467,35 @@ type GearData = {
   armour: ArmourData;
 };
 
+
+/**
+ * What counts as an unsaved change: everything except the edit timestamp and the values the
+ * rules API calculates from the rest (attributes, Cool Under Fire), which can update on their own.
+ */
+function editableSheetKey(sheet: CharacterSheet): string {
+  return JSON.stringify({ ...sheet, updatedAt: undefined, attributes: undefined, stress: { ...sheet.stress, cuf: undefined } });
+}
+
+type EditorAction = { type: "add" } | { type: "edit"; id: string; name: string } | { type: "local"; id: string; name: string };
+/** A readable message for a failed cloud save (the API's error code is in `error`). */
+function describeCharacterSaveError(result: { error: string; status?: number; details?: unknown }): string {
+  switch (result.error) {
+    case "unauthenticated":
+    case "unauthorized":
+      return "You're logged out. Log in again, then save.";
+    case "csrf_mismatch":
+      return "Your session expired. Reload the page, log in if asked, then save again.";
+    case "forbidden":
+      return "You can only save characters you own. Use \"Save as new character\" to keep a copy.";
+    case "validation_failed": {
+      const first = Array.isArray(result.details) ? result.details[0] : undefined;
+      return `The server rejected this character${typeof first === "string" ? `: ${first}` : "."}`;
+    }
+    default:
+      return result.status ? `Save failed (${result.error}, HTTP ${result.status}).` : `Save failed (${result.error}).`;
+  }
+}
+
 export default function App() {
   const detectPage = (): AppPage => {
     const path = window.location.pathname;
@@ -614,7 +644,7 @@ export default function App() {
   const [groupRemovalBusy, setGroupRemovalBusy] = useState<boolean>(false);
   const [unsavedPromptOpen, setUnsavedPromptOpen] = useState<boolean>(false);
   const [pendingEditorAction, setPendingEditorAction] = useState<
-    null | { type: "add" } | { type: "edit"; id: string; name: string }
+    null | EditorAction
   >(null);
   const [baselineSheetJson, setBaselineSheetJson] = useState<string>("");
   const [settingsVisibilityDefault, setSettingsVisibilityDefault] = useState<"private" | "public">(
@@ -694,6 +724,8 @@ export default function App() {
   const skillCalcTimer = useRef<number | null>(null);
   const deriveTimer = useRef<number | null>(null);
   const deriveInFlight = useRef<boolean>(false);
+  const deriveQueued = useRef(false);
+  const [deriveRetryTick, setDeriveRetryTick] = useState(0);
   const deriveLastKey = useRef<string>("");
   const deriveCooldownUntil = useRef<number>(0);
   const deriveHandledManualTick = useRef<number>(0);
@@ -1449,7 +1481,11 @@ export default function App() {
     if (manualRequested) deriveHandledManualTick.current = deriveManualTick;
     if (deriveTimer.current) window.clearTimeout(deriveTimer.current);
     deriveTimer.current = window.setTimeout(async () => {
-      if (deriveInFlight.current) return;
+      if (deriveInFlight.current) {
+        // Run again once the current request finishes, so the latest change is derived too.
+        deriveQueued.current = true;
+        return;
+      }
       const now = Date.now();
       if (now < deriveCooldownUntil.current) {
         setDeriveDebug((prev) => ({
@@ -1509,14 +1545,12 @@ export default function App() {
           appliedAttrs.ment !== sheet.attributes.ment;
         const cufChanged = appliedCuf !== sheet.stress.cuf;
         if (attrsChanged || cufChanged) {
-          updateSheet({
-            ...sheet,
+          // Onto the latest sheet: the user may have edited other fields while this ran.
+          updateSheet((prev) => ({
+            ...prev,
             attributes: appliedAttrs,
-            stress: {
-              ...sheet.stress,
-              cuf: appliedCuf,
-            },
-          });
+            stress: { ...prev.stress, cuf: appliedCuf },
+          }));
         }
         setDeriveDebug({
           lastRunAt: new Date().toISOString(),
@@ -1559,6 +1593,10 @@ export default function App() {
         }));
       } finally {
         deriveInFlight.current = false;
+        if (deriveQueued.current) {
+          deriveQueued.current = false;
+          setDeriveRetryTick((tick) => tick + 1);
+        }
       }
     }, 900);
     return () => {
@@ -1571,6 +1609,7 @@ export default function App() {
     sheet.skills,
     gameplayFieldSignature,
     deriveManualTick,
+    deriveRetryTick,
   ]);
 
  
@@ -1614,7 +1653,11 @@ export default function App() {
   const gameplaySkillDelta = (id: string) => gameplaySkillDeltas[id] ?? 0;
   const isDirty = useMemo(() => {
     if (!baselineSheetJson) return false;
-    return JSON.stringify(sheet) !== baselineSheetJson;
+    try {
+      return editableSheetKey(sheet) !== editableSheetKey(JSON.parse(baselineSheetJson) as CharacterSheet);
+    } catch {
+      return true;
+    }
   }, [sheet, baselineSheetJson]);
   const renderSkillIcon = (key: string) => {
     if (key === "phys") {
@@ -1873,7 +1916,9 @@ export default function App() {
     }
   };
 
-  const updateSheet = (next: CharacterSheet) => setSheet(updateTimestamp(next));
+  /** Change the sheet and stamp it as edited. Pass an updater when called after an await, so edits made meanwhile survive. */
+  const updateSheet = (next: CharacterSheet | ((prev: CharacterSheet) => CharacterSheet)) =>
+    setSheet((prev) => updateTimestamp(typeof next === "function" ? next(prev) : next));
 
   const handleImport = async (file: File | null) => {
     setImportError("");
@@ -2245,7 +2290,7 @@ export default function App() {
     if (generated.armours?.[0]?.id) {
       generated.equippedArmourId = generated.armours[0].id;
     }
-    updateSheet(generated);
+    setSheet(generated);
     setBaselineSheetJson(JSON.stringify(generated));
     setRandomWizardOpen(false);
     setStep("review");
@@ -3080,17 +3125,14 @@ export default function App() {
     }
 
     setMotivationPick(result);
-    updateSheet({ ...sheet, motivation: result });
+    updateSheet((prev) => ({ ...prev, motivation: result }));
   };
 
   const rollStartingCredits = async () => {
     const outcome = await runDiceRoll({ count: 1, sides: 12, label: "Starting Money" });
     if (!outcome) return;
     const credits = outcome.total * 50 + 800;
-    updateSheet({
-      ...sheet,
-      credits,
-    });
+    updateSheet((prev) => ({ ...prev, credits }));
   };
 
   const addFeat = () => {
@@ -3425,8 +3467,26 @@ export default function App() {
     saveLastSaved(targetSheet);
     saveDraft(targetSheet);
     setSaveStatus("saved locally");
-    updateSheet(targetSheet);
+    setSheet(targetSheet);
     setBaselineSheetJson(JSON.stringify(targetSheet));
+  };
+
+  /** Characters saved with "Save on this device", newest first, for the My Characters page. */
+  const [localSaveList, setLocalSaveList] = useState<CharacterSheet[]>([]);
+  const refreshLocalSaveList = () =>
+    setLocalSaveList(
+      Object.values(readLocalSaves()).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
+    );
+  useEffect(() => {
+    if (page === "characters") refreshLocalSaveList();
+  }, [page]);
+
+  const deleteLocalSave = (entry: CharacterSheet) => {
+    if (!window.confirm(`Delete "${entry.name || "Unnamed Character"}" from this device? This can't be undone.`)) return;
+    const saves = readLocalSaves();
+    delete saves[entry.id];
+    writeLocalSaves(saves);
+    refreshLocalSaveList();
   };
 
   const localSaveExists = (id: string) => {
@@ -3709,7 +3769,19 @@ export default function App() {
     }
   };
 
-  const applyEditorAction = async (action: { type: "add" } | { type: "edit"; id: string; name: string }) => {
+  const applyEditorAction = async (action: EditorAction) => {
+    if (action.type === "local") {
+      const local = readLocalSaves()[action.id];
+      if (!local) {
+        setSaveError("That local save no longer exists.");
+        return;
+      }
+      setSheet(local);
+      setBaselineSheetJson(JSON.stringify(local));
+      setStep("origin");
+      navigate("/");
+      return;
+    }
     if (action.type === "add") {
       const blank = createBlankCharacter();
       setSheet(blank);
@@ -3720,6 +3792,7 @@ export default function App() {
     }
     try {
       const loaded = await fetchCharacter(action.id);
+      rememberCloudRevision(loaded.id, loaded.updatedAt);
       setSheet(loaded);
       setBaselineSheetJson(JSON.stringify(loaded));
       setStep("origin");
@@ -3729,7 +3802,7 @@ export default function App() {
     }
   };
 
-  const beginEditorAction = (action: { type: "add" } | { type: "edit"; id: string; name: string }) => {
+  const beginEditorAction = (action: EditorAction) => {
     if (isDirty) {
       setPendingEditorAction(action);
       setUnsavedPromptOpen(true);
@@ -3922,7 +3995,7 @@ export default function App() {
     }
   };
 
-  const handleCloudSave = async (opts?: { redirect?: boolean }): Promise<boolean> => {
+  const handleCloudSave = async (opts?: { redirect?: boolean; force?: boolean }): Promise<boolean> => {
     setSaveStatus("saving...");
     setSaveError("");
     setConflictSheet(null);
@@ -3964,22 +4037,26 @@ export default function App() {
           create: saveNew,
           fallbackToCreate: !saveNew,
           useOptimisticLock: !saveNew,
+          force: opts?.force,
         }
       );
       if (!result.ok) {
         if (result.error === "conflict") {
           setSaveStatus("conflict");
-          setSaveError("Conflict: remote has a newer version.");
+          setSaveError("This character was saved somewhere else since you opened it.");
           setConflictSheet(result.conflict ?? null);
           return false;
         }
         setSaveStatus("failed");
-        setSaveError(result.error || "Save failed");
+        setSaveError(describeCharacterSaveError(result));
         return false;
       }
       const saved = mergeGameplayEffectsFromLocal(result.sheet, normalized);
+      rememberCloudRevision(saved.id, result.sheet.updatedAt);
       writeCharacterVisibilityPreference(saved.id, saveVisibility);
-      updateSheet(saved);
+      // Keep edits made while the save was in flight: they stay unsaved (dirty).
+      const sentSheet = sheet;
+      setSheet((prev) => (prev === sentSheet ? saved : { ...prev, id: saved.id, createdAt: saved.createdAt }));
       saveLastSaved(saved);
       setBaselineSheetJson(JSON.stringify(saved));
       setSaveStatus("saved");
@@ -4050,7 +4127,7 @@ export default function App() {
     if (saveNew || !saveExistingRecord) {
       const used = Object.keys(readLocalSaves()).length;
       if (used >= characterLimit) {
-        setSaveError(`Character limit reached (${characterLimit}). Remove a local character before creating a new copy.`);
+        setSaveError(`Character limit reached (${characterLimit}). Delete one under My Characters → Saved on this device, then try again.`);
         return;
       }
     }
@@ -4095,6 +4172,7 @@ export default function App() {
       }
       if (user) {
         const remote = await fetchCharacter(sheet.id);
+        rememberCloudRevision(remote.id, remote.updatedAt);
         setSheet(remote);
         setBaselineSheetJson(JSON.stringify(remote));
         saveLastSaved(remote);
@@ -4210,7 +4288,7 @@ export default function App() {
     // Protected pages: characters + settings.
     if (!sessionChecked) return;
     if (user) return;
-    if (page === "characters" || page === "settings") {
+    if (page === "settings") {
       navigate("/");
     }
   }, [page, sessionChecked, user]);
@@ -4298,6 +4376,12 @@ export default function App() {
               }}
             >
               Log in / Sign up
+            </button>
+            <button
+              className={activeMenuPage === "characters" ? "primary account-menu-item" : "ghost account-menu-item"}
+              onClick={() => navigate("/characters")}
+            >
+              My Characters
             </button>
             {bestiaryMenuButton}
           </div>
@@ -4391,8 +4475,12 @@ export default function App() {
             <button
               className="ghost"
               onClick={() => {
-                updateSheet(conflictSheet);
+                rememberCloudRevision(conflictSheet.id, conflictSheet.updatedAt);
+                setSheet(conflictSheet);
+                setBaselineSheetJson(JSON.stringify(conflictSheet));
                 setConflictSheet(null);
+                setSaveError("");
+                setSaveStatus("loaded the saved copy");
                 setStep("review");
               }}
             >
@@ -4400,13 +4488,9 @@ export default function App() {
             </button>
             <button
               className="ghost danger"
-              onClick={async () => {
-                const result = await saveCharacter(sheet, { force: true });
-                if (result.ok) {
-                  setConflictSheet(null);
-                  setSaveStatus("overwrote remote");
-                } else {
-                  setSaveStatus("force save failed");
+              onClick={() => {
+                if (window.confirm("Replace the saved copy with your version? Changes saved elsewhere will be lost.")) {
+                  void handleCloudSave({ force: true, redirect: false });
                 }
               }}
             >
@@ -4514,6 +4598,63 @@ export default function App() {
       </div>
     );
   };
+
+  // A pending "open another character" only lives while the prompt or save dialogs are up:
+  // backing out of them cancels it, so a later ordinary save doesn't jump to that character.
+  useEffect(() => {
+    if (!unsavedPromptOpen && !saveMenuOpen && !saveOptionsOpen && !authDialogOpen) setPendingEditorAction(null);
+  }, [unsavedPromptOpen, saveMenuOpen, saveOptionsOpen, authDialogOpen]);
+
+  /** Asked before leaving a character with unsaved changes for another one (or a new one). */
+  const closeUnsavedPrompt = () => {
+    setUnsavedPromptOpen(false);
+    setPendingEditorAction(null);
+  };
+  const renderUnsavedPrompt = () =>
+    unsavedPromptOpen ? (
+      <div
+        className="modal"
+        onPointerDown={handleModalBackdropPointerDown}
+        onPointerUp={(event) => handleModalBackdropPointerUp(event, closeUnsavedPrompt)}
+        onPointerCancel={handleModalBackdropPointerCancel}
+      >
+        <div className="modal-card cut-corner-padded" onClick={(event) => event.stopPropagation()}>
+          <div className="modal-header">
+            <h2>You have unsaved changes</h2>
+            <button className="ghost" onClick={closeUnsavedPrompt}>
+              Close
+            </button>
+          </div>
+          <p className="muted">
+            {sheet.name || "The current character"} has changes that aren't saved. Save them first, or discard them and{" "}
+            {pendingEditorAction?.type === "add" ? "start a new character" : `open ${pendingEditorAction?.name ?? "the other character"}`}?
+          </p>
+          <div className="stack">
+            <button
+              className="primary"
+              onClick={() => {
+                // Keep the pending action: a successful save then continues to it.
+                setUnsavedPromptOpen(false);
+                if (page !== "builder") navigate("/");
+                setSaveMenuOpen(true);
+              }}
+            >
+              Save
+            </button>
+            <button
+              className="ghost danger"
+              onClick={() => {
+                const action = pendingEditorAction;
+                closeUnsavedPrompt();
+                if (action) void applyEditorAction(action);
+              }}
+            >
+              Discard changes
+            </button>
+          </div>
+        </div>
+      </div>
+    ) : null;
 
   const renderAuthDialog = () =>
     authDialogOpen ? (
@@ -5089,6 +5230,61 @@ export default function App() {
   };
 
   if (page === "characters") {
+    const localSavesCard = localSaveList.length ? (
+      <section className="card cut-corner-padded">
+        <h3>Saved on this device</h3>
+        <p className="muted">
+          Kept in this browser only. Open one and save it to your account to keep it safe and use it elsewhere.
+        </p>
+        <div className="stack">
+          {localSaveList.map((entry) => (
+            <div key={entry.id} className="inline wrap local-save-row">
+              <strong>{entry.name || "Unnamed Character"}</strong>
+              <span className="muted">{entry.updatedAt ? new Date(entry.updatedAt).toLocaleString() : ""}</span>
+              <span className="spacer" />
+              <button
+                className="ghost"
+                onClick={() => beginEditorAction({ type: "local", id: entry.id, name: entry.name || "Unnamed Character" })}
+              >
+                Open
+              </button>
+              <button className="ghost danger" onClick={() => deleteLocalSave(entry)}>
+                Delete
+              </button>
+            </div>
+          ))}
+        </div>
+      </section>
+    ) : null;
+    if (!user) {
+      return (
+        <div className="app">
+          {renderHeader("My Characters", "Saved on this device")}
+          {localSavesCard ?? (
+            <section className="card cut-corner-padded">
+              <p className="muted">No characters saved on this device yet.</p>
+            </section>
+          )}
+          <section className="card cut-corner-padded">
+            <p className="muted">Log in to save characters to your account and open them anywhere.</p>
+            <div className="inline wrap">
+              <button
+                className="primary"
+                onClick={() => {
+                  setAuthPostLoginAction("none");
+                  setAuthDialogOpen(true);
+                }}
+              >
+                Log in / Sign up
+              </button>
+            </div>
+          </section>
+          {renderFooter()}
+          {renderUnsavedPrompt()}
+          {renderAuthDialog()}
+        </div>
+      );
+    }
     const hasCustomGroups = availableCharacterGroups.length > 0;
     const effectiveListViewMode = hasCustomGroups ? characterListViewMode : "all";
     const ungroupedCharacters = sortedFilteredCharacters.filter((entry) => (characterTagsById[entry.id] ?? []).length === 0);
@@ -5108,7 +5304,7 @@ export default function App() {
       <div className="app">
         {renderHeader(
           "My Characters",
-          `${displayedCharacters.length} / ${characterLimit} slots used`
+          `${characterSummaries.length} / ${characterLimit} slots used`
         )}
         <section className="card cut-corner-padded">
           <div className="character-list-toolbar">
@@ -5258,6 +5454,7 @@ export default function App() {
             </div>
           ) : null}
         </section>
+        {localSavesCard}
         {renderFooter()}
       {groupsManagerOpen ? (
           <div
@@ -5371,51 +5568,7 @@ export default function App() {
             </div>
           </div>
         ) : null}
-      {unsavedPromptOpen ? (
-          <div
-            className="modal"
-            onPointerDown={handleModalBackdropPointerDown}
-            onPointerUp={(event) => handleModalBackdropPointerUp(event, () => setUnsavedPromptOpen(false))}
-            onPointerCancel={handleModalBackdropPointerCancel}
-          >
-            <div className="modal-card cut-corner-padded" onClick={(event) => event.stopPropagation()}>
-              <div className="modal-header">
-                <h2>You have unsaved changes</h2>
-                <button className="ghost" onClick={() => setUnsavedPromptOpen(false)}>
-                  Close
-                </button>
-              </div>
-              <p className="muted">
-                {pendingEditorAction?.type === "edit"
-                  ? pendingEditorAction.name
-                  : sheet.name || "Current character"}
-              </p>
-              <div className="stack">
-                <button
-                  className="primary"
-                  onClick={() => {
-                    setUnsavedPromptOpen(false);
-                    navigate("/");
-                    setSaveMenuOpen(true);
-                  }}
-                >
-                  Save
-                </button>
-                <button
-                  className="ghost danger"
-                  onClick={() => {
-                    const action = pendingEditorAction;
-                    setUnsavedPromptOpen(false);
-                    setPendingEditorAction(null);
-                    if (action) void applyEditorAction(action);
-                  }}
-                >
-                  Discard changes
-                </button>
-              </div>
-            </div>
-          </div>
-        ) : null}
+      {renderUnsavedPrompt()}
       </div>
     );
   }
@@ -8075,50 +8228,7 @@ export default function App() {
       ) : null}
 
 
-      {unsavedPromptOpen ? (
-        <div
-          className="modal"
-          onPointerDown={handleModalBackdropPointerDown}
-          onPointerUp={(event) => handleModalBackdropPointerUp(event, () => setUnsavedPromptOpen(false))}
-          onPointerCancel={handleModalBackdropPointerCancel}
-        >
-          <div className="modal-card cut-corner-padded" onClick={(event) => event.stopPropagation()}>
-            <div className="modal-header">
-              <h2>You have unsaved changes</h2>
-              <button className="ghost" onClick={() => setUnsavedPromptOpen(false)}>
-                Close
-              </button>
-            </div>
-            <p className="muted">
-              {pendingEditorAction?.type === "edit"
-                ? pendingEditorAction.name
-                : sheet.name || "Current character"}
-            </p>
-            <div className="stack">
-              <button
-                className="primary"
-                onClick={() => {
-                  setUnsavedPromptOpen(false);
-                  setSaveMenuOpen(true);
-                }}
-              >
-                Save
-              </button>
-              <button
-                className="ghost danger"
-                onClick={() => {
-                  const action = pendingEditorAction;
-                  setUnsavedPromptOpen(false);
-                  setPendingEditorAction(null);
-                  if (action) void applyEditorAction(action);
-                }}
-              >
-                Discard changes
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      {renderUnsavedPrompt()}
     </div>
   );
 }

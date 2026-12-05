@@ -2060,3 +2060,12 @@ input:checked + .slider:before {
 .npc-editor > .npc-ok {
   margin-bottom: 14px;
 }
+
+/* My Characters: characters saved on this device */
+.local-save-row {
+  align-items: center;
+}
+
+.local-save-row .spacer {
+  flex: 1;
+}

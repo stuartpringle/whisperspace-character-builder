@@ -28,7 +28,7 @@ export type BuilderPasswordActionResult = {
 
 export type BuilderSaveResult =
   | { ok: true; sheet: CharacterSheet }
-  | { ok: false; error: string; conflict?: CharacterSheet };
+  | { ok: false; error: string; status?: number; details?: unknown; conflict?: CharacterSheet };
 
 export type BuilderSaveOptions = {
   apiBase?: string;
@@ -37,6 +37,7 @@ export type BuilderSaveOptions = {
   csrfToken?: string;
   create?: boolean;
   fallbackToCreate?: boolean;
+  force?: boolean;
 };
 
 function normalizeCharacterApiBase(base?: string): string {
@@ -142,12 +143,15 @@ export async function saveCharacterViaPlatformClient(
     csrfToken: opts?.csrfToken,
     create: opts?.create,
     fallbackToCreate: opts?.fallbackToCreate,
+    force: opts?.force,
     ifUnmodifiedSince: opts?.ifUnmodifiedSince,
   });
   if (!result.ok) {
     return {
       ok: false,
       error: result.error,
+      status: result.status,
+      details: result.details,
       conflict: result.conflict as CharacterSheet | undefined,
     };
   }

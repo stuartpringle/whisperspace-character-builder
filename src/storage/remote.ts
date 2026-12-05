@@ -8,6 +8,7 @@ import {
 } from "../platform/client";
 import { CHARACTER_API_BASE } from "../model/api";
 import { validateCharacterRecordV1 } from "../model/validate";
+import { cloudRevision } from "./local";
 
 const API_BASE =
   (import.meta as any).env?.VITE_CHARACTER_API_BASE || CHARACTER_API_BASE;
@@ -52,7 +53,7 @@ export type CharacterSummary = Pick<CharacterSheet, "id" | "name" | "updatedAt">
 
 export type SaveResponse =
   | { ok: true; sheet: CharacterSheet }
-  | { ok: false; error: string; conflict?: CharacterSheet };
+  | { ok: false; error: string; status?: number; details?: unknown; conflict?: CharacterSheet };
 
 export type AdminListResponse = {
   count: number;
@@ -116,7 +117,9 @@ export async function saveCharacter(
     csrfToken: csrfHeader["X-CSRF-Token"],
     create: opts?.create,
     fallbackToCreate: opts?.fallbackToCreate,
-    ifUnmodifiedSince: useOptimisticLock ? sanitized.updatedAt : undefined,
+    force: opts?.force,
+    // The server copy this browser last loaded or saved; else (never loaded here) the sheet's own time.
+    ifUnmodifiedSince: useOptimisticLock ? cloudRevision(sanitized.id) ?? sanitized.updatedAt : undefined,
   });
 }
 

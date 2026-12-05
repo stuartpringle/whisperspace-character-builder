@@ -160,25 +160,6 @@ function matchCachedInventory(
   );
 }
 
-function stripCatalogDerivedWeaponFields(
-  gearData: CachedGearData | null,
-  weapon: CharacterSheet["weapons"][number]
-): CharacterSheet["weapons"][number] {
-  const template = matchCachedWeapon(gearData, weapon);
-  if (!template) return weapon;
-  const next = { ...weapon } as Record<string, unknown>;
-  if ((next.skillId ?? "") === (template.skillId ?? "")) delete next.skillId;
-  if ((next.useDC ?? 8) === (template.useDC ?? 8)) delete next.useDC;
-  if ((next.damage ?? 0) === (template.damage ?? 0)) delete next.damage;
-  if ((next.range ?? undefined) === (template.range ?? undefined)) delete next.range;
-  if ((next.ammo ?? undefined) === (template.ammo ?? undefined)) delete next.ammo;
-  if ((next.bulk ?? undefined) === (template.bulk ?? undefined)) delete next.bulk;
-  if ((next.req ?? undefined) === (template.req ?? undefined)) delete next.req;
-  if ((next.cost ?? undefined) === (template.cost ?? undefined)) delete next.cost;
-  if (JSON.stringify(next.keywords ?? []) === JSON.stringify(template.keywords ?? [])) delete next.keywords;
-  return next as CharacterSheet["weapons"][number];
-}
-
 function restoreCatalogDerivedWeaponFields(
   gearData: CachedGearData | null,
   weapon: CharacterSheet["weapons"][number]
@@ -192,29 +173,6 @@ function restoreCatalogDerivedWeaponFields(
     name: weapon.name ?? String(template.name ?? ""),
     keywords: weapon.keywords ?? (Array.isArray(template.keywords) ? (template.keywords as string[]) : undefined),
   } as CharacterSheet["weapons"][number];
-}
-
-function stripCatalogDerivedArmourFields(
-  gearData: CachedGearData | null,
-  armour: NonNullable<CharacterSheet["armour"]>
-): NonNullable<CharacterSheet["armour"]> {
-  const template = matchCachedArmour(gearData, armour);
-  if (!template) return armour;
-  const next = { ...armour } as Record<string, unknown>;
-  if ((next.protection ?? 0) === (template.protection ?? 0)) delete next.protection;
-  const durability = (next.durability ?? {}) as Record<string, unknown>;
-  const max = Number(durability.max ?? 0);
-  if (max === Number(template.durability ?? 0)) {
-    next.durability = { ...durability };
-    delete (next.durability as Record<string, unknown>).max;
-    if (Object.keys(next.durability as Record<string, unknown>).length === 0) delete next.durability;
-  }
-  if ((next.bulk ?? undefined) === (template.bulk ?? undefined)) delete next.bulk;
-  if ((next.req ?? undefined) === (template.req ?? undefined)) delete next.req;
-  if ((next.cost ?? undefined) === (template.cost ?? undefined)) delete next.cost;
-  if ((next.special ?? undefined) === (template.special ?? undefined)) delete next.special;
-  if (JSON.stringify(next.keywords ?? []) === JSON.stringify(template.keywords ?? [])) delete next.keywords;
-  return next as NonNullable<CharacterSheet["armour"]>;
 }
 
 function restoreCatalogDerivedArmourFields(
@@ -234,22 +192,6 @@ function restoreCatalogDerivedArmourFields(
     },
     keywords: armour.keywords ?? (Array.isArray(template.keywords) ? (template.keywords as string[]) : undefined),
   };
-}
-
-function stripCatalogDerivedInventoryFields(
-  gearData: CachedGearData | null,
-  item: CharacterSheet["inventory"][number]
-): CharacterSheet["inventory"][number] {
-  const template = matchCachedInventory(gearData, item);
-  if (!template) return item;
-  const next = { ...item } as Record<string, unknown>;
-  for (const key of Object.keys(template)) {
-    if (key === "name" || key === "type") continue;
-    if (JSON.stringify(next[key]) === JSON.stringify(template[key])) {
-      delete next[key];
-    }
-  }
-  return next as CharacterSheet["inventory"][number];
 }
 
 function restoreCatalogDerivedInventoryFields(
@@ -289,79 +231,68 @@ function dedupeLegacyArmour(sheet: CharacterSheet): CharacterSheet {
   return { ...sheet, armour: undefined };
 }
 
+/**
+ * Stored characters carry this marker. Version 2 keeps gear entries exactly as they are;
+ * unmarked (version 1) saves stripped gear fields that matched the rules catalog or a
+ * default, which could not be undone reliably, so they are read back best-effort.
+ */
+const STORAGE_VERSION_KEY = "storageVersion";
+const STORAGE_VERSION = 2;
+
 export function compactCharacterForStorage(sheet: CharacterSheet): CharacterSheet {
   const prepared = dedupeLegacyArmour(sheet);
-  const gearData = readCachedGearData();
-  const compacted = compactWithDefaults(
-    {
-      ...prepared,
-      weapons: (prepared.weapons ?? []).map((weapon) =>
-        compactWithDefaults(stripCatalogDerivedWeaponFields(gearData, weapon), WEAPON_STORAGE_TEMPLATE) ?? weapon
-      ),
-      armour: prepared.armour
-        ? compactWithDefaults(stripCatalogDerivedArmourFields(gearData, prepared.armour), ARMOUR_STORAGE_TEMPLATE) ?? prepared.armour
-        : undefined,
-      armours: (prepared.armours ?? []).map((armour) =>
-        compactWithDefaults(stripCatalogDerivedArmourFields(gearData, armour), ARMOUR_STORAGE_TEMPLATE) ?? armour
-      ),
-      inventory: (prepared.inventory ?? []).map((item) => {
-        const template = INVENTORY_STORAGE_TEMPLATES[item.type];
-        return compactWithDefaults(stripCatalogDerivedInventoryFields(gearData, item), template) ?? item;
-      }),
-      feats: (prepared.feats ?? []).map((feat) => compactWithDefaults(feat, FEAT_STORAGE_TEMPLATE) ?? feat),
-    },
-    getCharacterStorageTemplate()
-  );
-  return (compacted ?? {}) as CharacterSheet;
+  // Gear is kept whole: dropping fields that match the catalog or a default can't be undone
+  // when the catalog later changes, or when a field equals the default but not the catalog.
+  const { weapons, armour, armours, inventory, ...rest } = prepared;
+  const compacted = (compactWithDefaults(rest, getCharacterStorageTemplate()) ?? {}) as Record<string, unknown>;
+  return JSON.parse(
+    JSON.stringify({ ...compacted, weapons, armour, armours, inventory, [STORAGE_VERSION_KEY]: STORAGE_VERSION })
+  ) as CharacterSheet;
+}
+
+const INVENTORY_TYPES = ["cyberware", "narcotics", "hacker_gear", "item"] as const;
+type InventoryType = (typeof INVENTORY_TYPES)[number];
+
+/** Version 1 dropped an inventory entry's type when it matched its own template: find it from the catalog. */
+function legacyInventoryType(gearData: CachedGearData | null, item: Record<string, unknown>): InventoryType {
+  if (INVENTORY_TYPES.includes(item.type as InventoryType)) return item.type as InventoryType;
+  for (const type of INVENTORY_TYPES) {
+    if (matchCachedInventory(gearData, { ...item, type } as CharacterSheet["inventory"][number])) return type;
+  }
+  return "item";
+}
+
+/** Version 1 gear: fill catalog values first, then defaults for whatever is still missing. */
+function hydrateLegacyGear(hydrated: CharacterSheet, gearData: CachedGearData | null): CharacterSheet {
+  const asList = <T,>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : []);
+  return {
+    ...hydrated,
+    weapons: asList<CharacterSheet["weapons"][number]>(hydrated.weapons).map((weapon) =>
+      hydrateWithDefaults(restoreCatalogDerivedWeaponFields(gearData, weapon), WEAPON_STORAGE_TEMPLATE)
+    ),
+    armour: hydrated.armour
+      ? hydrateWithDefaults(restoreCatalogDerivedArmourFields(gearData, hydrated.armour), ARMOUR_STORAGE_TEMPLATE)
+      : undefined,
+    armours: asList<NonNullable<CharacterSheet["armour"]>>(hydrated.armours).map((entry) =>
+      hydrateWithDefaults(restoreCatalogDerivedArmourFields(gearData, entry), ARMOUR_STORAGE_TEMPLATE)
+    ),
+    inventory: asList<Record<string, unknown>>(hydrated.inventory).map((raw) => {
+      const type = legacyInventoryType(gearData, raw);
+      const item = { ...raw, type } as CharacterSheet["inventory"][number];
+      return hydrateWithDefaults(restoreCatalogDerivedInventoryFields(gearData, item), INVENTORY_STORAGE_TEMPLATES[type]);
+    }) as CharacterSheet["inventory"],
+    feats: asList<CharacterSheet["feats"][number]>(hydrated.feats).map((feat) => hydrateWithDefaults(feat, FEAT_STORAGE_TEMPLATE)),
+  };
 }
 
 export function hydrateCharacterForStorage(raw: unknown): CharacterSheet | null {
   if (!raw || typeof raw !== "object") return null;
-  const gearData = readCachedGearData();
-  const hydrated = hydrateWithDefaults(raw, getCharacterStorageTemplate());
-  return {
-    ...hydrated,
-    weapons: Array.isArray(hydrated.weapons)
-      ? hydrated.weapons.map((weapon) =>
-          restoreCatalogDerivedWeaponFields(
-            gearData,
-            hydrateWithDefaults(weapon, WEAPON_STORAGE_TEMPLATE)
-          )
-        )
-      : [],
-    armour: hydrated.armour
-      ? restoreCatalogDerivedArmourFields(
-          gearData,
-          hydrateWithDefaults(hydrated.armour, ARMOUR_STORAGE_TEMPLATE)
-        )
-      : undefined,
-    armours: Array.isArray(hydrated.armours)
-      ? hydrated.armours.map((armour) =>
-          restoreCatalogDerivedArmourFields(
-            gearData,
-            hydrateWithDefaults(armour, ARMOUR_STORAGE_TEMPLATE)
-          )
-        )
-      : [],
-    inventory: Array.isArray(hydrated.inventory)
-      ? hydrated.inventory.map((item) =>
-          restoreCatalogDerivedInventoryFields(
-            gearData,
-            hydrateWithDefaults(
-              item,
-              INVENTORY_STORAGE_TEMPLATES[
-                item?.type === "cyberware" || item?.type === "narcotics" || item?.type === "hacker_gear"
-                  ? item.type
-                  : "item"
-              ]
-            )
-          )
-        )
-      : [],
-    feats: Array.isArray(hydrated.feats)
-      ? hydrated.feats.map((feat) => hydrateWithDefaults(feat, FEAT_STORAGE_TEMPLATE))
-      : [],
-  };
+  const { [STORAGE_VERSION_KEY]: version, ...record } = raw as Record<string, unknown>;
+  const hydrated = hydrateWithDefaults(record, getCharacterStorageTemplate());
+  if (version === STORAGE_VERSION) {
+    return { ...hydrated, armour: hydrated.armour ?? undefined };
+  }
+  return hydrateLegacyGear(hydrated, readCachedGearData());
 }
 
 function readStoredCharacter(key: string): CharacterSheet | null {
@@ -428,4 +359,35 @@ export function loadLastSaved(): CharacterSheet | null {
 
 export function saveLastSaved(sheet: CharacterSheet) {
   writeStoredCharacter(LAST_SAVED_KEY, sheet);
+}
+
+// ---- cloud revisions ----------------------------------------------------------
+// The server's updatedAt for each cloud character as last loaded or saved in this
+// browser. Saves send it as If-Unmodified-Since, so a save made elsewhere since then
+// is reported as a conflict. (The sheet's own updatedAt changes on every edit, so it
+// can't serve as the lock.)
+
+const CLOUD_REVISIONS_KEY = "ws_character_cloud_revisions_v1";
+
+function readCloudRevisions(): Record<string, string> {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(CLOUD_REVISIONS_KEY) ?? "{}");
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function cloudRevision(id: string): string | undefined {
+  return readCloudRevisions()[id];
+}
+
+/** Record the server copy the builder now holds for this character. */
+export function rememberCloudRevision(id: string, updatedAt: string | undefined): void {
+  if (!id || !updatedAt) return;
+  try {
+    localStorage.setItem(CLOUD_REVISIONS_KEY, JSON.stringify({ ...readCloudRevisions(), [id]: updatedAt }));
+  } catch {
+    // ignore storage errors: saves fall back to the sheet's own timestamp
+  }
 }

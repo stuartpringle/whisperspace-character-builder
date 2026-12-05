@@ -295,7 +295,9 @@ bash scripts/check-mcp.sh
 
 ## Integration Gotchas
 - Rules/skills/gear data are cached in `localStorage`; UI can run in cached/offline mode with stale data.
-- Save may return conflict (`409`) if remote is newer; UI exposes overwrite/new-save behavior.
+- Save may return conflict (`409`) if remote is newer; UI exposes Load Remote / Overwrite Remote (Overwrite sends `?force=1`). The lock value (`If-Unmodified-Since`) is the server's `updatedAt` from the last load/save in this browser (`ws_character_cloud_revisions_v1`), not the sheet's own `updatedAt`, which changes on every edit.
+- Local storage (draft, "Save (LocalStorage)", last saved) writes `storageVersion: 2` records with gear kept whole. Older unmarked records stripped gear fields that matched the rules catalog; they are read back by filling catalog values first (from the `ws_rules_gear_json` cache), then defaults. `npm test` covers the round trip.
+- My Characters lists device saves ("Saved on this device", Open/Delete) for everyone, including logged-out users.
 - Public characters are intended for view-by-link; private characters are scoped to the owner.
 - Gameplay-effect tags are stored on gear/feat entries and normalized into a top-level `gameplayEffects` array for calc requests (`derive-*` and `validate-sheet`); entity payloads are sent without embedded `gameplayEffects` fields for compatibility with current deployed calc behavior.
 - Character API persistence schema currently rejects `gameplayEffects` on weapon/gear/feat records; cloud saves remove those transient UI fields before submit.
