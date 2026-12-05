@@ -7,6 +7,10 @@
   background: #04060d;
 }
 
+html {
+  min-height: 100%;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -14,11 +18,13 @@
 body {
   margin: 0;
   min-height: 100vh;
+  min-height: 100dvh;
   background: radial-gradient(circle at 20% -10%, #1a2a49 0%, #090d19 40%, #04060d 100%);
 }
 
 #root {
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .app {
@@ -1132,10 +1138,20 @@ button:disabled {
 .modal {
   position: fixed;
   inset: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
   background: rgba(3, 6, 14, 0.72);
   display: grid;
-  place-items: center;
-  padding: 24px;
+  align-items: center;
+  justify-items: center;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding:
+    max(24px, env(safe-area-inset-top))
+    max(24px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom))
+    max(24px, env(safe-area-inset-left));
   z-index: 40;
 }
 
@@ -1434,6 +1450,23 @@ button:disabled {
 @media (max-width: 880px) {
   .gear-row {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .modal {
+    align-items: start;
+    padding:
+      max(16px, env(safe-area-inset-top))
+      max(16px, env(safe-area-inset-right))
+      max(16px, env(safe-area-inset-bottom))
+      max(16px, env(safe-area-inset-left));
+  }
+
+  .modal-card {
+    width: 100%;
+    max-height: none;
+    overflow: visible;
   }
 }
 
