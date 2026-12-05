@@ -55,36 +55,68 @@ test("styles shape the spread: specialists go higher, generalists go wider", () 
   assert.ok(generalist.count > balanced.count && balanced.count > specialist.count, JSON.stringify({ specialist, balanced, generalist }));
 });
 
+const WEAPON_SKILL_IDS = new Set(gearData.weapons.weapons.map((w) => w.skillId));
+const cost = (entry?: { cost?: number }) => entry?.cost ?? 0;
+
 test("every starting budget buys a weapon and armour within the credits", () => {
   for (const focus of FOCUSES) {
-    for (let d12 = 1; d12 <= 12; d12 += 1) {
-      const credits = d12 * 50 + 800;
-      for (let seed = 1; seed <= 10; seed += 1) {
-        const skills = allocateSkills(30, focus, "balanced", skillsData, seededRng(seed));
-        const gear = buyStartingGear(credits, focus, skills, gearData, seededRng(seed + 100));
-        assert.ok(gear.weapon, `${focus} ${credits}: weapon`);
-        assert.ok(gear.armour, `${focus} ${credits}: armour`);
-        assert.ok((gear.armour?.protection ?? 0) > 0, `${focus} ${credits}: armour protects`);
-        assert.ok(gear.spent <= credits, `${focus} ${credits}: spent ${gear.spent}`);
+    for (const style of STYLES) {
+      for (let d12 = 1; d12 <= 12; d12 += 1) {
+        const credits = d12 * 50 + 800;
+        for (let seed = 1; seed <= 10; seed += 1) {
+          const skills = allocateSkills(30, focus, style, skillsData, seededRng(seed));
+          const gear = buyStartingGear(credits, focus, skills, gearData, seededRng(seed + 100));
+          const where = `${focus}/${style} ${credits} seed ${seed}`;
+          assert.ok(gear.weapons.length >= 1, `${where}: weapon`);
+          assert.ok((gear.armour?.protection ?? 0) > 0, `${where}: protective armour`);
+          const total = gear.weapons.reduce((sum, w) => sum + cost(w), 0) + cost(gear.armour) + gear.items.reduce((sum, i) => sum + cost(i), 0);
+          assert.equal(gear.spent, total, where);
+          assert.ok(gear.spent <= credits, `${where}: spent ${gear.spent}`);
+        }
       }
     }
   }
 });
 
-test("weapons match a weapon skill the character has; combat buys pricier kit", () => {
+test("the main weapon uses the best weapon skill that fits the budget with armour", () => {
+  for (const focus of FOCUSES) {
+    for (let seed = 1; seed <= 60; seed += 1) {
+      const skills = allocateSkills(40, focus, "balanced", skillsData, seededRng(seed));
+      const credits = 850 + (seed % 12) * 50;
+      const gear = buyStartingGear(credits, focus, skills, gearData, seededRng(seed));
+      const trained = Object.keys(skills).filter((id) => WEAPON_SKILL_IDS.has(id));
+      // Best rank among trained skills with some weapon that fits alongside the cheapest protective armour.
+      const fits = trained.filter((id) => gearData.weapons.weapons.some((w) => w.skillId === id && cost(w) + 500 <= credits));
+      const where = `${focus} seed ${seed} ${JSON.stringify(skills)} -> ${gear.weapons.map((w) => w.name)}`;
+      if (!fits.length) continue;
+      const best = Math.max(...fits.map((id) => skills[id]));
+      assert.equal(skills[gear.weapons[0].skillId ?? ""], best, where);
+    }
+  }
+});
+
+test("combat characters buy a weapon for each weapon skill when credits allow", () => {
+  const skills = { weapons_light: 3, melee_weapons: 2, power_armour: 1 };
+  const gear = buyStartingGear(1400, "combat", skills, gearData, seededRng(1));
+  assert.deepEqual(gear.weapons.map((w) => w.skillId), ["weapons_light", "melee_weapons"]);
+  assert.ok(gear.armour && gear.spent <= 1400);
+  // Not enough for both plus armour: keep the main weapon and armour, drop the extra.
+  const tight = buyStartingGear(850, "combat", { weapons_medium: 3, melee_weapons: 1 }, gearData, seededRng(2));
+  assert.equal(tight.weapons[0].skillId, "melee_weapons"); // medium (800+) can't fit with armour at 850
+  assert.equal(tight.weapons.length, 1);
+  // Non-combat characters get one weapon.
+  const edu = buyStartingGear(1400, "education", skills, gearData, seededRng(3));
+  assert.equal(edu.weapons.length, 1);
+  assert.equal(edu.weapons[0].skillId, "weapons_light");
+});
+
+test("combat buys pricier kit than other focuses", () => {
   let combatSpend = 0;
   let otherSpend = 0;
   for (let seed = 1; seed <= 40; seed += 1) {
-    const skills = allocateSkills(30, "combat", "balanced", skillsData, seededRng(seed));
-    const gear = buyStartingGear(1400, "combat", skills, gearData, seededRng(seed));
-    const weaponSkills = Object.keys(skills).filter((id) => gearData.weapons.weapons.some((w) => w.skillId === id));
-    if (weaponSkills.some((id) => gearData.weapons.weapons.some((w) => w.skillId === id && (w.cost ?? 0) + 500 <= 1400))) {
-      assert.ok((skills[gear.weapon?.skillId ?? ""] ?? 0) > 0, `seed ${seed}: ${gear.weapon?.name} vs ${weaponSkills}`);
-    }
-    combatSpend += (gear.weapon?.cost ?? 0) + (gear.armour?.cost ?? 0);
-    const eduSkills = allocateSkills(30, "education", "balanced", skillsData, seededRng(seed));
-    const edu = buyStartingGear(1400, "education", eduSkills, gearData, seededRng(seed));
-    otherSpend += (edu.weapon?.cost ?? 0) + (edu.armour?.cost ?? 0);
+    const skills = { weapons_light: 2 };
+    combatSpend += cost(buyStartingGear(1400, "combat", skills, gearData, seededRng(seed)).weapons[0]);
+    otherSpend += cost(buyStartingGear(1400, "education", skills, gearData, seededRng(seed)).weapons[0]);
   }
   assert.ok(combatSpend > otherSpend, `combat ${combatSpend / 40} vs education ${otherSpend / 40}`);
 });

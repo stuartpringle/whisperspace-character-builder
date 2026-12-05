@@ -156,17 +156,21 @@ type CatalogWeapon = GearData["weapons"]["weapons"][number];
 type CatalogArmour = GearData["armour"]["armor"][number];
 
 export type GearPurchase = {
-  weapon?: CatalogWeapon;
+  /** The first weapon uses the character's best affordable weapon skill. */
+  weapons: CatalogWeapon[];
   armour?: CatalogArmour;
   items: GearData["items"]["items"];
   spent: number;
 };
 
 /**
- * Buy a weapon and armour (and a couple of cheap items with what's left) within `credits`.
- * Every character tries to get both. Weapons should use a skill the character has; with none,
- * a cheap melee or light weapon. Combat characters pick from the pricier affordable pairs
- * (mid-tier), others from the cheaper ones. Armour without protection is a last resort.
+ * Buy weapons and armour (and a couple of cheap items with what's left) within `credits`.
+ * Every character tries to get a weapon and protective armour. The weapon uses the
+ * character's best weapon skill (the next best if nothing for it fits with armour); with no
+ * weapon skills, a basic melee or light weapon. Combat characters pick from the pricier
+ * affordable options (mid-tier), others from the cheaper ones. Combat characters with
+ * several weapon skills also buy a weapon for each other skill, best first, while credits
+ * allow: the main weapon is chosen leaving room for those.
  */
 export function buyStartingGear(
   credits: number,
@@ -176,43 +180,78 @@ export function buyStartingGear(
   rng: Rng = Math.random
 ): GearPurchase {
   const cost = (entry: { cost?: number }) => Math.max(0, Number(entry.cost) || 0);
+  const cheapestFirst = <T extends { cost?: number }>(list: T[]) => [...list].sort((x, y) => cost(x) - cost(y));
   const weapons = gearData.weapons.weapons;
-  const skilled = weapons.filter((w) => (skills[w.skillId ?? ""] ?? 0) > 0);
+  const weaponsFor = (skillId: string) => weapons.filter((w) => w.skillId === skillId);
   const basic = weapons.filter((w) => w.skillId === "melee_weapons" || w.skillId === "weapons_light");
   const protective = gearData.armour.armor.filter((a) => (a.protection ?? 0) > 0);
-  const pairsFrom = (weaponPool: CatalogWeapon[], armourPool: CatalogArmour[]) =>
+  // Weapon skills the character has and the catalog sells weapons for, best first
+  // (ties in random order).
+  const trained = [...new Set(weapons.map((w) => w.skillId ?? ""))]
+    .filter((id) => (skills[id] ?? 0) > 0)
+    .map((id) => ({ id, rank: skills[id], tie: rng() }))
+    .sort((x, y) => y.rank - x.rank || x.tie - y.tie)
+    .map((entry) => entry.id);
+
+  const pairsWithin = (budget: number, weaponPool: CatalogWeapon[], armourPool: CatalogArmour[]) =>
     weaponPool
       .flatMap((weapon) => armourPool.map((armour) => ({ weapon, armour, total: cost(weapon) + cost(armour) })))
-      .filter((pair) => pair.total <= credits)
-      .sort((a, b) => a.total - b.total);
-  // Prefer a weapon the character is trained in; if that leaves no room for armour, a basic
-  // melee/light weapon anyone can use; then any weapon. Armour without protection comes last.
-  const pairs =
-    [
-      pairsFrom(skilled, protective),
-      pairsFrom([...new Set([...skilled, ...basic])], protective),
-      pairsFrom(weapons, protective),
-      pairsFrom(weapons, gearData.armour.armor),
-    ].find((list) => list.length) ?? [];
-  const weaponPool = skilled.some((w) => cost(w) <= credits) ? skilled : basic.length ? basic : weapons;
+      .filter((pair) => pair.total <= budget)
+      .sort((x, y) => x.total - y.total);
+  // Combat: the pricier 40% of the options; others: the cheaper 40%.
+  const tierPick = <T>(sorted: T[]): T | undefined => {
+    if (!sorted.length) return undefined;
+    const slice = Math.max(1, Math.ceil(sorted.length * 0.4));
+    const pool = focus === "combat" ? sorted.slice(-slice) : sorted.slice(0, slice);
+    return pool[Math.floor(rng() * pool.length)];
+  };
 
-  let weapon: CatalogWeapon | undefined;
-  let armour: CatalogArmour | undefined;
-  if (pairs.length) {
-    // Combat: the pricier 40% of affordable pairs; others: the cheaper 40%.
+  let main: { weapon: CatalogWeapon; armour?: CatalogArmour } | undefined;
+  let extraSkills: string[] = [];
+  // Main weapon + armour from the best skill that fits; for combat, keep enough for the
+  // cheapest weapon of each other skill, dropping the lowest-ranked extras until it fits.
+  for (let i = 0; i < trained.length && !main; i += 1) {
+    const others = focus === "combat" ? trained.filter((id) => id !== trained[i]) : [];
+    for (let keep = others.length; keep >= 0 && !main; keep -= 1) {
+      const reserve = others.slice(0, keep).reduce((sum, id) => sum + cost(cheapestFirst(weaponsFor(id))[0]), 0);
+      const pair = tierPick(pairsWithin(credits - reserve, weaponsFor(trained[i]), protective));
+      if (pair) {
+        main = pair;
+        extraSkills = others.slice(0, keep);
+      }
+    }
+  }
+  if (!main) {
+    // Untrained (or nothing trained fits with armour): a basic weapon anyone can use, then
+    // any weapon; armour without protection is a last resort. Cheapest options.
+    const pairs =
+      [pairsWithin(credits, basic, protective), pairsWithin(credits, weapons, protective), pairsWithin(credits, weapons, gearData.armour.armor)].find(
+        (list) => list.length
+      ) ?? [];
     const slice = Math.max(1, Math.ceil(pairs.length * 0.4));
-    const pool = focus === "combat" ? pairs.slice(-slice) : pairs.slice(0, slice);
-    const chosen = weightedPick(pool, (pair) => 1 + (skills[pair.weapon.skillId ?? ""] ?? 0), rng) ?? pool[0];
-    weapon = chosen.weapon;
-    armour = chosen.armour;
-  } else {
-    // Can't afford both: the cheapest usable weapon, then armour if anything is left.
-    weapon = [...weaponPool].sort((a, b) => cost(a) - cost(b)).find((w) => cost(w) <= credits);
-    const left = credits - (weapon ? cost(weapon) : 0);
-    armour = [...gearData.armour.armor].sort((a, b) => cost(a) - cost(b)).find((a) => cost(a) <= left);
+    main = pairs.length ? pairs.slice(0, slice)[Math.floor(rng() * slice)] : undefined;
+  }
+  if (!main) {
+    // Can't afford both: the cheapest weapon (trained if possible), then armour if anything is left.
+    const pool = trained.length ? trained.flatMap(weaponsFor) : basic.length ? basic : weapons;
+    const weapon = cheapestFirst(pool).find((w) => cost(w) <= credits) ?? cheapestFirst(weapons).find((w) => cost(w) <= credits);
+    const leftover = credits - (weapon ? cost(weapon) : 0);
+    const armour = cheapestFirst(gearData.armour.armor).find((a) => cost(a) <= leftover);
+    if (weapon) main = { weapon, armour };
   }
 
-  let left = credits - (weapon ? cost(weapon) : 0) - (armour ? cost(armour) : 0);
+  const bought: CatalogWeapon[] = main ? [main.weapon] : [];
+  const armour = main?.armour;
+  let left = credits - bought.reduce((sum, w) => sum + cost(w), 0) - (armour ? cost(armour) : 0);
+  // One weapon for each other combat skill, leaving room for the ones still to buy.
+  extraSkills.forEach((skillId, index) => {
+    const stillToBuy = extraSkills.slice(index + 1).reduce((sum, id) => sum + cost(cheapestFirst(weaponsFor(id))[0]), 0);
+    const weapon = tierPick(cheapestFirst(weaponsFor(skillId)).filter((w) => cost(w) <= left - stillToBuy));
+    if (!weapon) return;
+    bought.push(weapon);
+    left -= cost(weapon);
+  });
+
   const items: GearData["items"]["items"] = [];
   const wanted = ITEM_PREFERENCES[focus];
   for (let i = 0; i < 2; i += 1) {
@@ -224,7 +263,7 @@ export function buyStartingGear(
     items.push(item);
     left -= cost(item);
   }
-  return { weapon, armour, items, spent: credits - left };
+  return { weapons: bought, armour, items, spent: credits - left };
 }
 
 /** Catalog entries as sheet gear (fresh ids so copies stay distinct). */
@@ -283,7 +322,7 @@ export function rollGear(
   const armours = purchase.armour ? [sheetArmour(purchase.armour)] : [];
   return {
     credits: rolled - purchase.spent,
-    weapons: purchase.weapon ? [sheetWeapon(purchase.weapon)] : [],
+    weapons: purchase.weapons.map(sheetWeapon),
     armours,
     equippedArmourId: armours[0]?.id,
     inventory: purchase.items.map(sheetItem),
