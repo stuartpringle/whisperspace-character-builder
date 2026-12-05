@@ -5,6 +5,12 @@ export type BackgroundOption = { name: string; description: string };
 export type MotivationOption = { name: string };
 export type FeatOption = { category: string; name: string; requirement: string; description: string };
 
+/** A rules feat as a sheet feat (the requirement kept in the description). */
+export function featFromOption(option: FeatOption): { name: string; description: string; gameplayEffects: [] } {
+  const requirement = option.requirement ? `Requires: ${option.requirement}. ` : "";
+  return { name: option.name, description: `${requirement}${option.description}`, gameplayEffects: [] };
+}
+
 export type RulesTables = {
   backgrounds: BackgroundOption[];
   motivations: MotivationOption[];

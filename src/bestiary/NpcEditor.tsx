@@ -32,6 +32,12 @@ import {
   resolveNpcArmour,
   resolveNpcAttack,
   type NpcGearData,
+  NANOMANCY_EFFECTS,
+  NANOMANCY_FIELDS,
+  nanomancyFieldLabel,
+  nanomancyNpcSpecial,
+  withNpcNanomancy,
+  type NanomancyField,
 } from "@whisperspace/sdk";
 import { csrfToken, describeNpcError, type PlatformClient } from "./client";
 import { canBeWhisperTouched, cleanNpc, npcFingerprint } from "./draft";
@@ -506,6 +512,8 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
   const availableKinds = (npc.whisperTouched ? ["special", "unsettling", "lesser", "greater"] : ["special"]) as NpcSpecialKind[];
   const kindOptions = tables ? tables[NPC_SPECIAL_KIND_TABLE[specialKind]] : [];
   const addSpecial = (special: NpcSpecial) => patch({ specials: [...specials, special] });
+  const [nanoField, setNanoField] = useState<NanomancyField>("burner");
+  const [nanoEffect, setNanoEffect] = useState("");
 
   const specialsStep = (
     <div className="stack">
@@ -591,6 +599,46 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
           onClick={() => addSpecial({ name: "New Special", effect: "", ...(specialKind === "special" ? {} : { kind: specialKind }) })}
         >
           Add custom
+        </button>
+      </div>
+
+      <h5>Nanomancy</h5>
+      <p className="muted">
+        Nanomancers roll 1d12 + Mental + current Stress; each Nanomantic Effect is a Special. Quick nanomancer adds an
+        effect from the chosen field and one from another (Tier 4+: one more from the field) in the free slots, and raises
+        Mental to the tier&apos;s top rating.
+      </p>
+      <div className="npc-add-row">
+        <select aria-label="Nanomancy field" value={nanoField} onChange={(e) => setNanoField(e.target.value as NanomancyField)}>
+          {NANOMANCY_FIELDS.map((f) => <option key={f} value={f}>{nanomancyFieldLabel(f)}</option>)}
+        </select>
+        <button
+          type="button"
+          className="ghost"
+          disabled={npcSpecialSlotsUsed(specials) >= 3}
+          onClick={() => patch(withNpcNanomancy(npc, nanoField))}
+        >
+          Quick nanomancer
+        </button>
+        <select aria-label="Nanomantic effect" value={nanoEffect} onChange={(e) => setNanoEffect(e.target.value)}>
+          <option value="">Pick a Nanomantic Effect…</option>
+          {NANOMANCY_FIELDS.map((f) => (
+            <optgroup key={f} label={nanomancyFieldLabel(f)}>
+              {NANOMANCY_EFFECTS.filter((e) => e.field === f).map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+            </optgroup>
+          ))}
+        </select>
+        <button
+          type="button"
+          className="ghost"
+          disabled={!nanoEffect}
+          onClick={() => {
+            const effect = NANOMANCY_EFFECTS.find((e) => e.id === nanoEffect);
+            if (effect) addSpecial(nanomancyNpcSpecial(effect));
+            setNanoEffect("");
+          }}
+        >
+          Add effect
         </button>
       </div>
 

@@ -1,6 +1,8 @@
 import type { AttributeKey, CharacterSheet, InventoryItem, Weapon, Armour } from "./character";
 import { startingCreditsFor } from "./character";
 import type { GearData } from "./gearCatalog";
+import type { FeatOption } from "./rulesTables";
+import { NANOMANCY_EFFECTS, NANOMANCY_FEAT_NAME, NANOMANCY_FEAT_REQUIREMENT, NANOMANCY_FIELDS, type NanomancyField } from "@whisperspace/sdk";
 import { MAX_RANK_INHERENT, MAX_RANK_OFF_FOCUS, MAX_RANK_ON_FOCUS, type LearningFocus, type SkillsData } from "./skills";
 
 /** Random number source in [0, 1); injectable so tests can use a seeded one. */
@@ -74,7 +76,9 @@ export function allocateSkills(
   focus: LearningFocus,
   style: SkillStyle,
   skillsData: SkillsData,
-  rng: Rng = Math.random
+  rng: Rng = Math.random,
+  /** Attributes the character must reach (e.g. MENT 2 for the Nanomancy feat); bought first, cheapest ranks first. */
+  minAttributes: Partial<Record<AttributeKey, number>> = {}
 ): Record<string, number> {
   const bias = ATTRIBUTE_BIAS[focus];
   const rules = STYLE[style];
@@ -110,6 +114,19 @@ export function allocateSkills(
 
   const skills: Record<string, number> = {};
   let remaining = Math.max(0, Math.trunc(points));
+  // Attributes are inherent ranks ÷ 4 rounded up, so attribute A needs 4(A − 1) + 1 ranks.
+  for (const [attribute, minimum] of Object.entries(minAttributes) as Array<[AttributeKey, number]>) {
+    const pool = skillsData.inherent.filter((s) => s.attribute === attribute);
+    const ranks = () => pool.reduce((sum, s) => sum + (skills[s.id] ?? 0), 0);
+    while (minimum > 0 && ranks() < 4 * (minimum - 1) + 1) {
+      const cheapest = Math.min(...pool.map((s) => skills[s.id] ?? 0));
+      if (cheapest >= MAX_RANK_INHERENT || cheapest + 1 > remaining) break;
+      const options = pool.filter((s) => (skills[s.id] ?? 0) === cheapest);
+      const chosen = options[Math.floor(rng() * options.length)];
+      skills[chosen.id] = cheapest + 1;
+      remaining -= cheapest + 1;
+    }
+  }
   for (;;) {
     const affordable = candidates.filter((c) => {
       const rank = skills[c.id] ?? 0;
@@ -327,4 +344,74 @@ export function rollGear(
     equippedArmourId: armours[0]?.id,
     inventory: purchase.items.map(sheetItem),
   };
+}
+
+// ---- Feats and Nanomancy ------------------------------------------------------
+
+/** Wizard choice: always, sometimes (NANOMANCER_CHANCE), or never a nanomancer. */
+export type NanomancerChoice = "yes" | "random" | "no";
+export const NANOMANCER_CHANCE = 0.25;
+export const NANOMANCER_MIN_ATTRIBUTES = { [NANOMANCY_FEAT_REQUIREMENT.attribute]: NANOMANCY_FEAT_REQUIREMENT.value };
+/** Skill points needed to meet the Nanomancy feat's MENT requirement (5 Mental skills at rank 1). */
+export const NANOMANCER_MIN_POINTS = 4 * (NANOMANCY_FEAT_REQUIREMENT.value - 1) + 1;
+
+export const rollIsNanomancer = (choice: NanomancerChoice, rng: Rng = Math.random) =>
+  choice === "yes" || (choice === "random" && rng() < NANOMANCER_CHANCE);
+
+/** How much each feat category suits a learning focus (unlisted categories: 1). */
+const FEAT_CATEGORY_WEIGHTS: Record<LearningFocus, Record<string, number>> = {
+  combat: { Assassin: 2, Battlefield: 3, "Close Quarters": 3, Defence: 3, Firearms: 3, Momentum: 3, Cyberware: 1.5, Leadership: 1.5, Medical: 0.5, Mechanical: 0.5, Mercantile: 0.5, Empathy: 0.5 },
+  education: { Medical: 3, Mechanical: 3, Leadership: 2, Mercantile: 2, Empathy: 2, Conviction: 2, Assassin: 0.5, Battlefield: 0.5, "Close Quarters": 0.5, Firearms: 0.5 },
+  vehicles: { Mechanical: 3, Momentum: 2, Survival: 2, Mercantile: 2, Firearms: 1.5, Leadership: 1.5, Empathy: 0.5, Conviction: 0.5 },
+};
+
+/** True when a feat's requirement ("MENT 2", or another feat's name) is met. */
+export function featRequirementMet(requirement: string, attributes: Record<AttributeKey, number>, featNames: string[]): boolean {
+  const req = requirement.trim();
+  if (!req) return true;
+  const attr = /^(PHYS|REF|SOC|MENT)\s*(\d+)$/i.exec(req);
+  if (attr) return (attributes[attr[1].toLowerCase() as AttributeKey] ?? 0) >= Number(attr[2]);
+  return featNames.some((name) => name.trim().toLowerCase() === req.toLowerCase());
+}
+
+/**
+ * One starting feat (the rules: "Pick an Archetype or a Feat"; archetypes aren't finished).
+ * Nanomancers take the Nanomancy feat. Others get a feat they qualify for, weighted toward
+ * their focus; Nanomancy-category feats are left to the Nanomancer option.
+ */
+export function rollFeat(
+  options: FeatOption[],
+  focus: LearningFocus,
+  attributes: Record<AttributeKey, number>,
+  nanomancer: boolean,
+  rng: Rng = Math.random
+): FeatOption | undefined {
+  if (nanomancer) {
+    return (
+      options.find((f) => f.name.toLowerCase() === NANOMANCY_FEAT_NAME.toLowerCase()) ?? {
+        category: "Nanomancy",
+        name: NANOMANCY_FEAT_NAME,
+        requirement: `${NANOMANCY_FEAT_REQUIREMENT.attribute.toUpperCase()} ${NANOMANCY_FEAT_REQUIREMENT.value}`,
+        description: "Choose a Nanomancy Field; pick one Nanomantic Effect from your field and one from another field.",
+      }
+    );
+  }
+  const pool = options.filter((f) => f.category !== "Nanomancy" && featRequirementMet(f.requirement, attributes, []));
+  return weightedPick(pool, (f) => FEAT_CATEGORY_WEIGHTS[focus][f.category] ?? 1, rng);
+}
+
+/** Field preferences per focus: combat favours Burner/Kinetic, education Physic. */
+const FIELD_WEIGHTS: Record<LearningFocus, Record<NanomancyField, number>> = {
+  combat: { burner: 3, kinetic: 3, physic: 1 },
+  education: { physic: 3, burner: 1, kinetic: 1 },
+  vehicles: { kinetic: 2, burner: 1.5, physic: 1 },
+};
+
+/** The Nanomancy feat's picks: a field, one effect from it and one from another field. */
+export function rollNanomancy(focus: LearningFocus, rng: Rng = Math.random): NonNullable<CharacterSheet["nanomancy"]> {
+  const primaryField = weightedPick(NANOMANCY_FIELDS, (f) => FIELD_WEIGHTS[focus][f], rng) ?? "burner";
+  const pickFrom = <T>(list: T[]) => list[Math.floor(rng() * list.length)];
+  const own = pickFrom(NANOMANCY_EFFECTS.filter((e) => e.field === primaryField));
+  const other = pickFrom(NANOMANCY_EFFECTS.filter((e) => e.field !== primaryField));
+  return { primaryField, knownEffects: [own.id, other.id], preferredND: 2 };
 }

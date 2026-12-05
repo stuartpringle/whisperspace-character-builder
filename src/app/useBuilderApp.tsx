@@ -7,7 +7,7 @@ import { useNanomancy } from "./useNanomancy";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { confirmLeave } from "../ui/leaveGuard";
 import { type GameplayTargets } from "../ui/GameplayEffectEditor";
-import { type FeatOption } from "../model/rulesTables";
+import { featFromOption, type FeatOption } from "../model/rulesTables";
 import { createPlatformClient } from "@whisperspace/sdk/platform-client";
 import type { AttributeKey, BuilderStep, CharacterSheet } from "../model/character";
 import { createBlankCharacter, startingCreditsFor, updateTimestamp } from "../model/character";
@@ -844,11 +844,7 @@ export function useBuilderApp() {
   };
 
   const addRulesFeat = (option: FeatOption) => {
-    const requirement = option.requirement ? `Requires: ${option.requirement}. ` : "";
-    updateSheet((prev) => ({
-      ...prev,
-      feats: [...(prev.feats ?? []), { name: option.name, description: `${requirement}${option.description}`, gameplayEffects: [] }],
-    }));
+    updateSheet((prev) => ({ ...prev, feats: [...(prev.feats ?? []), featFromOption(option)] }));
     setFeatPick("");
   };
 
@@ -1289,6 +1285,8 @@ export function useBuilderApp() {
     setRandomPreview,
     randomWizardStyle,
     setRandomWizardStyle,
+    randomWizardNanomancer,
+    setRandomWizardNanomancer,
     openRandomWizard,
     randomWizardError,
     randomWizardFocus,
@@ -1307,6 +1305,7 @@ export function useBuilderApp() {
     setBaselineSheetJson,
     gearData,
     confirmReplaceUnsaved,
+    featOptions,
   });
   return {
     stepIssues,
@@ -1484,6 +1483,8 @@ export function useBuilderApp() {
     setRandomPreview,
     randomWizardStyle,
     setRandomWizardStyle,
+    randomWizardNanomancer,
+    setRandomWizardNanomancer,
     inventoryRowKey,
     weaponRowKey,
     updateInventoryItem,

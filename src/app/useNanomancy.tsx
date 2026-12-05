@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { CharacterSheet } from "../model/character";
 import { NANOMANCY_EFFECTS, toBandIndex, resolveNanomancyDC, type RangeBand, type NanomancyEffect, type NanomancyEffectConfig } from "../model/nanomancy";
 import { clampInt } from "./constants";
+import { nanomancyTextForNd } from "@whisperspace/sdk";
 
 /** Nanomancy step state and actions: known effects, per-effect settings, targets and rolls. */
 export function useNanomancy(deps: {
@@ -58,37 +59,9 @@ export function useNanomancy(deps: {
     };
   };
 
-  const resolveNanomancyUseSummary = (effect: NanomancyEffect, effectiveNd: number, actions: number) => {
-    const halfNdUp = Math.ceil(effectiveNd / 2);
-    switch (effect.id) {
-      case "thermal-bloom":
-        return `Burst of heat. Deal ${halfNdUp} damage within Very Near of the target location.`;
-      case "absolute-zero":
-        return `Remove heat. Deal ${2 * effectiveNd} damage within melee range of the target location.`;
-      case "static-burst":
-        return `Chain electricity. Deal ${effectiveNd} to first target and ${halfNdUp} to others; apply EMP ${effectiveNd}.`;
-      case "nullify":
-        return "Counter another Nanomantic Effect. DC equals the incoming Nanomancy roll.";
-      case "regenerative-cloud":
-        return `Area healing over rounds. Heal ${halfNdUp} light wounds each turn in area.`;
-      case "knit-together":
-        return `Heal ${1 + halfNdUp} light/moderate wounds (heavy on extreme success).`;
-      case "exsanguinate":
-        return `Give target Bleeding ${effectiveNd}.`;
-      case "horrifying-hallucinations":
-        return `Impose Blinded for ${effectiveNd} rounds; target gains stress each turn while affected.`;
-      case "push-pull":
-        return `Move object up to ${10 * effectiveNd} ft; collision deals ${effectiveNd} damage.`;
-      case "crush":
-        return `Deal ${1 + effectiveNd} damage (double if target is Immobile).`;
-      case "hold":
-        return `Impose Immobile for ${effectiveNd} rounds; target can check to break free.`;
-      case "shrapnel":
-        return `Deal ${1 + effectiveNd} damage in area; actions used ${actions} (extra actions increase effect range by bands).`;
-      default:
-        return effect.summary;
-    }
-  };
+  /** The effect's rules text with this use's ND worked out. */
+  const resolveNanomancyUseSummary = (effect: NanomancyEffect, effectiveNd: number) =>
+    nanomancyTextForNd(effect.summary, effectiveNd);
 
   const knownNanomancyEffects = useMemo(() => {
     const known = new Set(sheet.nanomancy?.knownEffects ?? []);

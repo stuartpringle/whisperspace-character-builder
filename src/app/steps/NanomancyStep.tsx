@@ -293,7 +293,7 @@ export function NanomancyStep({ app }: { app: BuilderApp }) {
               return (
                 <Modal title={<>Use {effect.name}</>} onClose={() => setNanomancyUseEffectId("")} titleAs="h3">
                   <div className="stack">
-                    <p>{resolveNanomancyUseSummary(effect, derived.effectiveNd, derived.actions)}</p>
+                    <p>{resolveNanomancyUseSummary(effect, derived.effectiveNd)}</p>
                     <p className="muted">
                       Using {effect.name} on {targetName || "no target"} at {cfg.rangeBand} range. DC {derived.dc}.
                     </p>

@@ -5,7 +5,9 @@ import { UnsavedPrompt } from "../chrome/UnsavedPrompt";
 import { AuthDialog } from "../chrome/AuthDialog";
 import { Modal } from "../../ui/Modal";
 import { type LearningFocus } from "../../model/skills";
-import { SKILL_STYLES, spentOn, type SkillStyle } from "../../model/randomCharacter";
+import { NANOMANCER_CHANCE, SKILL_STYLES, spentOn, type NanomancerChoice, type SkillStyle } from "../../model/randomCharacter";
+import { findNanomancyEffect, nanomancyFieldLabel } from "@whisperspace/sdk";
+import { hasNanomancyFeat } from "../../model/nanomancy";
 import { downloadCharacter, exportCharacterPdf } from "../../storage/transfer";
 import type { BuilderApp } from "../useBuilderApp";
 import { OriginStep } from "../steps/OriginStep";
@@ -75,6 +77,8 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
     setRandomPreview,
     randomWizardStyle,
     setRandomWizardStyle,
+    randomWizardNanomancer,
+    setRandomWizardNanomancer,
     quickSave,
     openSaveOptions,
     executeSave,
@@ -183,6 +187,18 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
               </select>
               <p className="muted">{SKILL_STYLES.find((style) => style.id === randomWizardStyle)?.hint}</p>
             </div>
+            <div>
+              <label htmlFor="random-nanomancer">Nanomancer</label>
+              <select id="random-nanomancer"
+                value={randomWizardNanomancer}
+                onChange={(event) => setRandomWizardNanomancer(event.target.value as NanomancerChoice)}
+              >
+                <option value="no">No nanomancer</option>
+                <option value="random">Random ({Math.round(NANOMANCER_CHANCE * 100)}% chance)</option>
+                <option value="yes">Yes, nanomancer</option>
+              </select>
+              <p className="muted">Nanomancers take the Nanomancy feat (MENT 2), a field and two effects.</p>
+            </div>
           </div>
           <p className="muted">
             Gear is bought with the rolled starting credits: a weapon and armour for everyone
@@ -219,6 +235,32 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
                 </div>
                 <button className="ghost" onClick={() => rollRandomPreview("skills")}>Reroll skills</button>
               </div>
+              <div className="random-preview-row">
+                <div>
+                  <strong>Feat</strong>
+                  <div>{randomPreview.feats?.[0]?.name ?? "None"}</div>
+                  {randomPreview.feats?.[0]?.description ? <div className="muted">{randomPreview.feats[0].description}</div> : null}
+                </div>
+                {hasNanomancyFeat(randomPreview) ? null : (
+                  <button className="ghost" onClick={() => rollRandomPreview("feat")}>Reroll feat</button>
+                )}
+              </div>
+              {hasNanomancyFeat(randomPreview) && randomPreview.nanomancy?.primaryField ? (
+                <div className="random-preview-row">
+                  <div>
+                    <strong>Nanomancy</strong>{" "}
+                    <span className="muted">({nanomancyFieldLabel(randomPreview.nanomancy.primaryField)} field)</span>
+                    <div>
+                      {(randomPreview.nanomancy.knownEffects ?? [])
+                        .map((id) => findNanomancyEffect(id))
+                        .map((effect) => (effect ? `${effect.name} (${nanomancyFieldLabel(effect.field)})` : ""))
+                        .filter(Boolean)
+                        .join(", ")}
+                    </div>
+                  </div>
+                  <button className="ghost" onClick={() => rollRandomPreview("nanomancy")}>Reroll nanomancy</button>
+                </div>
+              ) : null}
               <div className="random-preview-row">
                 <div>
                   <strong>Gear</strong>{" "}

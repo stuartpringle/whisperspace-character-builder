@@ -1,15 +1,28 @@
 import { useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
-import { type BackgroundOption, type MotivationOption } from "../model/rulesTables";
+import { featFromOption, type BackgroundOption, type FeatOption, type MotivationOption } from "../model/rulesTables";
 import type { BuilderStep, CharacterSheet } from "../model/character";
 import { createBlankCharacter, DEFAULT_SKILL_POINTS } from "../model/character";
 import { type LearningFocus, type SkillsData } from "../model/skills";
 import { type GearData } from "../model/gearCatalog";
 import { pick, generateSciFiName } from "../model/names";
-import { allocateSkills, attributesFor, rollGear, type SkillStyle } from "../model/randomCharacter";
+import {
+  allocateSkills,
+  attributesFor,
+  featRequirementMet,
+  NANOMANCER_MIN_ATTRIBUTES,
+  NANOMANCER_MIN_POINTS,
+  rollFeat,
+  rollGear,
+  rollIsNanomancer,
+  rollNanomancy,
+  type NanomancerChoice,
+  type SkillStyle,
+} from "../model/randomCharacter";
+import { hasNanomancyFeat } from "../model/nanomancy";
 
 /** Which part of the preview to roll again. */
-export type RandomPart = "all" | "name" | "story" | "skills" | "gear";
+export type RandomPart = "all" | "name" | "story" | "skills" | "gear" | "feat" | "nanomancy";
 
 /**
  * The Random button: a wizard (skill points, learning focus, skill style) that rolls a
@@ -26,12 +39,14 @@ export function useRandomCharacter(deps: {
   setBaselineSheetJson: Dispatch<SetStateAction<string>>;
   gearData: GearData | null;
   confirmReplaceUnsaved: (action: string) => boolean;
+  featOptions: FeatOption[];
 }) {
-  const { sheet, setSheet, setStep, skillsData, backgroundOptions, motivationOptions, setBaselineSheetJson, gearData, confirmReplaceUnsaved } = deps;
+  const { sheet, setSheet, setStep, skillsData, backgroundOptions, motivationOptions, setBaselineSheetJson, gearData, confirmReplaceUnsaved, featOptions } = deps;
   const [randomWizardOpen, setRandomWizardOpen] = useState<boolean>(false);
   const [randomWizardSkillPoints, setRandomWizardSkillPoints] = useState<number>(DEFAULT_SKILL_POINTS);
   const [randomWizardFocus, setRandomWizardFocus] = useState<LearningFocus>("combat");
   const [randomWizardStyle, setRandomWizardStyle] = useState<SkillStyle>("balanced");
+  const [randomWizardNanomancer, setRandomWizardNanomancer] = useState<NanomancerChoice>("no");
   const [randomWizardError, setRandomWizardError] = useState<string>("");
   const [randomPreview, setRandomPreview] = useState<CharacterSheet | null>(null);
 
@@ -52,8 +67,15 @@ export function useRandomCharacter(deps: {
     };
   };
 
-  const rollSkills = (data: SkillsData) => {
-    const skills = allocateSkills(randomWizardSkillPoints, randomWizardFocus, randomWizardStyle, data);
+  const rollSkills = (data: SkillsData, nanomancer: boolean) => {
+    const skills = allocateSkills(
+      randomWizardSkillPoints,
+      randomWizardFocus,
+      randomWizardStyle,
+      data,
+      Math.random,
+      nanomancer ? NANOMANCER_MIN_ATTRIBUTES : {}
+    );
     return { skills, attributes: attributesFor(skills, data) };
   };
 
@@ -63,8 +85,18 @@ export function useRandomCharacter(deps: {
       setRandomWizardError("Skills data is still loading.");
       return;
     }
-    setRandomWizardError("");
     const current = part === "all" ? null : randomPreview;
+    const wasNanomancer = current ? hasNanomancyFeat(current) : false;
+    // "Random" is rolled with each new character and kept through part rerolls.
+    const nanomancer =
+      !current || part === "skills"
+        ? randomWizardNanomancer === "yes" || (randomWizardNanomancer === "random" && (current ? wasNanomancer : rollIsNanomancer("random")))
+        : wasNanomancer;
+    if (nanomancer && randomWizardSkillPoints < NANOMANCER_MIN_POINTS) {
+      setRandomWizardError(`A nanomancer needs at least ${NANOMANCER_MIN_POINTS} skill points (the Nanomancy feat requires MENT 2).`);
+      return;
+    }
+    setRandomWizardError("");
     const base: CharacterSheet = current ?? {
       ...createBlankCharacter(),
       learningFocus: randomWizardFocus,
@@ -76,11 +108,22 @@ export function useRandomCharacter(deps: {
     if (!current || part === "story") Object.assign(next, rollStory());
     if (!current || part === "skills") {
       // Settings may have changed since the last roll.
-      Object.assign(next, rollSkills(skillsData), { learningFocus: randomWizardFocus, skillPoints: randomWizardSkillPoints });
+      Object.assign(next, rollSkills(skillsData, nanomancer), { learningFocus: randomWizardFocus, skillPoints: randomWizardSkillPoints });
     }
     if (!current || part === "skills" || part === "gear") {
       Object.assign(next, rollGear(randomWizardFocus, next.skills, gearData));
     }
+    // A new feat when asked, or when new skills no longer meet the old one's requirement.
+    const keptFeat = current?.feats?.[0];
+    const keptOption = featOptions.find((f) => f.name === keptFeat?.name);
+    const featStillFits =
+      !!keptFeat && nanomancer === wasNanomancer && (!keptOption || featRequirementMet(keptOption.requirement, next.attributes, []));
+    if (!current || part === "feat" || (part === "skills" && !featStillFits)) {
+      const feat = rollFeat(featOptions, randomWizardFocus, next.attributes, nanomancer);
+      next.feats = feat ? [featFromOption(feat)] : [];
+    }
+    if (!nanomancer) next.nanomancy = createBlankCharacter().nanomancy;
+    else if (!current || part === "nanomancy" || !wasNanomancer) next.nanomancy = rollNanomancy(randomWizardFocus);
     setRandomPreview(next);
   };
 
@@ -106,6 +149,8 @@ export function useRandomCharacter(deps: {
     randomWizardOpen,
     randomWizardSkillPoints,
     randomWizardStyle,
+    randomWizardNanomancer,
+    setRandomWizardNanomancer,
     rollRandomPreview,
     setRandomPreview,
     setRandomWizardFocus,

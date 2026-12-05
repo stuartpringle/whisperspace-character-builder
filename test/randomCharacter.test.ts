@@ -120,3 +120,50 @@ test("combat buys pricier kit than other focuses", () => {
   }
   assert.ok(combatSpend > otherSpend, `combat ${combatSpend / 40} vs education ${otherSpend / 40}`);
 });
+
+import { featRequirementMet, rollFeat, rollNanomancy, rollIsNanomancer, attributesFor, NANOMANCER_MIN_ATTRIBUTES, NANOMANCER_MIN_POINTS } from "../src/model/randomCharacter.ts";
+import { parseRulesTables } from "../src/model/rulesTables.ts";
+import { NANOMANCY_EFFECTS } from "@whisperspace/sdk";
+
+const featOptions = parseRulesTables(load("rules")).feats;
+
+test("nanomancers reach MENT 2 and still spend exactly their points", () => {
+  for (const focus of FOCUSES) {
+    for (const style of STYLES) {
+      for (const points of [NANOMANCER_MIN_POINTS, 30, 55]) {
+        for (let seed = 1; seed <= 15; seed += 1) {
+          const skills = allocateSkills(points, focus, style, skillsData, seededRng(seed), NANOMANCER_MIN_ATTRIBUTES);
+          assert.ok(attributesFor(skills, skillsData).ment >= 2, `${focus}/${style}/${points}/${seed}`);
+          assert.equal(spentOn(skills), points);
+        }
+      }
+    }
+  }
+});
+
+test("feats: requirements, nanomancers take Nanomancy, others never get Nanomancy feats", () => {
+  assert.ok(featOptions.length > 20);
+  const attrs = { phys: 1, ref: 1, soc: 1, ment: 0 };
+  assert.equal(featRequirementMet("MENT 1", attrs, []), false);
+  assert.equal(featRequirementMet("MENT 1", { ...attrs, ment: 1 }, []), true);
+  assert.equal(featRequirementMet("Nanite Sensitivity", attrs, ["Nanite Sensitivity"]), true);
+  assert.equal(featRequirementMet("", attrs, []), true);
+  for (let seed = 1; seed <= 50; seed += 1) {
+    for (const focus of FOCUSES) {
+      const feat = rollFeat(featOptions, focus, { phys: 3, ref: 3, soc: 3, ment: 3 }, false, seededRng(seed));
+      assert.ok(feat && feat.category !== "Nanomancy", `${focus} ${seed}: ${feat?.name}`);
+    }
+  }
+  assert.equal(rollFeat(featOptions, "combat", attrs, true)?.name, "Nanomancy");
+});
+
+test("nanomancy picks: one effect from the primary field and one from another", () => {
+  for (let seed = 1; seed <= 40; seed += 1) {
+    const n = rollNanomancy(FOCUSES[seed % 3], seededRng(seed));
+    const [own, other] = n.knownEffects!.map((id) => NANOMANCY_EFFECTS.find((e) => e.id === id)!);
+    assert.equal(own.field, n.primaryField);
+    assert.notEqual(other.field, n.primaryField);
+  }
+  assert.equal(rollIsNanomancer("yes"), true);
+  assert.equal(rollIsNanomancer("no"), false);
+});
