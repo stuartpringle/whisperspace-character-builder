@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { BuilderStep, CharacterSheet } from "../model/character";
 import { createBlankCharacter } from "../model/character";
 import { loadLastSaved, loadLocalSaves, cloudRevision, rememberCloudRevision, saveDraft, saveLastSaved, saveLocalSaves } from "../storage/local";
-import { fetchCharacter, listCharacters, mergeGameplayEffectsFromLocal, saveCharacter, type AuthUser } from "../platform/characterApi";
+import { fetchCharacter, listCharacters, saveCharacter, type AuthUser } from "../platform/characterApi";
 import { clampInt, describeCharacterSaveError, type SaveTarget, type EditorAction } from "./constants";
 import type { Dispatch, SetStateAction } from "react";
 
@@ -143,7 +143,7 @@ export function useSave(deps: {
         setSaveError(describeCharacterSaveError(result));
         return false;
       }
-      const saved = mergeGameplayEffectsFromLocal(result.sheet, normalized);
+      const saved = result.sheet;
       rememberCloudRevision(saved.id, result.sheet.updatedAt);
       writeCharacterVisibilityPreference(saved.id, visibility);
       // Keep edits made while the save was in flight: they stay unsaved (dirty).

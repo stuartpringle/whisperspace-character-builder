@@ -87,83 +87,6 @@ export async function fetchCharacter(id: string): Promise<CharacterSheet> {
   return (await client.getCharacter(id)) as CharacterSheet;
 }
 
-/** Gameplay-effect tags live in the builder only; the cloud record doesn't carry them. */
-export function stripGameplayEffectsForCloud(sheet: CharacterSheet): CharacterSheet {
-  const strip = <T extends { gameplayEffects?: unknown }>(entry: T): T => {
-    const { gameplayEffects: _effects, ...rest } = entry;
-    return rest as T;
-  };
-  return {
-    ...sheet,
-    weapons: (sheet.weapons ?? []).map(strip),
-    armour: sheet.armour ? strip(sheet.armour) : undefined,
-    armours: sheet.armours ? sheet.armours.map(strip) : sheet.armours,
-    inventory: (sheet.inventory ?? []).map(strip),
-    feats: (sheet.feats ?? []).map(strip),
-  };
-}
-
-/** Put the builder-only gameplay-effect tags back onto the record the server returned. */
-export function mergeGameplayEffectsFromLocal(
-  persistedSheet: CharacterSheet,
-  localSheet: CharacterSheet
-): CharacterSheet {
-  const weaponEffectsByKey = new Map<string, string[]>();
-  (localSheet.weapons ?? []).forEach((weapon, index) => {
-    if (!weapon.gameplayEffects?.length) return;
-    const key = `${weapon.id ?? ""}|${weapon.name ?? ""}|${weapon.skillId ?? ""}|${index}`;
-    weaponEffectsByKey.set(key, weapon.gameplayEffects);
-  });
-  const inventoryEffectsByKey = new Map<string, string[]>();
-  (localSheet.inventory ?? []).forEach((item, index) => {
-    if (!item.gameplayEffects?.length) return;
-    const key = `${item.id ?? ""}|${item.type}|${item.name ?? ""}|${index}`;
-    inventoryEffectsByKey.set(key, item.gameplayEffects);
-  });
-  const armourEffectsByKey = new Map<string, string[]>();
-  (localSheet.armours ?? []).forEach((armour, index) => {
-    if (!armour.gameplayEffects?.length) return;
-    const key = `${armour.id ?? ""}|${armour.name ?? ""}|${index}`;
-    armourEffectsByKey.set(key, armour.gameplayEffects);
-  });
-  const featEffectsByKey = new Map<string, string[]>();
-  (localSheet.feats ?? []).forEach((feat, index) => {
-    if (!feat.gameplayEffects?.length) return;
-    const key = `${feat.name ?? ""}|${feat.description ?? ""}|${index}`;
-    featEffectsByKey.set(key, feat.gameplayEffects);
-  });
-
-  return {
-    ...persistedSheet,
-    weapons: (persistedSheet.weapons ?? []).map((weapon, index) => {
-      const key = `${weapon.id ?? ""}|${weapon.name ?? ""}|${weapon.skillId ?? ""}|${index}`;
-      const gameplayEffects = weaponEffectsByKey.get(key);
-      return gameplayEffects?.length ? { ...weapon, gameplayEffects } : weapon;
-    }),
-    armour: persistedSheet.armour
-      ? {
-          ...persistedSheet.armour,
-          gameplayEffects: localSheet.armour?.gameplayEffects,
-        }
-      : persistedSheet.armour,
-    armours: (persistedSheet.armours ?? []).map((armour, index) => {
-      const key = `${armour.id ?? ""}|${armour.name ?? ""}|${index}`;
-      const gameplayEffects = armourEffectsByKey.get(key);
-      return gameplayEffects?.length ? { ...armour, gameplayEffects } : armour;
-    }),
-    inventory: (persistedSheet.inventory ?? []).map((item, index) => {
-      const key = `${item.id ?? ""}|${item.type}|${item.name ?? ""}|${index}`;
-      const gameplayEffects = inventoryEffectsByKey.get(key);
-      return gameplayEffects?.length ? { ...item, gameplayEffects } : item;
-    }),
-    feats: (persistedSheet.feats ?? []).map((feat, index) => {
-      const key = `${feat.name ?? ""}|${feat.description ?? ""}|${index}`;
-      const gameplayEffects = featEffectsByKey.get(key);
-      return gameplayEffects?.length ? { ...feat, gameplayEffects } : feat;
-    }),
-  };
-}
-
 /**
  * Save a character. Updates are locked on the server copy this browser last loaded or saved
  * (If-Unmodified-Since), so a save made elsewhere since then comes back as a conflict;
@@ -179,7 +102,8 @@ export async function saveCharacter(
     fallbackToCreate?: boolean;
   }
 ): Promise<SaveResponse> {
-  const record = stripGameplayEffectsForCloud(sheet);
+  const record = sheet;
+  // Gameplay-effect tags are part of the record (sdk schema allows them since 2026-12-05).
   const validation = validateCharacterRecordV1(record);
   if (!validation.ok) {
     return { ok: false, error: "validation_failed", details: validation.errors };
