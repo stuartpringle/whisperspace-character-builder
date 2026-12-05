@@ -1,4 +1,5 @@
 import { confirmLeave } from "../ui/leaveGuard";
+import { useDocumentTitle } from "../ui/useDocumentTitle";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   NPC_RULES_CHAPTER_ASSET,
@@ -122,6 +123,13 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
   // ---- single NPC -------------------------------------------------------------
   const [current, setCurrent] = useState<NpcEnvelope | null>(null);
   const [npcError, setNpcError] = useState("");
+  useDocumentTitle(
+    route.kind === "new"
+      ? "New NPC"
+      : route.kind === "list"
+        ? "Bestiary"
+        : `${current?.record.id === route.id && current.record.name ? current.record.name : "NPC"} · Bestiary`
+  );
   const routeId = route.kind === "view" || route.kind === "edit" ? route.id : "";
   useEffect(() => {
     if (route.kind === "new") setCurrent(null);

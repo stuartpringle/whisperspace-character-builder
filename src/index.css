@@ -231,6 +231,11 @@ header p {
   font-size: 0.98rem;
 }
 
+/* Revert sits apart from Save so it isn't hit by mistake. */
+.builder-title-actions .builder-title-actions-end {
+  margin-left: 24px;
+}
+
 .steps {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));

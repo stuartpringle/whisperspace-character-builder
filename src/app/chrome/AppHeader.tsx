@@ -26,6 +26,7 @@ export function AppHeader({ app, title, subtitle, builderControls = false }: { a
     setSaveError,
     openRandomWizard,
     openSaveMenu,
+    setExportMenuOpen,
   } = app;
   return (
     <header className="header cut-corner-padded">
@@ -53,14 +54,21 @@ export function AppHeader({ app, title, subtitle, builderControls = false }: { a
               <button className="ghost" onClick={() => void openSaveMenu()}>
                 Save options…
               </button>
-              <button className="ghost" onClick={openRandomWizard}>
-                Random
+              <button className="ghost" onClick={() => setExportMenuOpen(true)}>
+                Export…
               </button>
               <button className="ghost" onClick={() => setImportDialogOpen(true)}>
                 Import
               </button>
-              <button className="ghost danger" onClick={() => void resetToLastSaved()}>
-                Reset
+              <button className="ghost" onClick={openRandomWizard}>
+                Random
+              </button>
+              <button
+                className="ghost danger builder-title-actions-end"
+                onClick={() => void resetToLastSaved()}
+                title="Discard unsaved changes and go back to the last saved copy"
+              >
+                Revert to saved
               </button>
             </div>
           ) : null}

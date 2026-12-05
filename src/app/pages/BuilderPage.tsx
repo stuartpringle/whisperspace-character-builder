@@ -1,3 +1,4 @@
+import { useDocumentTitle } from "../../ui/useDocumentTitle";
 import { PrintPreviewModal } from "../chrome/PrintPreviewModal";
 import { AppHeader } from "../chrome/AppHeader";
 import { AppFooter } from "../chrome/AppFooter";
@@ -79,12 +80,15 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
     setRandomWizardStyle,
     randomWizardNanomancer,
     setRandomWizardNanomancer,
+    exportMenuOpen,
+    setExportMenuOpen,
     quickSave,
     openSaveOptions,
     executeSave,
     handleImportDrop,
     stepIssues,
   } = app;
+  useDocumentTitle(sheet.name?.trim() || "New character");
   return (
     <div className="app">
       {<AppHeader app={app} title={"Character Builder"} builderControls={true} />}
@@ -132,7 +136,7 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
         {step === "review" && <ReviewStep app={app} />}
         <div className="steps-nav in-card">
           <button className="ghost" onClick={goPrev} disabled={currentStepIndex === 0}>
-            Previous
+            Back
           </button>
           <button
             className="primary"
@@ -144,7 +148,7 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
               goNext();
             }}
           >
-            {currentStepIndex === visibleSteps.length - 1 ? "Save" : "Next"}
+            {currentStepIndex === visibleSteps.length - 1 ? "Save" : `Next: ${visibleSteps[currentStepIndex + 1]?.label}`}
           </button>
         </div>
       </section>
@@ -294,7 +298,7 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
       ) : null}
 
       {saveMenuOpen ? (
-        <Modal title="Save Character" onClose={() => setSaveMenuOpen(false)}>
+        <Modal title="Save Options" onClose={() => setSaveMenuOpen(false)}>
           <div className="stack">
             <button
               className="primary"
@@ -308,24 +312,34 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
                 void openSaveOptions("cloud");
               }}
             >
-              Save
+              {user ? "Save to your account" : "Log in to save to your account"}
             </button>
+            <p className="muted">Your account keeps characters across devices and lets you share them.</p>
             <button className="ghost" onClick={() => void openSaveOptions("local")}>
-              Save (LocalStorage)
+              Save on this device
             </button>
+            <p className="muted">Stored in this browser only; clearing site data removes it.</p>
+          </div>
+        </Modal>
+      ) : null}
+
+      {exportMenuOpen ? (
+        <Modal title="Export Character" onClose={() => setExportMenuOpen(false)}>
+          <div className="stack">
             <button className="ghost" onClick={() => downloadCharacter(sheet)}>
-              Export Whisperspace Character JSON
+              Download character file (JSON)
             </button>
+            <p className="muted">The file can be imported here again, or into the Owlbear Rodeo sheet.</p>
             <button
               className="ghost"
               disabled={!skillsData}
               onClick={() => {
                 if (!skillsData) return;
                 void openPrintPreview(sheet, derivedStats.speed);
-                setSaveMenuOpen(false);
+                setExportMenuOpen(false);
               }}
             >
-              Preview Print PDF
+              Preview printable PDF
             </button>
             <button
               className="ghost"
@@ -335,7 +349,7 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
                 void exportCharacterPdf(sheet, skillsData, { speed: derivedStats.speed });
               }}
             >
-              Export Print PDF
+              Download printable PDF
             </button>
           </div>
         </Modal>
@@ -346,7 +360,7 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
       {<AuthDialog app={app} />}
 
       {saveOptionsOpen ? (
-        <Modal title={saveTarget === "cloud" ? "Save" : "Save (LocalStorage)"} onClose={() => setSaveOptionsOpen(false)}>
+        <Modal title={saveTarget === "cloud" ? "Save to your account" : "Save on this device"} onClose={() => setSaveOptionsOpen(false)}>
           <div className="stack">
             {saveTarget === "cloud" ? (
               <div>

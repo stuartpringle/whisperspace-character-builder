@@ -1,3 +1,4 @@
+import { useDocumentTitle } from "../../ui/useDocumentTitle";
 import { AppHeader } from "../chrome/AppHeader";
 import { AppFooter } from "../chrome/AppFooter";
 import { UnsavedPrompt } from "../chrome/UnsavedPrompt";
@@ -63,6 +64,7 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
     duplicateCharacter,
     duplicatingCharacterId,
   } = app;
+  useDocumentTitle("My Characters");
 
 
 

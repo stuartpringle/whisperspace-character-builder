@@ -1,3 +1,4 @@
+import { useDocumentTitle } from "../../ui/useDocumentTitle";
 import { PrintPreviewModal } from "../chrome/PrintPreviewModal";
 import { AppHeader } from "../chrome/AppHeader";
 import { AppFooter } from "../chrome/AppFooter";
@@ -25,6 +26,7 @@ export function ViewPage({ app }: { app: BuilderApp }) {
     isWeaponEquipped,
   } = app;
   const viewName = viewSheet?.name || "Character View";
+  useDocumentTitle(viewName);
   const viewFocus = viewSheet?.learningFocus
     ? `${viewSheet.learningFocus.charAt(0).toUpperCase()}${viewSheet.learningFocus.slice(1)}`
     : "Combat";

@@ -1,3 +1,4 @@
+import { useDocumentTitle } from "../../ui/useDocumentTitle";
 import { AppHeader } from "../chrome/AppHeader";
 import { AppFooter } from "../chrome/AppFooter";
 
@@ -15,6 +16,7 @@ export function SettingsPage({ app }: { app: BuilderApp }) {
     settingsStatus,
     saveSettings,
   } = app;
+  useDocumentTitle("Settings");
   return (
     <div className="app">
       {<AppHeader app={app} title={"Settings"} />}

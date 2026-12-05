@@ -822,7 +822,7 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
               Back
             </button>
             {step < STEPS.length - 1 && (
-              <button type="button" className="ghost" onClick={() => setStep(step + 1)}>
+              <button type="button" className="primary" onClick={() => setStep(step + 1)}>
                 Next: {STEPS[step + 1]}
               </button>
             )}

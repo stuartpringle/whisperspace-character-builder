@@ -542,6 +542,7 @@ export function useBuilderApp() {
 
 
 
+  const [exportMenuOpen, setExportMenuOpen] = useState<boolean>(false);
   const visibleSteps = useMemo(
     () => STEPS.filter((s) => s.id !== "nanomancy" || nanomancyUnlocked),
     [nanomancyUnlocked]
@@ -1308,6 +1309,8 @@ export function useBuilderApp() {
     featOptions,
   });
   return {
+    exportMenuOpen,
+    setExportMenuOpen,
     stepIssues,
     setCharacterGroup,
     duplicateCharacter,
