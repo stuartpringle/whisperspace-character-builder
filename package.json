@@ -9,7 +9,8 @@
     "preview": "vite preview --host",
     "preview:render": "tsx scripts/render-print-preview.tsx",
     "preview:capture": "tsx scripts/render-print-preview.tsx",
-    "test": "tsx --test test/*.test.ts"
+    "test": "tsx --test test/*.test.ts",
+    "query:damaged-gear": "tsx scripts/damaged-gear-query.ts"
   },
   "dependencies": {
     "@whisperspace/sdk": "file:../sdk",

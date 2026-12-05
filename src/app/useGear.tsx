@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { armourFromCatalog, inventoryFromCatalog, weaponFromCatalog } from "../model/catalogGear";
 import type { AttributeKey, CharacterSheet } from "../model/character";
 import { type GearType, type GearData, type GearAcquisitionMode } from "../model/gearCatalog";
 import type { CatalogEntry } from "../ui/CatalogBrowser";
@@ -310,88 +311,10 @@ export function useGear(deps: {
 
   const addCatalogGear = (gearType: GearType, gearKey: string) => {
     if (!gearData || !gearKey) return;
-    if (gearType === "item") {
-      const entry = gearData.items.items.find((item) => item.name === gearKey);
-      if (!entry) return;
-      addInventoryItem({
-        id: crypto.randomUUID(),
-        type: "item",
-        name: entry.name,
-        quantity: 1,
-        uses: entry.uses,
-        bulk: entry.bulk,
-        effect: entry.effect,
-        cost: entry.cost,
-      }, { purchaseCost: entry.cost });
-      return;
-    }
-    if (gearType === "cyberware") {
-      const entry = gearData.cyberware.cyberware.find((item) => item.name === gearKey);
-      if (!entry) return;
-      addInventoryItem({
-        id: crypto.randomUUID(),
-        type: "cyberware",
-        name: entry.name,
-        quantity: 1,
-        tier: entry.tier,
-        installationDifficulty: entry.installationDifficulty,
-        requirements: entry.requirements,
-        physicalImpact: entry.physicalImpact,
-        bulk: entry.bulk,
-        effect: entry.effect,
-        cost: entry.cost,
-      }, { purchaseCost: entry.cost });
-      return;
-    }
-    if (gearType === "narcotics") {
-      const entry = gearData.narcotics.narcotics.find((item) => item.name === gearKey);
-      if (!entry) return;
-      addInventoryItem({
-        id: crypto.randomUUID(),
-        type: "narcotics",
-        name: entry.name,
-        quantity: 1,
-        uses: entry.uses,
-        addictionScore: entry.addictionScore,
-        legality: entry.legality,
-        bulk: entry.bulk,
-        effect: entry.effect,
-        cost: entry.cost,
-      }, { purchaseCost: entry.cost });
-      return;
-    }
-    if (gearType === "hacker_gear") {
-      if (gearKey.startsWith("rig:")) {
-        const name = gearKey.replace("rig:", "");
-        const entry = gearData.hacking.rigs.find((item) => item.name === name);
-        if (!entry) return;
-        addInventoryItem({
-          id: crypto.randomUUID(),
-          type: "hacker_gear",
-          name: entry.name,
-          quantity: 1,
-          systemTierAccess: entry.systemTierAccess,
-          maxSoftwareTier: entry.maxSoftwareTier,
-          bulk: entry.bulk,
-          cost: entry.cost,
-        }, { purchaseCost: entry.cost });
-      return;
-    }
-      if (gearKey.startsWith("software:")) {
-        const name = gearKey.replace("software:", "");
-        const entry = gearData.hacking.software.find((item) => item.name === name);
-        if (!entry) return;
-        addInventoryItem({
-          id: crypto.randomUUID(),
-          type: "hacker_gear",
-          name: entry.name,
-          quantity: 1,
-          tier: entry.tier,
-          notes: entry.notes,
-          cost: entry.cost,
-        }, { purchaseCost: entry.cost });
-      }
-    }
+    const name = gearType === "hacker_gear" ? gearKey.replace(/^(rig|software):/, "") : gearKey;
+    const entry = inventoryFromCatalog(gearData, gearType, name);
+    if (!entry) return;
+    addInventoryItem(entry, { purchaseCost: entry.cost });
   };
 
   const addCustomGear = () => {
@@ -467,20 +390,7 @@ export function useGear(deps: {
       ...sheet,
       weapons: [
         ...(sheet.weapons ?? []),
-        {
-          id: entry.id ?? crypto.randomUUID(),
-          name: entry.name,
-          skillId: entry.skillId,
-          useDC: entry.useDC,
-          damage: entry.damage,
-          range: entry.range,
-          ammo: entry.ammo,
-          bulk: entry.bulk,
-          cost: entry.cost,
-          req: entry.req,
-          damageType: entry.damageType,
-          keywords: entry.keywords,
-        },
+        weaponFromCatalog(entry),
       ],
       credits: spendCreditsForPurchase(purchaseCost),
     });
@@ -685,19 +595,7 @@ export function useGear(deps: {
     if (!entry) return;
     const purchaseCost = normalizeCost(entry.cost);
     if (!ensurePurchasable(purchaseCost, entry.name)) return;
-    const candidate = {
-      id: crypto.randomUUID(),
-      name: entry.name,
-      protection: entry.protection,
-      durability: entry.durability
-        ? { current: entry.durability, max: entry.durability }
-        : undefined,
-      bulk: entry.bulk,
-      req: entry.req,
-      cost: entry.cost,
-      special: entry.special,
-      keywords: entry.keywords,
-    };
+    const candidate = armourFromCatalog(entry);
     setGearActionError("");
     updateSheet({
       ...sheet,

@@ -2,6 +2,7 @@ import type { AttributeKey, CharacterSheet, InventoryItem, Weapon, Armour } from
 import { startingCreditsFor } from "./character";
 import type { GearData } from "./gearCatalog";
 import type { FeatOption } from "./rulesTables";
+import { armourFromCatalog, inventoryFromCatalog, weaponFromCatalog, type CatalogArmour, type CatalogWeapon } from "./catalogGear";
 import { NANOMANCY_EFFECTS, NANOMANCY_FEAT_NAME, NANOMANCY_FEAT_REQUIREMENT, NANOMANCY_FIELDS, type NanomancyField } from "@whisperspace/sdk";
 import { MAX_RANK_INHERENT, MAX_RANK_OFF_FOCUS, MAX_RANK_ON_FOCUS, type LearningFocus, type SkillsData } from "./skills";
 
@@ -169,8 +170,6 @@ const ITEM_PREFERENCES: Record<LearningFocus, string[]> = {
   vehicles: ["repair kit", "multitool", "tracker", "scanner"],
 };
 
-type CatalogWeapon = GearData["weapons"]["weapons"][number];
-type CatalogArmour = GearData["armour"]["armor"][number];
 
 export type GearPurchase = {
   /** The first weapon uses the character's best affordable weapon skill. */
@@ -283,49 +282,6 @@ export function buyStartingGear(
   return { weapons: bought, armour, items, spent: credits - left };
 }
 
-/** Catalog entries as sheet gear (fresh ids so copies stay distinct). */
-export function sheetWeapon(entry: CatalogWeapon): Weapon {
-  return {
-    id: entry.id ?? crypto.randomUUID(),
-    name: entry.name,
-    skillId: entry.skillId,
-    useDC: entry.useDC,
-    damage: entry.damage,
-    range: entry.range,
-    ammo: entry.ammo,
-    bulk: entry.bulk,
-    req: entry.req,
-    cost: entry.cost,
-    damageType: entry.damageType,
-    keywords: [...(entry.keywords ?? [])],
-  };
-}
-export function sheetArmour(entry: CatalogArmour): Armour {
-  return {
-    id: crypto.randomUUID(),
-    name: entry.name,
-    protection: entry.protection,
-    durability: { current: entry.durability, max: entry.durability },
-    bulk: entry.bulk,
-    req: entry.req,
-    cost: entry.cost,
-    special: entry.special,
-    keywords: [...(entry.keywords ?? [])],
-  };
-}
-export function sheetItem(entry: GearData["items"]["items"][number]): InventoryItem {
-  return {
-    id: crypto.randomUUID(),
-    type: "item",
-    name: entry.name,
-    quantity: 1,
-    uses: entry.uses,
-    bulk: entry.bulk,
-    effect: entry.effect,
-    cost: entry.cost,
-  };
-}
-
 /** Roll starting credits (d12 × 50 + 800) and buy gear with them; returns the sheet's gear fields. */
 export function rollGear(
   focus: LearningFocus,
@@ -336,13 +292,13 @@ export function rollGear(
   const rolled = startingCreditsFor(Math.floor(rng() * 12) + 1);
   if (!gearData) return { credits: rolled, weapons: [], armours: [], equippedArmourId: undefined, inventory: [] };
   const purchase = buyStartingGear(rolled, focus, skills, gearData, rng);
-  const armours = purchase.armour ? [sheetArmour(purchase.armour)] : [];
+  const armours = purchase.armour ? [armourFromCatalog(purchase.armour)] : [];
   return {
     credits: rolled - purchase.spent,
-    weapons: purchase.weapons.map(sheetWeapon),
+    weapons: purchase.weapons.map(weaponFromCatalog),
     armours,
     equippedArmourId: armours[0]?.id,
-    inventory: purchase.items.map(sheetItem),
+    inventory: purchase.items.map((item) => inventoryFromCatalog(gearData, "item", item.name)).filter((item) => !!item),
   };
 }
 

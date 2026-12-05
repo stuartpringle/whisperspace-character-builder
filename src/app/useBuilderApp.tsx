@@ -1,4 +1,5 @@
 import { useSave } from "./useSave";
+import { repairResetGear } from "../model/gearRepair";
 import { useRulesData } from "./useRulesData";
 import { useCharacterList } from "./useCharacterList";
 import { useRandomCharacter } from "./useRandomCharacter";
@@ -961,6 +962,25 @@ export function useBuilderApp() {
     fetchSession,
     applyEditorAction,
   });
+
+  // Gear damaged by the old reload bug: refilled from the catalog once per opened character and
+  // left unsaved, so the player sees what changed and saves to keep it.
+  const gearRepairCheckedRef = useRef("");
+  useEffect(() => {
+    if (!gearData || gearRepairCheckedRef.current === sheet.id) return;
+    gearRepairCheckedRef.current = sheet.id;
+    const { sheet: repaired, repairs } = repairResetGear(sheet, gearData);
+    if (!repairs.length) return;
+    setSheet(repaired);
+    setSaveStatus(
+      `restored catalog stats for ${repairs.map((r) => r.name).join(", ")} (reset by an old bug). Save to keep the fix.`
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gearData, sheet.id]);
+  const shownViewSheet = useMemo(
+    () => (viewSheet && gearData ? repairResetGear(viewSheet, gearData).sheet : viewSheet),
+    [viewSheet, gearData]
+  );
   const beginEditorAction = (action: EditorAction) => {
     if (isDirty) {
       setPendingEditorAction(action);
@@ -1427,7 +1447,7 @@ export function useBuilderApp() {
     setSettingsLandingPage,
     settingsStatus,
     viewId,
-    viewSheet,
+    viewSheet: shownViewSheet,
     viewError,
     viewExportOpen,
     setViewExportOpen,
