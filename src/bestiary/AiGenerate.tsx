@@ -6,6 +6,7 @@ import {
   NPC_TYPE_LABELS,
   type NpcGenerateInput,
   type NpcGenerateJob,
+  type NpcGenerateNaming,
   type NpcGenerateQuestion,
   type NpcGenerateRole,
   type NpcTier,
@@ -26,6 +27,7 @@ type Form = {
   description: string;
   allowQuestions: boolean;
   role: NpcGenerateRole;
+  naming: NpcGenerateNaming;
   whisperTouched: "auto" | "yes" | "no";
   faction: string;
   name: string;
@@ -40,6 +42,7 @@ const EMPTY_FORM: Form = {
   description: "",
   allowQuestions: true,
   role: "auto",
+  naming: "auto",
   whisperTouched: "auto",
   faction: "",
   name: "",
@@ -60,6 +63,7 @@ function inputFromForm(form: Form): NpcGenerateInput {
     description: form.description.trim() || undefined,
     allowQuestions: form.allowQuestions,
     role: form.role,
+    naming: form.naming,
     whisperTouched: form.whisperTouched === "auto" ? null : form.whisperTouched === "yes",
     faction: form.faction.trim() || undefined,
     name: form.tiers.length <= 1 ? form.name.trim() || undefined : undefined,
@@ -224,6 +228,14 @@ export function AiGenerateDialog({ client, onClose, onSaved, onOpen }: Props) {
             <select id="ai-type" value={form.type} onChange={(e) => patch({ type: e.target.value as Form["type"] })}>
               <option value="random">Random</option>
               {NPC_TYPES.map((t) => <option key={t} value={t}>{NPC_TYPE_LABELS[t]}</option>)}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="ai-naming">Names</label>
+            <select id="ai-naming" value={form.naming} onChange={(e) => patch({ naming: e.target.value as NpcGenerateNaming })}>
+              <option value="auto">AI decides (generic grunts, named leaders)</option>
+              <option value="named">Named individuals</option>
+              <option value="generic">Generic (e.g. Claims Authority Thug)</option>
             </select>
           </div>
           <fieldset className="ai-gen-tiers">
