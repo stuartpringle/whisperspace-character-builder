@@ -1,0 +1,175 @@
+{
+  "cyberware": [
+    {
+      "name": "Reflex Booster",
+      "tier": 1,
+      "effect": "Once per round, gain +1 bonus die to an Evade check.",
+      "installationDifficulty": 2,
+      "requirements": "REF 1",
+      "physicalImpact": "Minor; spine",
+      "cost": 4000
+    },
+    {
+      "name": "Targeting Link",
+      "tier": 1,
+      "effect": "Once per round, ignore 1 level of cover when attacking an enemy you can see.",
+      "installationDifficulty": 2,
+      "requirements": "-",
+      "physicalImpact": "Medium; eyes",
+      "cost": 6000
+    },
+    {
+      "name": "Low-Light Optics",
+      "tier": 1,
+      "effect": "Ignore penalty dice caused by darkness within medium range.",
+      "installationDifficulty": 1,
+      "requirements": "-",
+      "physicalImpact": "Medium; eyes",
+      "cost": 4000
+    },
+    {
+      "name": "EMP Shielding",
+      "tier": 1,
+      "effect": "Activate as a reaction before being affected by incoming EMP. The EMP has no effect on installed cyberware.\n\nOnce activated, EMP Shielding cannot be reactivated for 10 minutes.",
+      "installationDifficulty": 2,
+      "requirements": "MENT 1",
+      "physicalImpact": "None; torso",
+      "cost": 5500
+    },
+    {
+      "name": "Metabolic Filter",
+      "tier": 1,
+      "effect": "Gain +1 bonus die on checks to resist toxins or narcotics.",
+      "installationDifficulty": 1,
+      "requirements": "PHYS 1",
+      "physicalImpact": "Minor; liver",
+      "cost": 2000
+    },
+    {
+      "name": "Internal Communicator",
+      "tier": 1,
+      "effect": "Gain the ability to send and receive messages mentally just as if you were using a regular comms device.",
+      "installationDifficulty": 0,
+      "requirements": "-",
+      "physicalImpact": "Medium; jaw, ear",
+      "cost": 2500
+    },
+    {
+      "name": "Skull Popper",
+      "tier": 1,
+      "effect": "Highly illegal; when installed, is given a mandate such as “don’t go to the police”. If the host violates this mandate, the Skull Popper explodes, killing the host. The more specific the mandate, the better the implant functions. A Skull Popper boots automatically when installation is completed and cannot be voluntarily shut down. If it is forced to shut down or reduced to 0 durability, roll 1d12. On a result of 1-9, it detonates.",
+      "installationDifficulty": 2,
+      "requirements": "-",
+      "physicalImpact": "None; brain",
+      "cost": 12000
+    },
+    {
+      "name": "Databank",
+      "tier": 2,
+      "effect": "You gain an internal information storage device. You may store information upon it (thinking you want to record what you see, for example), and access information from it at will. You may also load external information onto it, though the GM determines how long that takes and how much may be stored on it.",
+      "installationDifficulty": 2,
+      "requirements": "MENT 1",
+      "physicalImpact": "Medium; cranium",
+      "cost": 7500
+    },
+    {
+      "name": "Invisible Databank",
+      "tier": 2,
+      "effect": "You gain an internal information storage device. You may store information upon it (thinking you want to record what you see, for example), and access information from it at will. This device cannot be seen or accessed externally without removing it and is shielded to avoid electronic detection.",
+      "installationDifficulty": 3,
+      "requirements": "-",
+      "physicalImpact": "None; cranium",
+      "cost": 15000
+    },
+    {
+      "name": "Neural Accelerator",
+      "tier": 2,
+      "effect": "Once per day, activate to gain 3 additional actions on your turn. At the end of your turn, gain +2 stress.",
+      "installationDifficulty": 4,
+      "requirements": "MENT 2",
+      "physicalImpact": "Obvious; spine",
+      "cost": 10000
+    },
+    {
+      "name": "Reaction Governor Matrix",
+      "tier": 2,
+      "effect": "Gain +1 reaction per round.",
+      "installationDifficulty": 2,
+      "requirements": "REF 2",
+      "physicalImpact": "None; brain",
+      "cost": 8000
+    },
+    {
+      "name": "Threat Awareness Suite",
+      "tier": 2,
+      "effect": "Gain +1 bonus die to Observe or Instinct checks to detect ambushes or imminent danger. Additionally, you may not be Surprised.",
+      "installationDifficulty": 2,
+      "requirements": "-",
+      "physicalImpact": "None; brain",
+      "cost": 5500
+    },
+    {
+      "name": "Synthetic Musculature",
+      "tier": 2,
+      "effect": "Gain +1 bonus die on Powerlift or Athletics checks involving lifting, pushing, or breaking objects. Unarmed attacks gain +1 damage.",
+      "installationDifficulty": 4,
+      "requirements": "PHYS 3",
+      "physicalImpact": "Obvious; arms, legs, torso",
+      "cost": 10000
+    },
+    {
+      "name": "Stability Gyros",
+      "tier": 2,
+      "effect": "Ignore penalty dice from unstable environments (moving vehicles, zero-G, poor footing)",
+      "installationDifficulty": 2,
+      "requirements": "REF 2",
+      "physicalImpact": "Minor; ear",
+      "cost": 6000
+    },
+    {
+      "name": "Adrenal Boost",
+      "tier": 2,
+      "effect": "Activate to ignore stress penalties for 1 round. At the end of this round, take 1 damage.",
+      "installationDifficulty": 2,
+      "requirements": "PHYS 1",
+      "physicalImpact": "None; adrenal glands",
+      "cost": 5000
+    },
+    {
+      "name": "Mantis Claws (retractable)",
+      "tier": 3,
+      "effect": "Activating the claws extends them from your arms. They then remain extended until they are activated again, which retracts them.\n\nWhile extended, gain: PHYS unarmed attacks deal damage equal to your PHYS + 2 and have Shredding (2). REF unarmed attacks deal damage equal to half your REF (rounded up) + 1, and have Piercing (2). Additionally, gain +1 bonus die to climbing related checks.\n\nWhile shut down, the claws cannot be extended or retracted. If already extended, attacks with them use your normal unarmed damage. They do not gain any special traits. The climbing bonus remains while the claws are extended.\n\nAttacks made with Mantis Claws always deal Blade type damage.",
+      "installationDifficulty": 3,
+      "requirements": "REF 2 or PHYS 2",
+      "physicalImpact": "Obvious; forearms and hands",
+      "cost": 10000
+    },
+    {
+      "name": "Neuro Regulator",
+      "tier": 3,
+      "effect": "Ignore up to 3 stress per day from up to 3 sources of stress. Make all SOC based rolls with +1 penalty die.",
+      "installationDifficulty": 3,
+      "requirements": "MENT 2",
+      "physicalImpact": "None; brain",
+      "cost": 12000
+    },
+    {
+      "name": "Synthetic Antibodies",
+      "tier": 3,
+      "effect": "Become immune to nanites targeting your body (including positive effects). Does not stop things from being thrown at you with nanites.",
+      "installationDifficulty": 4,
+      "requirements": "PHYS 1 and MENT 1",
+      "physicalImpact": "Minor; nervous system",
+      "cost": 17500
+    },
+    {
+      "name": "Bio-Stabilizer",
+      "tier": 3,
+      "effect": "When you would take a Moderate or Heavy wound, roll Cybernetics (DC8).\nThis effect may only trigger once per instance of damage.",
+      "installationDifficulty": 4,
+      "requirements": "-",
+      "physicalImpact": "Medium; chest and back",
+      "cost": 15000
+    }
+  ]
+}

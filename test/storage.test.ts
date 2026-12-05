@@ -80,3 +80,17 @@ test("old compacted saves get catalog stats and inventory types back", () => {
   assert.equal(back.inventory[1].type, "item");
   assert.equal(back.inventory[1].quantity, 2);
 });
+
+test("skill points survive storage whatever the new-character default is", () => {
+  for (const points of [0, 30, 55]) {
+    const sheet = { ...sampleSheet(), skillPoints: points };
+    const back = hydrateCharacterForStorage(JSON.parse(JSON.stringify(compactCharacterForStorage(sheet))));
+    assert.equal(back?.skillPoints, points);
+  }
+});
+
+test("records stored without skill points (saved as 0 before the default changed) stay 0", () => {
+  const stored = compactCharacterForStorage({ ...sampleSheet(), skillPoints: 0 }) as Record<string, unknown>;
+  assert.equal("skillPoints" in stored, false);
+  assert.equal(hydrateCharacterForStorage(JSON.parse(JSON.stringify(stored)))?.skillPoints, 0);
+});

@@ -213,6 +213,9 @@ function getCharacterStorageTemplate(): CharacterSheet {
   return {
     ...base,
     id: "",
+    // Stored records leave out fields equal to this template, so it must not change when
+    // new-character defaults do (a saved 0 would come back as the new default).
+    skillPoints: 0,
     createdAt: "",
     updatedAt: "",
   };

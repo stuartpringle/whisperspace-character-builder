@@ -5,6 +5,7 @@ import { UnsavedPrompt } from "../chrome/UnsavedPrompt";
 import { AuthDialog } from "../chrome/AuthDialog";
 import { Modal } from "../../ui/Modal";
 import { type LearningFocus } from "../../model/skills";
+import { SKILL_STYLES, spentOn, type SkillStyle } from "../../model/randomCharacter";
 import { downloadCharacter, exportCharacterPdf } from "../../storage/transfer";
 import type { BuilderApp } from "../useBuilderApp";
 import { OriginStep } from "../steps/OriginStep";
@@ -67,7 +68,13 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
     goPrev,
     adjustSkillPoints,
     adjustCredits,
-    generateRandomCharacter,
+    rollRandomPreview,
+    skillLabelById,
+    acceptRandomPreview,
+    randomPreview,
+    setRandomPreview,
+    randomWizardStyle,
+    setRandomWizardStyle,
     quickSave,
     openSaveOptions,
     executeSave,
@@ -142,14 +149,11 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
       {<AppFooter app={app} />}
 
       {randomWizardOpen ? (
-        <Modal title="Random Character Wizard" onClose={() => setRandomWizardOpen(false)}>
-          <p className="muted">
-            Generate a full draft character from skill budget + learning focus.
-          </p>
+        <Modal title="Random Character" onClose={() => setRandomWizardOpen(false)}>
           <div className="grid two">
             <div>
-              <label>Skill Points To Spend</label>
-              <input aria-label="Skill Points To Spend"
+              <label htmlFor="random-points">Skill points</label>
+              <input id="random-points"
                 type="number"
                 min={0}
                 value={randomWizardSkillPoints}
@@ -157,8 +161,8 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
               />
             </div>
             <div>
-              <label>Learning Focus</label>
-              <select aria-label="Learning Focus"
+              <label htmlFor="random-focus">Learning focus</label>
+              <select id="random-focus"
                 value={randomWizardFocus}
                 onChange={(event) => setRandomWizardFocus(event.target.value as LearningFocus)}
               >
@@ -167,19 +171,82 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
                 <option value="vehicles">Vehicles</option>
               </select>
             </div>
+            <div>
+              <label htmlFor="random-style">Skill style</label>
+              <select id="random-style"
+                value={randomWizardStyle}
+                onChange={(event) => setRandomWizardStyle(event.target.value as SkillStyle)}
+              >
+                {SKILL_STYLES.map((style) => (
+                  <option key={style.id} value={style.id}>{style.label}</option>
+                ))}
+              </select>
+              <p className="muted">{SKILL_STYLES.find((style) => style.id === randomWizardStyle)?.hint}</p>
+            </div>
           </div>
           <p className="muted">
-            Focused skills receive most of the points. Inherent skills are also weighted by focus
-            (for example, combat favors PHYS/REF, education favors MENT).
+            Gear is bought with the rolled starting credits: a weapon and armour for everyone
+            (combat characters aim for better kit), plus a useful item if credits remain.
           </p>
           {randomWizardError ? <p className="error">{randomWizardError}</p> : null}
+          {randomPreview ? (
+            <section className="random-preview" aria-label="Preview">
+              <div className="random-preview-row">
+                <div>
+                  <strong>{randomPreview.name}</strong>
+                  <div className="muted">{randomPreview.background}</div>
+                  <div className="muted">Motivation: {randomPreview.motivation}</div>
+                </div>
+                <div className="inline wrap">
+                  <button className="ghost" onClick={() => rollRandomPreview("name")}>Reroll name</button>
+                  <button className="ghost" onClick={() => rollRandomPreview("story")}>Reroll story</button>
+                </div>
+              </div>
+              <div className="random-preview-row">
+                <div>
+                  <strong>Skills</strong>{" "}
+                  <span className="muted">
+                    ({spentOn(randomPreview.skills)} of {randomPreview.skillPoints} points
+                    {" · "}PHYS {randomPreview.attributes.phys} REF {randomPreview.attributes.ref}
+                    {" "}SOC {randomPreview.attributes.soc} MENT {randomPreview.attributes.ment})
+                  </span>
+                  <div>
+                    {Object.entries(randomPreview.skills)
+                      .sort((x, y) => y[1] - x[1])
+                      .map(([id, rank]) => `${skillLabelById[id] ?? id} ${rank}`)
+                      .join(", ") || "None"}
+                  </div>
+                </div>
+                <button className="ghost" onClick={() => rollRandomPreview("skills")}>Reroll skills</button>
+              </div>
+              <div className="random-preview-row">
+                <div>
+                  <strong>Gear</strong>{" "}
+                  <span className="muted">({randomPreview.credits} cr left)</span>
+                  <div>
+                    {[
+                      ...randomPreview.weapons.map((w) => `${w.name} (${w.cost ?? 0} cr)`),
+                      ...(randomPreview.armours ?? []).map((a) => `${a.name} (${a.cost ?? 0} cr)`),
+                      ...randomPreview.inventory.map((i) => `${i.name} (${i.cost ?? 0} cr)`),
+                    ].join(", ") || "None"}
+                  </div>
+                </div>
+                <button className="ghost" onClick={() => rollRandomPreview("gear")}>Reroll gear</button>
+              </div>
+            </section>
+          ) : null}
           <div className="inline wrap">
             <button className="ghost" onClick={() => setRandomWizardOpen(false)}>
               Cancel
             </button>
-            <button className="primary" onClick={generateRandomCharacter}>
-              Generate Character
+            <button className={randomPreview ? "ghost" : "primary"} onClick={() => rollRandomPreview("all")}>
+              {randomPreview ? "Reroll everything" : "Roll character"}
             </button>
+            {randomPreview ? (
+              <button className="primary" onClick={acceptRandomPreview}>
+                Use this character
+              </button>
+            ) : null}
           </div>
         </Modal>
       ) : null}

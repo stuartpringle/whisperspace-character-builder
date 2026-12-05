@@ -1,0 +1,276 @@
+{
+  "weapons": [
+    {
+      "id": "pistol",
+      "name": "Pistol",
+      "skillId": "weapons_light",
+      "useDC": 7,
+      "damage": 2,
+      "range": "Med",
+      "ammo": 10,
+      "bulk": 1,
+      "cost": 500,
+      "damageType": "Ballistic"
+    },
+    {
+      "id": "toxic_spike",
+      "name": "Toxic Spike",
+      "skillId": "weapons_light",
+      "useDC": 10,
+      "damage": 3,
+      "range": "Near",
+      "ammo": 1,
+      "bulk": 1,
+      "cost": 750,
+      "keywords": [
+        "Toxin (Prax)"
+      ],
+      "damageType": "Blade"
+    },
+    {
+      "id": "boom_stick",
+      "name": "Boom Stick",
+      "skillId": "weapons_light",
+      "useDC": 8,
+      "damage": 1,
+      "range": "Near",
+      "ammo": 2,
+      "bulk": 2,
+      "cost": 600,
+      "keywords": [
+        "Point Blank (3)"
+      ],
+      "damageType": "Ballistic"
+    },
+    {
+      "id": "compact_smg",
+      "name": "Compact SMG",
+      "skillId": "weapons_light",
+      "useDC": 7,
+      "damage": 2,
+      "range": "Near",
+      "ammo": 6,
+      "bulk": 2,
+      "cost": 800,
+      "keywords": [
+        "Automatic"
+      ],
+      "damageType": "Ballistic"
+    },
+    {
+      "id": "smg",
+      "name": "SMG",
+      "skillId": "weapons_medium",
+      "useDC": 7,
+      "damage": 3,
+      "range": "Med",
+      "ammo": 9,
+      "bulk": 2,
+      "cost": 1000,
+      "keywords": [
+        "Automatic"
+      ],
+      "damageType": "Ballistic"
+    },
+    {
+      "id": "photon_rifle",
+      "name": "Photon Rifle",
+      "skillId": "weapons_medium",
+      "useDC": 8,
+      "damage": 5,
+      "range": "Long",
+      "ammo": 6,
+      "bulk": 3,
+      "cost": 5000,
+      "keywords": [
+        "Two-Handed"
+      ],
+      "damageType": "Energy"
+    },
+    {
+      "id": "rifle",
+      "name": "Rifle",
+      "skillId": "weapons_medium",
+      "useDC": 8,
+      "damage": 2,
+      "range": "Long",
+      "ammo": 4,
+      "bulk": 3,
+      "cost": 1000,
+      "keywords": [
+        "Two-Handed",
+        "Piercing (1)"
+      ],
+      "damageType": "Ballistic"
+    },
+    {
+      "id": "shotgun",
+      "name": "Shotgun",
+      "skillId": "weapons_medium",
+      "useDC": 8,
+      "damage": 3,
+      "range": "Near",
+      "ammo": 4,
+      "bulk": 3,
+      "cost": 800,
+      "keywords": [
+        "Two-Handed",
+        "Point Blank (2)",
+        "Shredding (1)",
+        "Req. (PHYS 1)"
+      ],
+      "damageType": "Ballistic"
+    },
+    {
+      "id": "heavy_rifle",
+      "name": "Heavy Rifle",
+      "skillId": "weapons_heavy",
+      "useDC": 8,
+      "damage": 4,
+      "range": "Long",
+      "ammo": 8,
+      "bulk": 4,
+      "cost": 3000,
+      "keywords": [
+        "Two-Handed",
+        "Piercing (1)"
+      ],
+      "damageType": "Ballistic"
+    },
+    {
+      "id": "gauss_cannon",
+      "name": "Gauss Cannon",
+      "skillId": "weapons_heavy",
+      "useDC": 7,
+      "damage": 4,
+      "range": "Med",
+      "ammo": 20,
+      "bulk": 5,
+      "cost": 2500,
+      "keywords": [
+        "Two-Handed",
+        "Slow Load",
+        "Automatic",
+        "Req. (PHYS 2)"
+      ],
+      "damageType": "Ballistic"
+    },
+    {
+      "id": "grenade_launcher",
+      "name": "Grenade Launcher",
+      "skillId": "weapons_heavy",
+      "useDC": 8,
+      "damage": 3,
+      "range": "Med",
+      "ammo": 1,
+      "bulk": 4,
+      "cost": 3000,
+      "keywords": [
+        "Two-Handed",
+        "Slow Load",
+        "Grenade",
+        "Req. (PHYS 2)"
+      ]
+    },
+    {
+      "id": "magneton_cannon",
+      "name": "Magneton Cannon",
+      "skillId": "weapons_exotic",
+      "useDC": 5,
+      "damage": 2,
+      "range": "Near",
+      "ammo": 5,
+      "bulk": 2,
+      "cost": 8000,
+      "keywords": [
+        "Area (melee)",
+        "Two-Handed",
+        "Slow Load",
+        "Shredding (3)",
+        "Req. (PHYS 1)"
+      ],
+      "damageType": "Energy"
+    },
+    {
+      "id": "tesla_rifle",
+      "name": "Tesla Rifle",
+      "skillId": "weapons_exotic",
+      "useDC": 8,
+      "damage": 5,
+      "range": "Med",
+      "ammo": 6,
+      "bulk": 2,
+      "cost": 6000,
+      "keywords": [
+        "Two-Handed",
+        "Stun (2)",
+        "Crit (Stun (1))"
+      ],
+      "damageType": "Energy"
+    },
+    {
+      "id": "stun_baton",
+      "name": "Stun Baton",
+      "skillId": "melee_weapons",
+      "useDC": 6,
+      "damage": 0,
+      "range": "Melee",
+      "ammo": 0,
+      "bulk": 1,
+      "cost": 450,
+      "keywords": [
+        "Stun (1)",
+        "Crit (Stun (1))",
+        "Nonlethal"
+      ],
+      "damageType": "Energy"
+    },
+    {
+      "id": "switchblade",
+      "name": "Switchblade",
+      "skillId": "melee_weapons",
+      "useDC": 9,
+      "damage": 2,
+      "range": "Melee",
+      "ammo": 0,
+      "bulk": 1,
+      "cost": 150,
+      "keywords": [
+        "Thrown"
+      ],
+      "damageType": "Blade"
+    },
+    {
+      "id": "fusion_blade",
+      "name": "Fusion Blade",
+      "skillId": "melee_weapons",
+      "useDC": 8,
+      "damage": 3,
+      "range": "Melee",
+      "ammo": 0,
+      "bulk": 2,
+      "cost": 1200,
+      "keywords": [
+        "Piercing (2)",
+        "Req. (REF 2)"
+      ],
+      "damageType": "Blade"
+    },
+    {
+      "id": "rocket_maul",
+      "name": "Rocket Maul",
+      "skillId": "melee_weapons",
+      "useDC": 10,
+      "damage": 6,
+      "range": "Melee",
+      "ammo": 2,
+      "bulk": 3,
+      "cost": 2500,
+      "keywords": [
+        "Two-Handed",
+        "Req. (PHYS 3)"
+      ],
+      "damageType": "Explosive"
+    }
+  ]
+}

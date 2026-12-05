@@ -132,6 +132,9 @@ export type BuilderStep =
   | "equipment"
   | "review";
 
+/** Skill points a new character starts with (the rules' "typical starting character"). */
+export const DEFAULT_SKILL_POINTS = 30;
+
 export function createBlankCharacter(): CharacterSheet {
   const now = new Date().toISOString();
   return {
@@ -147,7 +150,7 @@ export function createBlankCharacter(): CharacterSheet {
     },
     skills: {},
     learningFocus: undefined,
-    skillPoints: 0,
+    skillPoints: DEFAULT_SKILL_POINTS,
     stress: { current: 0, cuf: 0, cufLoss: 0 },
     wounds: { light: 0, moderate: 0, heavy: 0 },
     weapons: [],

@@ -2256,3 +2256,26 @@ input:checked + .slider:before {
     justify-content: flex-start;
   }
 }
+
+/* Random character wizard preview */
+.random-preview {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0.75rem 0;
+  padding: 0.75rem;
+  border: 1px solid var(--border, rgba(127, 127, 127, 0.35));
+  border-radius: 8px;
+}
+.random-preview-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+.random-preview-row > button,
+.random-preview-row > .inline {
+  flex-shrink: 0;
+}
+@media (max-width: 600px) {
+  .random-preview-row { flex-direction: column; }
+}
