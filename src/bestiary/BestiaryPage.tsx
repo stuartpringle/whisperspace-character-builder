@@ -1,3 +1,4 @@
+import { confirmLeave } from "../ui/leaveGuard";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   NPC_RULES_CHAPTER_ASSET,
@@ -55,6 +56,7 @@ const VISIBILITY_BADGE: Record<string, string> = { official: "Official", public:
 export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.pathname));
   const go = useCallback((path: string) => {
+    if (!confirmLeave()) return;
     window.history.pushState({}, "", path);
     setRoute(parseRoute(path));
     window.scrollTo(0, 0);

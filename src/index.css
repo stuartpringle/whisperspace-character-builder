@@ -2069,3 +2069,7 @@ input:checked + .slider:before {
 .local-save-row .spacer {
   flex: 1;
 }
+
+.builder-step-card:focus {
+  outline: none;
+}

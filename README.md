@@ -288,10 +288,12 @@ bash scripts/check-mcp.sh
 - Some storage helpers also support bearer token usage from `localStorage.ws_character_api_key` for API-style calls.
 - OAuth entrypoint used by UI: `${VITE_CHARACTER_API_BASE}/auth/oauth/google`.
 - If unauthenticated users click `Save`, the auth modal opens first, then returns to save options/menu after successful login/signup.
-- Save now follows staged flow:
-  - Save menu (`Save`, `Save (LocalStorage)`, `Export (JSON)`).
-  - If `Save` is clicked while logged out, auth modal opens first.
-  - Save options open in a dedicated modal per target.
+- Save: the header `Save` button (and `Save` on the last step) saves to the account in one click with the character's remembered visibility and stays on the page (status line links to the sheet). Logged out, it opens the save menu instead.
+- `Save options…` opens the menu (`Save`, `Save (LocalStorage)`, `Export (JSON)`, PDF), whose per-target options modal offers visibility and "Save as new character".
+- The builder step is in the URL (`/?step=equipment`); moving between steps adds history entries, so Back returns to the previous step.
+- Feats: the Feats step lists the feats from the rules (`archetypes-and-feats` table, parsed in `src/model/rulesTables.ts`) plus custom entry. The Archetype step is intentionally blank until archetypes are written.
+- Random and Import ask before replacing a character with unsaved changes; Reset restores this character's saved copy (cloud, then device) and only blanks a never-saved character.
+- NPC editor: unsaved changes are guarded on Back, in-app links and tab close (`src/ui/leaveGuard.ts`).
 
 ## Integration Gotchas
 - Rules/skills/gear data are cached in `localStorage`; UI can run in cached/offline mode with stale data.

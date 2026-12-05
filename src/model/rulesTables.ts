@@ -1,0 +1,56 @@
+// Character-creation tables read from the rules API's rules.json (chapters of paragraphs and
+// tables): backgrounds, motivations and the feat list.
+
+export type BackgroundOption = { name: string; description: string };
+export type MotivationOption = { name: string };
+export type FeatOption = { category: string; name: string; requirement: string; description: string };
+
+export type RulesTables = {
+  backgrounds: BackgroundOption[];
+  motivations: MotivationOption[];
+  feats: FeatOption[];
+};
+
+type Cell = { text?: string } | undefined;
+const cellText = (cell: Cell) => cell?.text?.trim() ?? "";
+
+export function parseRulesTables(data: unknown): RulesTables {
+  const out: RulesTables = { backgrounds: [], motivations: [], feats: [] };
+  const walk = (node: unknown): void => {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) {
+      node.forEach(walk);
+      return;
+    }
+    const block = node as { type?: string; rows?: unknown };
+    if (block.type === "table" && Array.isArray(block.rows)) {
+      const rows = block.rows as Cell[][];
+      const headerCells = (rows[0] ?? []).map((cell) => cellText(cell).toLowerCase());
+      const header = headerCells.join("|");
+      if (header.includes("backgrounds")) {
+        for (const row of rows.slice(2)) {
+          const name = cellText(row?.[1]);
+          if (name) out.backgrounds.push({ name, description: cellText(row?.[2]) });
+        }
+      }
+      if (header.includes("motivations")) {
+        for (const row of rows.slice(2)) {
+          const name = cellText(row?.[1]);
+          if (name && !name.toLowerCase().startsWith("roll twice")) out.motivations.push({ name });
+        }
+      }
+      if (headerCells[0] === "category" && headerCells[1] === "feat name") {
+        // Category is only written on the first row of each group; unnamed rows are placeholders.
+        let category = "";
+        for (const row of rows.slice(1)) {
+          category = cellText(row?.[0]) || category;
+          const name = cellText(row?.[1]);
+          if (name) out.feats.push({ category, name, requirement: cellText(row?.[2]), description: cellText(row?.[3]) });
+        }
+      }
+    }
+    Object.values(node).forEach(walk);
+  };
+  walk(data);
+  return out;
+}

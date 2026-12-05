@@ -37,6 +37,7 @@ import { csrfToken, describeNpcError, type PlatformClient } from "./client";
 import { canBeWhisperTouched, cleanNpc, npcFingerprint } from "./draft";
 import { NpcStatBlock } from "./StatBlock";
 import { HouseStyleEditor, describeImageJob, useNpcAiImages } from "./AiImages";
+import { confirmLeave, setLeaveGuard } from "../ui/leaveGuard";
 
 const STEPS = ["Basics", "Competencies", "Attacks & Armour", "Specials & Tactics", "Images & Save"] as const;
 
@@ -189,8 +190,11 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
     setNpc((prev) => ({ ...prev, images: result.data.record.images, updatedAt: result.data.record.updatedAt }));
   };
 
+  // While there are unsaved changes, leaving (Back, header links, Cancel, closing the tab) asks first.
+  useEffect(() => (dirty ? setLeaveGuard("Discard unsaved changes to this NPC?") : undefined), [dirty]);
+
   const close = () => {
-    if (dirty && !window.confirm("Discard unsaved changes to this NPC?")) return;
+    if (!confirmLeave()) return;
     onClose();
   };
 

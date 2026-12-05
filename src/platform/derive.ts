@@ -107,7 +107,19 @@ export type DerivedCharacterStats = {
   cuf: number;
   speed: number;
   capacity: number;
+  /** Rank changes per skill id from gear, feats and other gameplay effects. */
+  skillDeltas: Record<string, number>;
 };
+
+function readSkillDeltas(payload: unknown): Record<string, number> {
+  const skills = (payload as { gameplayDeltas?: { skills?: unknown } } | null)?.gameplayDeltas?.skills;
+  if (!skills || typeof skills !== "object" || Array.isArray(skills)) return {};
+  return Object.fromEntries(
+    Object.entries(skills as Record<string, unknown>).filter(
+      (entry): entry is [string, number] => typeof entry[1] === "number" && Number.isFinite(entry[1]) && entry[1] !== 0
+    )
+  );
+}
 
 export async function deriveCharacterStats(
   platformClient: PlatformClient,
@@ -174,5 +186,6 @@ export async function deriveCharacterStats(
     cuf: cufPayloadTyped.cuf ?? cufPayloadTyped.coolUnderFire ?? sheet.stress.cuf,
     speed: speedPayload.speed ?? fallback?.speed ?? 0,
     capacity: capacityPayload.carryingCapacity ?? capacityPayload.capacity ?? fallback?.capacity ?? 0,
+    skillDeltas: readSkillDeltas(attrsPayload),
   };
 }

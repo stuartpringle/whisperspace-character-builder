@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { confirmLeave } from "./ui/leaveGuard";
+import { parseRulesTables, type BackgroundOption, type FeatOption, type MotivationOption } from "./model/rulesTables";
 import { BESTIARY_PATH, BestiaryPage } from "./bestiary/BestiaryPage";
 import { createPlatformClient } from "@whisperspace/sdk/platform-client";
  
@@ -12,6 +14,7 @@ import {
   loadDraft,
   loadLastSaved,
   loadLocalSaves,
+  cloudRevision,
   rememberCloudRevision,
   saveDraft,
   saveLastSaved,
@@ -268,14 +271,6 @@ type WeaponKeywordsData = {
   keywords: Array<{ name?: string; description?: string }>;
 };
 
-type BackgroundOption = {
-  name: string;
-  description: string;
-};
-
-type MotivationOption = {
-  name: string;
-};
 
 type AuthUser = { id: string; email: string; isAdmin?: boolean };
 type SaveTarget = "cloud" | "local";
@@ -326,6 +321,20 @@ const MAX_RANK_INHERENT = 5;
 const MAX_RANK_ON_FOCUS = 5;
 const MAX_RANK_OFF_FOCUS = 2;
 const STEP_KEY = "ws_builder_step";
+/** The builder keeps its step in the URL (`/?step=equipment`), so refresh, links and Back work. */
+const STEP_PARAM = "step";
+
+function isBuilderStep(value: unknown): value is BuilderStep {
+  return STEPS.some((s) => s.id === value);
+}
+
+/** The step named in the URL, else the last one used in this browser, else Origin. */
+function initialBuilderStep(): BuilderStep {
+  const fromUrl = new URLSearchParams(window.location.search).get(STEP_PARAM);
+  if (isBuilderStep(fromUrl)) return fromUrl;
+  const saved = localStorage.getItem(STEP_KEY);
+  return isBuilderStep(saved) ? saved : "origin";
+}
 const CHARACTER_VISIBILITY_PREFS_KEY = "ws_character_visibility_preferences_v1";
 const CHARACTER_GROUPS_KEY = "ws_character_groups_v1";
 const SHARED_NAV_SRC = "https://whisperspace.com/nav/main-menu.v1.json";
@@ -536,7 +545,10 @@ export default function App() {
     [apiBase, calcBase, rulesBase]
   );
   const [sheet, setSheet] = useState<CharacterSheet>(() => loadDraft() ?? createBlankCharacter());
-  const [step, setStep] = useState<BuilderStep>("origin");
+  const [step, setStep] = useState<BuilderStep>(initialBuilderStep);
+  /** Set by goToStep so the next URL update adds a history entry (Back = previous step). */
+  const stepPushRef = useRef(false);
+  const stepCardRef = useRef<HTMLElement | null>(null);
   const nanomancyUnlocked = useMemo(() => hasNanomancyFeat(sheet), [sheet]);
   const [nanomancyNetDice, setNanomancyNetDice] = useState<-2 | -1 | 0 | 1 | 2>(0);
   const [nanomancyEffectsKnown, setNanomancyEffectsKnown] = useState<number>(2);
@@ -550,6 +562,8 @@ export default function App() {
   const [importError, setImportError] = useState<string>("");
   const [saveStatus, setSaveStatus] = useState<string>("");
   const [conflictSheet, setConflictSheet] = useState<CharacterSheet | null>(null);
+  /** Id of the character last saved to the account, for the "View character sheet" link. */
+  const [lastCloudSavedId, setLastCloudSavedId] = useState<string | null>(null);
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
   const [skillsData, setSkillsData] = useState<SkillsData | null>(null);
   const [skillsStatus, setSkillsStatus] = useState<string>("idle");
@@ -566,6 +580,9 @@ export default function App() {
   const [conceptIntro, setConceptIntro] = useState<string>("");
   const [creditsIntro, setCreditsIntro] = useState<string>("");
   const [archetypeIntro, setArchetypeIntro] = useState<string>("");
+  /** Feats listed in the rules (partial while the rules are being written); custom feats stay possible. */
+  const [featOptions, setFeatOptions] = useState<FeatOption[]>([]);
+  const [featPick, setFeatPick] = useState("");
   const [rulesStatus, setRulesStatus] = useState<string>("idle");
   const [rulesError, setRulesError] = useState<string>("");
   const [rulesCacheNote, setRulesCacheNote] = useState<string>("");
@@ -697,37 +714,15 @@ export default function App() {
     spent: number;
     remaining: number;
   } | null>(null);
-  const [deriveDebug, setDeriveDebug] = useState<{
-    lastRunAt: string;
-    request: {
-      attributes: unknown;
-      cuf: unknown;
-      speed: unknown;
-      capacity: unknown;
-    };
-    response: {
-      attributes?: unknown;
-      cuf?: unknown;
-      speed?: unknown;
-      capacity?: unknown;
-    };
-    applied: {
-      attributes: CharacterSheet["attributes"];
-      cuf: number;
-      speed: number;
-      capacity: number;
-    };
-    error?: string;
-  } | null>(null);
   const [deriveManualTick, setDeriveManualTick] = useState<number>(0);
   const [diceBusy, setDiceBusy] = useState<boolean>(false);
   const skillCalcTimer = useRef<number | null>(null);
   const deriveTimer = useRef<number | null>(null);
   const deriveInFlight = useRef<boolean>(false);
   const deriveQueued = useRef(false);
+  const [gameplaySkillDeltas, setGameplaySkillDeltas] = useState<Record<string, number>>({});
   const [deriveRetryTick, setDeriveRetryTick] = useState(0);
   const deriveLastKey = useRef<string>("");
-  const deriveCooldownUntil = useRef<number>(0);
   const deriveHandledManualTick = useRef<number>(0);
   const weaponDragReorderAt = useRef<number>(0);
   const inventoryDragReorderAt = useRef<number>(0);
@@ -893,24 +888,22 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const savedStep = localStorage.getItem(STEP_KEY) as BuilderStep | null;
-    if (
-      savedStep &&
-      (savedStep === "origin" ||
-        savedStep === "archetype" ||
-        savedStep === "feats" ||
-        savedStep === "nanomancy" ||
-        savedStep === "skills" ||
-        savedStep === "equipment" ||
-        savedStep === "review")
-    ) {
-      setStep(savedStep);
-    }
-  }, []);
-
-  useEffect(() => {
     localStorage.setItem(STEP_KEY, step);
   }, [step]);
+
+  // Mirror the step into the builder's URL: a new history entry when the user moved
+  // (goToStep), otherwise (loads, resets, arriving at "/") replace the current one.
+  useEffect(() => {
+    if (page !== "builder") return;
+    const url = new URL(window.location.href);
+    if (step === "origin") url.searchParams.delete(STEP_PARAM);
+    else url.searchParams.set(STEP_PARAM, step);
+    const push = stepPushRef.current;
+    stepPushRef.current = false;
+    if (url.href === window.location.href) return;
+    if (push) window.history.pushState({}, "", url);
+    else window.history.replaceState(window.history.state, "", url);
+  }, [page, step]);
 
   useEffect(() => {
     try {
@@ -939,6 +932,8 @@ export default function App() {
   useEffect(() => {
     const onPop = () => {
       setPage(detectPage());
+      const urlStep = new URLSearchParams(window.location.search).get(STEP_PARAM);
+      if (detectPage() === "builder") setStep(isBuilderStep(urlStep) ? urlStep : "origin");
       if (window.location.pathname.startsWith("/character/")) {
         setViewId(window.location.pathname.replace("/character/", ""));
       }
@@ -1093,49 +1088,21 @@ export default function App() {
     setRulesStatus("loading");
     setRulesError("");
     const cachedRules = localStorage.getItem("ws_rules_rules_json");
+    let hasCachedRules = false;
     const cachedMetaAt = localStorage.getItem("ws_rules_meta_fetched_at");
     if (cachedMetaAt) setRulesFetchedAt(cachedMetaAt);
     if (cachedRules) {
       try {
         const data = JSON.parse(cachedRules);
-        const backgroundRows: BackgroundOption[] = [];
-        const motivationRows: MotivationOption[] = [];
-        const walk = (node: any) => {
-          if (!node) return;
-          if (Array.isArray(node)) {
-            node.forEach(walk);
-            return;
-          }
-          if (typeof node === "object") {
-            if (node.type === "table" && Array.isArray(node.rows)) {
-              const rows = node.rows as Array<Array<{ text?: string }>>;
-              const header = rows[0]?.map((cell) => (cell?.text ?? "").toLowerCase()).join("|");
-              if (header?.includes("backgrounds")) {
-                for (const row of rows.slice(2)) {
-                  const name = row?.[1]?.text?.trim() ?? "";
-                  const description = row?.[2]?.text?.trim() ?? "";
-                  if (name) backgroundRows.push({ name, description });
-                }
-              }
-              if (header?.includes("motivations")) {
-                for (const row of rows.slice(2)) {
-                  const name = row?.[1]?.text?.trim() ?? "";
-                  if (name && !name.toLowerCase().startsWith("roll twice")) {
-                    motivationRows.push({ name });
-                  }
-                }
-              }
-            }
-            Object.values(node).forEach(walk);
-          }
-        };
-        walk(data);
+        const { backgrounds: backgroundRows, motivations: motivationRows, feats: featRows } = parseRulesTables(data);
         const narrative = extractRulesNarrative(data);
         if (narrative.concept) setConceptIntro(narrative.concept);
         if (narrative.credits) setCreditsIntro(narrative.credits);
         if (narrative.archetype) setArchetypeIntro(narrative.archetype);
         if (backgroundRows.length) setBackgroundOptions(backgroundRows);
         if (motivationRows.length) setMotivationOptions(motivationRows);
+        if (featRows.length) setFeatOptions(featRows);
+        hasCachedRules = backgroundRows.length > 0 || motivationRows.length > 0;
         setRulesCacheNote("Using cached rules data.");
       } catch {
         // ignore cache errors
@@ -1147,46 +1114,14 @@ export default function App() {
       .then((data) => {
         if (!active) return;
         localStorage.setItem("ws_rules_rules_json", JSON.stringify(data));
-        const backgroundRows: BackgroundOption[] = [];
-        const motivationRows: MotivationOption[] = [];
-
-        const walk = (node: any) => {
-          if (!node) return;
-          if (Array.isArray(node)) {
-            node.forEach(walk);
-            return;
-          }
-          if (typeof node === "object") {
-            if (node.type === "table" && Array.isArray(node.rows)) {
-              const rows = node.rows as Array<Array<{ text?: string }>>;
-              const header = rows[0]?.map((cell) => (cell?.text ?? "").toLowerCase()).join("|");
-              if (header?.includes("backgrounds")) {
-                for (const row of rows.slice(2)) {
-                  const name = row?.[1]?.text?.trim() ?? "";
-                  const description = row?.[2]?.text?.trim() ?? "";
-                  if (name) backgroundRows.push({ name, description });
-                }
-              }
-              if (header?.includes("motivations")) {
-                for (const row of rows.slice(2)) {
-                  const name = row?.[1]?.text?.trim() ?? "";
-                  if (name && !name.toLowerCase().startsWith("roll twice")) {
-                    motivationRows.push({ name });
-                  }
-                }
-              }
-            }
-            Object.values(node).forEach(walk);
-          }
-        };
-
-        walk(data);
+        const { backgrounds: backgroundRows, motivations: motivationRows, feats: featRows } = parseRulesTables(data);
         const narrative = extractRulesNarrative(data);
         setConceptIntro(narrative.concept);
         setCreditsIntro(narrative.credits);
         setArchetypeIntro(narrative.archetype);
         setBackgroundOptions(backgroundRows);
         setMotivationOptions(motivationRows);
+        setFeatOptions(featRows);
         if (!backgroundPick && backgroundRows.length) {
           setBackgroundPick(backgroundRows[0].name);
         }
@@ -1199,8 +1134,9 @@ export default function App() {
       .catch(() => {
         if (!active) return;
         setRulesError("Unable to load background/motivation tables from Rules API.");
-        setRulesStatus(backgroundOptions.length || motivationOptions.length ? "cached" : "error");
-        if (backgroundOptions.length || motivationOptions.length) {
+        // (State read here would be this effect's first render, so use what the cache gave.)
+        setRulesStatus(hasCachedRules ? "cached" : "error");
+        if (hasCachedRules) {
           setRulesCacheNote("Can't connect to Rules API; using cached data.");
         }
       });
@@ -1389,57 +1325,8 @@ export default function App() {
     if (skillCalcTimer.current) window.clearTimeout(skillCalcTimer.current);
     skillCalcTimer.current = window.setTimeout(async () => {
       try {
-        const normalizeTarget = (raw: string) => {
-          const key = raw.trim().toLowerCase().replace(/\s+/g, "_");
-          if (key === "physique") return "phys";
-          if (key === "reflex") return "ref";
-          if (key === "social") return "soc";
-          if (key === "mental") return "ment";
-          if (key === "cool_under_fire" || key === "coolunderfire" || key === "cuf") return "cool_under_fire";
-          if (key === "carryingcapacity" || key === "inventoryslots" || key === "inventory_slots")
-            return "carrying_capacity";
-          return key;
-        };
-        const normalizeEffect = (effect: string) => {
-          const match = effect.trim().match(/^([a-zA-Z0-9 _-]+)\s*([+-]\d+)$/);
-          if (!match) return effect.trim();
-          return `${normalizeTarget(match[1])}${match[2]}`;
-        };
-        const normalizeEffectsField = (value?: string[] | string) => {
-          if (!value) return undefined;
-          const parts = Array.isArray(value) ? value : String(value).split(",");
-          const normalized = parts.map((p) => normalizeEffect(String(p))).filter(Boolean);
-          return normalized.length ? normalized.join(", ") : undefined;
-        };
-        const collectEffects = (value?: string[] | string) => {
-          const normalized = normalizeEffectsField(value);
-          if (!normalized) return [] as string[];
-          return normalized
-            .split(",")
-            .map((part) => part.trim())
-            .filter(Boolean);
-        };
-        const normalizedWeapons = (sheet.weapons ?? []).map((weapon) => ({
-          ...weapon,
-          gameplayEffects: undefined,
-        }));
-        const normalizedItems = (sheet.inventory ?? []).map((item) => ({
-          ...item,
-          gameplayEffects: undefined,
-        }));
-        const normalizedArmour = sheet.armour
-          ? { ...sheet.armour, gameplayEffects: undefined }
-          : undefined;
-        const normalizedFeats = (sheet.feats ?? []).map((feat) => ({
-          ...feat,
-          gameplayEffects: undefined,
-        }));
-        const gameplayEffects = [
-          ...(sheet.weapons ?? []).flatMap((weapon) => collectEffects(weapon.gameplayEffects)),
-          ...(sheet.inventory ?? []).flatMap((item) => collectEffects(item.gameplayEffects)),
-          ...collectEffects(sheet.armour?.gameplayEffects),
-          ...(sheet.feats ?? []).flatMap((feat) => collectEffects(feat.gameplayEffects)),
-        ];
+        const { normalizedWeapons, normalizedItems, normalizedArmour, normalizedFeats, gameplayEffects } =
+          buildDerivedCalcPayloads(sheet, skillsData);
         const data = (await platformClient.calcPost("validate-sheet", {
           sheet: {
             ...sheet,
@@ -1471,7 +1358,8 @@ export default function App() {
     return () => {
       if (skillCalcTimer.current) window.clearTimeout(skillCalcTimer.current);
     };
-  }, [platformClient, skillsData, sheet.skills, sheet.skillPoints, sheet.learningFocus]);
+    // gameplayFieldSignature: gear/feat effects change skill ranks too.
+  }, [platformClient, skillsData, sheet.skills, sheet.skillPoints, sheet.learningFocus, gameplayFieldSignature]);
 
   useEffect(() => {
     if (!skillsData) return;
@@ -1486,24 +1374,6 @@ export default function App() {
         deriveQueued.current = true;
         return;
       }
-      const now = Date.now();
-      if (now < deriveCooldownUntil.current) {
-        setDeriveDebug((prev) => ({
-          ...(prev ?? {
-            lastRunAt: new Date().toISOString(),
-            request: { attributes: {}, cuf: {}, speed: {}, capacity: {} },
-            response: {},
-            applied: {
-              attributes: sheet.attributes,
-              cuf: sheet.stress.cuf,
-              speed: derivedStats.speed,
-              capacity: derivedStats.capacity,
-            },
-          }),
-          error: `derive cooldown active until ${new Date(deriveCooldownUntil.current).toLocaleTimeString()}`,
-        }));
-        return;
-      }
       try {
         const {
           normalizedWeapons,
@@ -1511,12 +1381,7 @@ export default function App() {
           normalizedArmour,
           normalizedFeats,
           gameplayEffects,
-          attrsRequestBody,
-          cufRequestBody,
-          speedRequestBody,
-          capacityRequestBody,
-        } =
-          buildDerivedCalcPayloads(sheet, skillsData);
+        } = buildDerivedCalcPayloads(sheet, skillsData);
         const deriveKey = JSON.stringify({
           triggerStep: activeStep ? step : "manual",
           skills: sheet.skills ?? {},
@@ -1530,6 +1395,7 @@ export default function App() {
         if (deriveKey === deriveLastKey.current) return;
         deriveInFlight.current = true;
         const derived = await deriveCharacterStats(platformClient, sheet, skillsData, derivedStats);
+        setGameplaySkillDeltas(derived.skillDeltas);
         const speedApplied = derived.speed;
         const capacityApplied = derived.capacity;
         setDerivedStats({
@@ -1552,45 +1418,10 @@ export default function App() {
             stress: { ...prev.stress, cuf: appliedCuf },
           }));
         }
-        setDeriveDebug({
-          lastRunAt: new Date().toISOString(),
-          request: {
-            attributes: attrsRequestBody,
-            cuf: cufRequestBody,
-            speed: speedRequestBody,
-            capacity: capacityRequestBody,
-          },
-          response: {
-            attributes: derived.attributes,
-            cuf: { cuf: derived.cuf },
-            speed: { speed: derived.speed },
-            capacity: { capacity: derived.capacity },
-          },
-          applied: {
-            attributes: appliedAttrs,
-            cuf: appliedCuf,
-            speed: speedApplied,
-            capacity: capacityApplied,
-          },
-        });
         deriveLastKey.current = deriveKey;
       } catch {
         // ignore derive failures
         deriveLastKey.current = "";
-        setDeriveDebug((prev) => ({
-          ...(prev ?? {
-            lastRunAt: new Date().toISOString(),
-            request: { attributes: {}, cuf: {}, speed: {}, capacity: {} },
-            response: {},
-            applied: {
-              attributes: sheet.attributes,
-              cuf: sheet.stress.cuf,
-              speed: derivedStats.speed,
-              capacity: derivedStats.capacity,
-            },
-          }),
-          error: "derive request failed",
-        }));
       } finally {
         deriveInFlight.current = false;
         if (deriveQueued.current) {
@@ -1622,29 +1453,7 @@ export default function App() {
     () => Math.max(0, visibleSteps.findIndex((s) => s.id === step)),
     [visibleSteps, step]
   );
-  const gameplaySkillDeltas = useMemo<Record<string, number>>(() => {
-    if (!deriveDebug) return {};
-    const candidates = [
-      deriveDebug.response.attributes,
-      deriveDebug.response.cuf,
-      deriveDebug.response.speed,
-      deriveDebug.response.capacity,
-    ];
-    for (const candidate of candidates) {
-      if (!candidate || typeof candidate !== "object") continue;
-      const deltas = (candidate as { gameplayDeltas?: unknown }).gameplayDeltas;
-      if (!deltas || typeof deltas !== "object") continue;
-      const skills = (deltas as { skills?: unknown }).skills;
-      if (!skills || typeof skills !== "object" || Array.isArray(skills)) continue;
-      const mapped = Object.fromEntries(
-        Object.entries(skills as Record<string, unknown>)
-          .filter(([, amount]) => typeof amount === "number" && Number.isFinite(amount))
-          .map(([id, amount]) => [id, amount as number])
-      );
-      if (Object.keys(mapped).length) return mapped;
-    }
-    return {};
-  }, [deriveDebug]);
+  // gameplaySkillDeltas (state, set by the derive effect): rank changes from gear and feats.
   const displayedSkillRank = (id: string) => {
     const base = sheet.skills?.[id] ?? 0;
     const delta = gameplaySkillDeltas[id] ?? 0;
@@ -1904,15 +1713,28 @@ export default function App() {
     return grouped;
   }, [availableCharacterGroups, characterTagsById, sortedFilteredCharacters]);
 
+  /** User moves to a step: adds a history entry, and brings the step's top into view. */
+  const goToStep = (next: BuilderStep) => {
+    if (next === step) return;
+    stepPushRef.current = true;
+    setStep(next);
+    window.requestAnimationFrame(() => {
+      const card = stepCardRef.current;
+      if (!card) return;
+      if (card.getBoundingClientRect().top < 0) card.scrollIntoView({ block: "start" });
+      card.focus({ preventScroll: true });
+    });
+  };
+
   const goNext = () => {
     if (currentStepIndex < visibleSteps.length - 1) {
-      setStep(visibleSteps[currentStepIndex + 1].id);
+      goToStep(visibleSteps[currentStepIndex + 1].id);
     }
   };
 
   const goPrev = () => {
     if (currentStepIndex > 0) {
-      setStep(visibleSteps[currentStepIndex - 1].id);
+      goToStep(visibleSteps[currentStepIndex - 1].id);
     }
   };
 
@@ -1920,11 +1742,17 @@ export default function App() {
   const updateSheet = (next: CharacterSheet | ((prev: CharacterSheet) => CharacterSheet)) =>
     setSheet((prev) => updateTimestamp(typeof next === "function" ? next(prev) : next));
 
+  /** Before replacing the open character: asks only when it has unsaved changes. */
+  const confirmReplaceUnsaved = (action: string) =>
+    !isDirty ||
+    window.confirm(`${action}? It replaces ${sheet.name || "the current character"}, and its unsaved changes will be lost.`);
+
   const handleImport = async (file: File | null) => {
     setImportError("");
     if (!file) return;
     try {
       const imported = await readCharacterFile(file);
+      if (!confirmReplaceUnsaved(`Import "${imported.name || "Unnamed Character"}"`)) return;
       const next = { ...imported, id: imported.id || crypto.randomUUID() };
       setSheet(next);
       setBaselineSheetJson(JSON.stringify(next));
@@ -2135,6 +1963,7 @@ export default function App() {
       setRandomWizardError("Skills data is still loading.");
       return;
     }
+    if (!confirmReplaceUnsaved("Generate a random character")) return;
     const totalPoints = Math.max(0, Math.trunc(Number(randomWizardSkillPoints) || 0));
     const focus = randomWizardFocus;
     const nextSkills: Record<string, number> = {};
@@ -3135,6 +2964,15 @@ export default function App() {
     updateSheet((prev) => ({ ...prev, credits }));
   };
 
+  const addRulesFeat = (option: FeatOption) => {
+    const requirement = option.requirement ? `Requires: ${option.requirement}. ` : "";
+    updateSheet((prev) => ({
+      ...prev,
+      feats: [...(prev.feats ?? []), { name: option.name, description: `${requirement}${option.description}`, gameplayEffects: [] }],
+    }));
+    setFeatPick("");
+  };
+
   const addFeat = () => {
     updateSheet({
       ...sheet,
@@ -3537,6 +3375,7 @@ export default function App() {
   };
 
   const navigate = (path: string) => {
+    if (!confirmLeave()) return;
     window.history.pushState({}, "", path);
     setPage(detectPage());
     if (path.startsWith("/character/")) {
@@ -3995,7 +3834,17 @@ export default function App() {
     }
   };
 
-  const handleCloudSave = async (opts?: { redirect?: boolean; force?: boolean }): Promise<boolean> => {
+  /**
+   * Save to the account. `asNew`/`visibility` default to the Save options dialog's choices.
+   * Stays on the page; the header then links to the character sheet.
+   */
+  const handleCloudSave = async (opts?: {
+    force?: boolean;
+    asNew?: boolean;
+    visibility?: "private" | "public";
+  }): Promise<boolean> => {
+    const asNew = opts?.asNew ?? saveNew;
+    const visibility = opts?.visibility ?? saveVisibility;
     setSaveStatus("saving...");
     setSaveError("");
     setConflictSheet(null);
@@ -4028,15 +3877,15 @@ export default function App() {
       setValidationErrors(validation.errors);
       return false;
     }
-    const id = saveNew ? crypto.randomUUID() : sheet.id;
+    const id = asNew ? crypto.randomUUID() : sheet.id;
     try {
       const result = await saveCharacter(
         { ...persistedPayload, id },
         {
-          visibility: saveVisibility,
-          create: saveNew,
-          fallbackToCreate: !saveNew,
-          useOptimisticLock: !saveNew,
+          visibility,
+          create: asNew,
+          fallbackToCreate: !asNew,
+          useOptimisticLock: !asNew,
           force: opts?.force,
         }
       );
@@ -4053,22 +3902,52 @@ export default function App() {
       }
       const saved = mergeGameplayEffectsFromLocal(result.sheet, normalized);
       rememberCloudRevision(saved.id, result.sheet.updatedAt);
-      writeCharacterVisibilityPreference(saved.id, saveVisibility);
+      writeCharacterVisibilityPreference(saved.id, visibility);
       // Keep edits made while the save was in flight: they stay unsaved (dirty).
       const sentSheet = sheet;
       setSheet((prev) => (prev === sentSheet ? saved : { ...prev, id: saved.id, createdAt: saved.createdAt }));
       saveLastSaved(saved);
       setBaselineSheetJson(JSON.stringify(saved));
       setSaveStatus("saved");
-      if (opts?.redirect !== false) {
-        window.location.href = `${window.location.origin}/character/${saved.id}`;
-      }
+      setLastCloudSavedId(saved.id);
       return true;
     } catch (err) {
       setSaveStatus("failed");
       setSaveError(err instanceof Error ? err.message : "Save failed");
       return false;
     }
+  };
+
+  /** Whether one more cloud character fits; sets the error message when it doesn't. */
+  const cloudCreateAllowed = async (): Promise<boolean> => {
+    try {
+      const count = (await listCharacters()).length;
+      if (count < characterLimit) return true;
+      setSaveError(`Character limit reached (${characterLimit}). Delete one before creating a new copy.`);
+    } catch {
+      setSaveError("Unable to verify character limit right now.");
+    }
+    return false;
+  };
+
+  /**
+   * The main Save button: one click saves to the account (same character, its usual
+   * visibility) and stays here. Logged out, it opens the save menu (device save / log in).
+   * `continueWith` is an editor action to run after a successful save.
+   */
+  const quickSave = async (continueWith?: EditorAction | null) => {
+    if (!user) {
+      await openSaveMenu();
+      if (continueWith) setPendingEditorAction(continueWith);
+      return;
+    }
+    setSaveError("");
+    setDeriveManualTick((tick) => tick + 1);
+    const known = Boolean(cloudRevision(sheet.id)) || (await checkCloudExists(sheet.id));
+    if (!known && !(await cloudCreateAllowed())) return;
+    const visibility = readCharacterVisibilityPreferences()[sheet.id] ?? settingsVisibilityDefault;
+    const ok = await handleCloudSave({ asNew: false, visibility });
+    if (ok && continueWith) await applyEditorAction(continueWith);
   };
 
   const openSaveMenu = async () => {
@@ -4100,20 +3979,9 @@ export default function App() {
     setDeriveManualTick((tick) => tick + 1);
     if (saveTarget === "cloud") {
       const creatingNew = saveNew || !saveExistingRecord;
-      if (creatingNew) {
-        try {
-          const count = (await listCharacters()).length;
-          if (count >= characterLimit) {
-            setSaveError(`Character limit reached (${characterLimit}). Delete one before creating a new copy.`);
-            return;
-          }
-        } catch {
-          setSaveError("Unable to verify character limit right now.");
-          return;
-        }
-      }
+      if (creatingNew && !(await cloudCreateAllowed())) return;
       const continueAction = pendingEditorAction;
-      const ok = await handleCloudSave({ redirect: !continueAction });
+      const ok = await handleCloudSave();
       if (ok) {
         setSaveOptionsOpen(false);
         setSaveMenuOpen(false);
@@ -4149,44 +4017,45 @@ export default function App() {
     }
   };
 
+  /**
+   * Throw away unsaved changes: go back to this character's saved copy (cloud first when logged
+   * in, else this device). Only a character that was never saved anywhere resets to blank.
+   */
   const resetToLastSaved = async () => {
-    const ok = window.confirm("Are you sure? All unsaved changes will be lost.");
-    if (!ok) return;
-    try {
-      const saves = readLocalSaves();
-      const localMatch = saves[sheet.id];
-      if (localMatch) {
-        setSheet(localMatch);
-        setBaselineSheetJson(JSON.stringify(localMatch));
-        setSaveStatus("reset to local saved copy");
-        setStep("origin");
-        return;
-      }
-      const lastSaved = loadLastSaved();
-      if (lastSaved) {
-        setSheet(lastSaved);
-        setBaselineSheetJson(JSON.stringify(lastSaved));
-        setSaveStatus("reset to last saved copy");
-        setStep("origin");
-        return;
-      }
-      if (user) {
+    if (!window.confirm("Discard your unsaved changes to this character?")) return;
+    const restore = (saved: CharacterSheet, status: string) => {
+      setSheet(saved);
+      setBaselineSheetJson(JSON.stringify(saved));
+      setSaveStatus(status);
+    };
+    if (user) {
+      try {
         const remote = await fetchCharacter(sheet.id);
         rememberCloudRevision(remote.id, remote.updatedAt);
-        setSheet(remote);
-        setBaselineSheetJson(JSON.stringify(remote));
         saveLastSaved(remote);
-        setSaveStatus("reset to cloud saved copy");
-        setStep("origin");
+        restore(remote, "reset to cloud saved copy");
         return;
+      } catch (err) {
+        const notInCloud = err instanceof Error && /\) 40[34]:/.test(err.message);
+        if (!notInCloud) {
+          setSaveError("Couldn't load the saved copy right now, so nothing was reset. Try again in a moment.");
+          return;
+        }
       }
-    } catch {
-      // ignore parse errors and reset to blank
     }
+    const localMatch = readLocalSaves()[sheet.id];
+    if (localMatch) {
+      restore(localMatch, "reset to local saved copy");
+      return;
+    }
+    const lastSaved = loadLastSaved();
+    if (lastSaved?.id === sheet.id) {
+      restore(lastSaved, "reset to last saved copy");
+      return;
+    }
+    if (!window.confirm("This character was never saved, so resetting starts a blank character. Continue?")) return;
     const blank = createBlankCharacter();
-    setSheet(blank);
-    setBaselineSheetJson(JSON.stringify(blank));
-    setSaveStatus("reset to blank sheet");
+    restore(blank, "reset to blank sheet");
     setStep("origin");
   };
 
@@ -4439,8 +4308,11 @@ export default function App() {
           {subtitle ? <p className="status">{subtitle}</p> : null}
           {builderControls ? (
             <div className="builder-title-actions">
-              <button className="primary" onClick={() => void openSaveMenu()}>
+              <button className="primary" onClick={() => void quickSave()} title={user ? "Save to your account" : "Save on this device or log in"}>
                 Save
+              </button>
+              <button className="ghost" onClick={() => void openSaveMenu()}>
+                Save options…
               </button>
               <button className="ghost" onClick={openRandomWizard}>
                 Random
@@ -4457,7 +4329,17 @@ export default function App() {
         <div className="auth-chip">{renderAccountMenu(builderControls)}</div>
       </div>
       {builderControls && importError ? <p className="error">{importError}</p> : null}
-      {builderControls && saveStatus ? <p className="muted">Save: {saveStatus}</p> : null}
+      {builderControls && saveStatus ? (
+        <p className="muted" role="status">
+          Save: {saveStatus}
+          {saveStatus === "saved" && lastCloudSavedId === sheet.id ? (
+            <>
+              {" · "}
+              <a href={`/character/${sheet.id}`}>View character sheet</a>
+            </>
+          ) : null}
+        </p>
+      ) : null}
       {builderControls && validationErrors.length > 0 ? (
         <div className="validation">
           <p className="error">Validation errors:</p>
@@ -4490,7 +4372,7 @@ export default function App() {
               className="ghost danger"
               onClick={() => {
                 if (window.confirm("Replace the saved copy with your version? Changes saved elsewhere will be lost.")) {
-                  void handleCloudSave({ force: true, redirect: false });
+                  void handleCloudSave({ force: true });
                 }
               }}
             >
@@ -4633,10 +4515,11 @@ export default function App() {
             <button
               className="primary"
               onClick={() => {
-                // Keep the pending action: a successful save then continues to it.
+                // A successful save then continues to the pending action.
+                const action = pendingEditorAction;
                 setUnsavedPromptOpen(false);
                 if (page !== "builder") navigate("/");
-                setSaveMenuOpen(true);
+                void quickSave(action);
               }}
             >
               Save
@@ -5582,7 +5465,8 @@ export default function App() {
           <button
             key={s.id}
             className={`step ${s.id === step ? "active" : ""}`}
-            onClick={() => setStep(s.id)}
+            aria-current={s.id === step ? "step" : undefined}
+            onClick={() => goToStep(s.id)}
           >
             <span className="step-index">{index + 1}</span>
             <span className="step-label">{s.label}</span>
@@ -5591,7 +5475,12 @@ export default function App() {
         ))}
       </nav>
 
-      <section className="card cut-corner-padded">
+      <section
+        className="card cut-corner-padded builder-step-card"
+        ref={stepCardRef}
+        tabIndex={-1}
+        aria-label={`Step: ${visibleSteps[currentStepIndex]?.label ?? ""}`}
+      >
         {step === "origin" && (
           <div className="grid two">
             <div>
@@ -5723,11 +5612,57 @@ export default function App() {
 
         {step === "feats" && (
           <div className="stack">
-            <div className="inline wrap">
-              <button className="ghost" onClick={addFeat}>
-                Add Feat
-              </button>
-            </div>
+            {featOptions.length > 0 ? (
+              <div className="stack">
+                <label htmlFor="feat-pick">Feats from the rules</label>
+                <div className="inline wrap">
+                  <select id="feat-pick" value={featPick} onChange={(e) => setFeatPick(e.target.value)}>
+                    <option value="">Choose a feat…</option>
+                    {Array.from(new Set(featOptions.map((f) => f.category))).map((category) => (
+                      <optgroup key={category} label={category}>
+                        {featOptions
+                          .filter((f) => f.category === category)
+                          .map((f) => {
+                            const taken = (sheet.feats ?? []).some((feat) => feat.name?.trim().toLowerCase() === f.name.toLowerCase());
+                            return (
+                              <option key={f.name} value={f.name} disabled={taken}>
+                                {f.name}
+                                {f.requirement ? ` (${f.requirement})` : ""}
+                                {taken ? " ✓" : ""}
+                              </option>
+                            );
+                          })}
+                      </optgroup>
+                    ))}
+                  </select>
+                  <button
+                    className="primary"
+                    disabled={!featPick}
+                    onClick={() => {
+                      const option = featOptions.find((f) => f.name === featPick);
+                      if (option) addRulesFeat(option);
+                    }}
+                  >
+                    Add feat
+                  </button>
+                  <button className="ghost" onClick={addFeat}>
+                    Add custom feat
+                  </button>
+                </div>
+                {featPick ? (
+                  <p className="muted">{featOptions.find((f) => f.name === featPick)?.description}</p>
+                ) : null}
+              </div>
+            ) : (
+              <div className="inline wrap">
+                <button className="ghost" onClick={addFeat}>
+                  Add Feat
+                </button>
+              </div>
+            )}
+            {nanomancyUnlocked ? (
+              <p className="muted">The Nanomancy feat adds a Nanomancy step after this one.</p>
+            ) : null}
             {(sheet.feats ?? []).length === 0 ? (
               <p className="muted">No feats added yet.</p>
             ) : (
@@ -6465,9 +6400,8 @@ export default function App() {
                               onDragOver={(event) => {
                                 event.preventDefault();
                                 event.dataTransfer.dropEffect = "move";
-                                const fromRaw = event.dataTransfer.getData("text/plain");
-                                const parsed = Number(fromRaw);
-                                const from = Number.isFinite(parsed) ? parsed : draggingWeaponIndex;
+                                // getData() is empty during dragover in browsers, so track the dragged row in state.
+                                const from = draggingWeaponIndex;
                                 if (from === null) return;
                                 const now = Date.now();
                                 if (
@@ -6483,10 +6417,7 @@ export default function App() {
                               }}
                               onDragLeave={() => setWeaponDragOverIndex(null)}
                               onDrop={(event) => {
-                                const fromRaw = event.dataTransfer.getData("text/plain");
-                                const parsed = Number(fromRaw);
-                                const from = Number.isFinite(parsed) ? parsed : draggingWeaponIndex;
-                                if (from === null) return;
+                                event.preventDefault();
                                 setDraggingWeaponIndex(null);
                                 setWeaponDragOverIndex(null);
                               }}
@@ -7252,9 +7183,8 @@ export default function App() {
                               onDragOver={(event) => {
                                 event.preventDefault();
                                 event.dataTransfer.dropEffect = "move";
-                                const fromRaw = event.dataTransfer.getData("text/plain");
-                                const parsed = Number(fromRaw);
-                                const from = Number.isFinite(parsed) ? parsed : draggingInventoryIndex;
+                                // getData() is empty during dragover in browsers, so track the dragged row in state.
+                                const from = draggingInventoryIndex;
                                 if (from === null) return;
                                 const now = Date.now();
                                 if (
@@ -7270,10 +7200,7 @@ export default function App() {
                               }}
                               onDragLeave={() => setInventoryDragOverIndex(null)}
                               onDrop={(event) => {
-                                const fromRaw = event.dataTransfer.getData("text/plain");
-                                const parsed = Number(fromRaw);
-                                const from = Number.isFinite(parsed) ? parsed : draggingInventoryIndex;
-                                if (from === null) return;
+                                event.preventDefault();
                                 setDraggingInventoryIndex(null);
                                 setInventoryDragOverIndex(null);
                               }}
@@ -7871,7 +7798,7 @@ export default function App() {
             className="primary"
             onClick={() => {
               if (currentStepIndex === visibleSteps.length - 1) {
-                void openSaveMenu();
+                void quickSave();
                 return;
               }
               goNext();
