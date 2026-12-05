@@ -309,6 +309,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
       {aiOpen ? (
         <AiGenerateDialog
           client={client}
+          gear={gear}
           onClose={() => setAiOpen(false)}
           onSaved={() => void refreshList()}
           onOpen={(id) => { setAiOpen(false); go(`${BESTIARY_PATH}/${encodeURIComponent(id)}`); }}

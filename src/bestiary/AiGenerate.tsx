@@ -4,6 +4,7 @@ import {
   NPC_TIER_RULES,
   NPC_TYPES,
   NPC_TYPE_LABELS,
+  type NpcGearData,
   type NpcGenerateInput,
   type NpcGenerateJob,
   type NpcGenerateNaming,
@@ -13,6 +14,7 @@ import {
   type NpcType,
 } from "@whisperspace/sdk";
 import { Modal } from "../ui/Modal";
+import { AiResults } from "./AiResults";
 import { csrfToken, describeNpcError, type PlatformClient } from "./client";
 
 // Admin-only AI stat blocks. The API queues a request; the worker on the server writes it
@@ -69,6 +71,7 @@ function pendingText(job: NpcGenerateJob): string {
 
 type Props = {
   client: PlatformClient;
+  gear: NpcGearData;
   onClose: () => void;
   /** Called when drafts were saved, so the list can refresh. */
   onSaved: () => void;
@@ -76,7 +79,7 @@ type Props = {
 };
 
 /** The Generate with AI dialog: request, optional questions, then the saved drafts. */
-export function AiGenerateDialog({ client, onClose, onSaved, onOpen }: Props) {
+export function AiGenerateDialog({ client, gear, onClose, onSaved, onOpen }: Props) {
   const [form, setForm] = useState<Form>(EMPTY_FORM);
   const [job, setJob] = useState<NpcGenerateJob | null>(null);
   const [error, setError] = useState("");
@@ -173,7 +176,7 @@ export function AiGenerateDialog({ client, onClose, onSaved, onOpen }: Props) {
         </div>
       </div>
     );
-  } else if (job?.status === "done" && job.result?.kind === "npcs") {
+  } else if (job?.status === "done" && job.result?.kind === "npcs" && lastInput) {
     const result = job.result;
     body = (
       <div className="stack">
@@ -182,25 +185,11 @@ export function AiGenerateDialog({ client, onClose, onSaved, onOpen }: Props) {
           {result.npcs.length === 1 ? "it" : "them"} before use.
         </p>
         {result.notes.length ? <ul className="muted">{result.notes.map((n) => <li key={n}>{n}</li>)}</ul> : null}
-        <ul className="ai-gen-results">
-          {result.npcs.map((npc) => (
-            <li key={npc.id} className="reset-block">
-              <div className="inline wrap" style={{ justifyContent: "space-between", alignItems: "center" }}>
-                <span>
-                  <strong>{npc.name}</strong> <span className="muted">Tier {npc.tier} · {NPC_TYPE_LABELS[npc.type]}</span>
-                </span>
-                <button type="button" className="ghost" onClick={() => onOpen(npc.id)}>Open</button>
-              </div>
-              {npc.notes.length ? (
-                <ul className="muted">{npc.notes.map((n) => <li key={n}>Adjusted: {n}</li>)}</ul>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+        <AiResults key={job.id} client={client} gear={gear} npcs={result.npcs} input={lastInput} onSaved={onSaved} onOpen={onOpen} />
         {error && <p className="npc-error">{error}</p>}
         <div className="inline wrap">
-          <button type="button" className="ghost" onClick={() => lastInput && void submit({ ...lastInput, allowQuestions: false })}>
-            Regenerate
+          <button type="button" className="ghost" onClick={() => void submit({ ...lastInput, allowQuestions: false })}>
+            Regenerate all
           </button>
           <button type="button" className="ghost" onClick={() => { setJob(null); setForm(EMPTY_FORM); }}>New request</button>
           <button type="button" className="primary" onClick={onClose}>Done</button>
@@ -296,7 +285,7 @@ export function AiGenerateDialog({ client, onClose, onSaved, onOpen }: Props) {
   }
 
   return (
-    <Modal title="Generate NPCs with AI" onClose={onClose}>
+    <Modal title="Generate NPCs with AI" onClose={onClose} cardClassName="ai-gen-card">
       {body}
     </Modal>
   );
