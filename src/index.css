@@ -535,7 +535,8 @@ header p {
   width: 100%;
 }
 
-label {
+label,
+.ai-gen-tiers legend {
   font-size: 0.85rem;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -2312,4 +2313,43 @@ input:checked + .slider:before {
 }
 .ability-list-body {
   margin-top: 8px;
+}
+
+/* AI-generated NPCs (bestiary) */
+.npc-ai-chip {
+  border-color: rgba(120, 170, 255, 0.55);
+}
+.npc-ai-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 12px 0;
+  padding: 10px 14px;
+  border: 1px solid rgba(120, 170, 255, 0.45);
+  border-radius: 10px;
+  background: rgba(60, 110, 220, 0.12);
+}
+.ai-gen-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.ai-gen-tiers {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.ai-gen-tiers legend {
+  padding: 0;
+  margin-bottom: 6px;
+}
+/* The tier checkboxes read as values, not field labels. */
+.ai-gen-tiers .npc-check {
+  text-transform: none;
+  letter-spacing: normal;
+  color: inherit;
 }

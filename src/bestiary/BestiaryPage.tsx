@@ -2,6 +2,8 @@ import { confirmLeave } from "../ui/leaveGuard";
 import { useDocumentTitle } from "../ui/useDocumentTitle";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  NPC_AI_DRAFT_TAG,
+  NPC_FAMILY_TAG_PREFIX,
   NPC_RULES_CHAPTER_ASSET,
   NPC_TIERS,
   NPC_TYPES,
@@ -18,6 +20,7 @@ import { csrfToken, describeNpcError, type PlatformClient } from "./client";
 import { blankNpc } from "./draft";
 import { NpcEditor } from "./NpcEditor";
 import { NpcStatBlock } from "./StatBlock";
+import { AiGenerateDialog } from "./AiGenerate";
 
 type BestiaryUser = { id: string; email: string; isAdmin?: boolean } | null;
 
@@ -53,6 +56,23 @@ const SCOPES: Array<{ id: NpcListScope; label: string; needsUser?: boolean; need
 ];
 
 const VISIBILITY_BADGE: Record<string, string> = { official: "Official", public: "Public", private: "Private" };
+
+const familyOf = (tags: string[] | undefined) => tags?.find((t) => t.startsWith(NPC_FAMILY_TAG_PREFIX));
+
+/** Keeps each AI family together (in tier order) where its first member appears. */
+function groupFamilies<T extends { tier: number; tags?: string[] }>(items: T[]): T[] {
+  const placed = new Set<string>();
+  const out: T[] = [];
+  for (const item of items) {
+    const family = familyOf(item.tags);
+    if (!family) out.push(item);
+    else if (!placed.has(family)) {
+      placed.add(family);
+      out.push(...items.filter((x) => familyOf(x.tags) === family).sort((a, b) => a.tier - b.tier));
+    }
+  }
+  return out;
+}
 
 export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.pathname));
@@ -111,7 +131,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return items.filter(
+    return groupFamilies(items).filter(
       (item) =>
         (typeFilter === "all" || item.type === typeFilter) &&
         (tierFilter === "all" || item.tier === tierFilter) &&
@@ -119,6 +139,16 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
         (!q || item.name.toLowerCase().includes(q) || (item.faction ?? "").toLowerCase().includes(q))
     );
   }, [items, typeFilter, tierFilter, whisperOnly, search]);
+
+  const [aiOpen, setAiOpen] = useState(false);
+  const familySizes = useMemo(() => {
+    const sizes = new Map<string, number>();
+    for (const item of items) {
+      const family = familyOf(item.tags);
+      if (family) sizes.set(family, (sizes.get(family) ?? 0) + 1);
+    }
+    return sizes;
+  }, [items]);
 
   // ---- single NPC -------------------------------------------------------------
   const [current, setCurrent] = useState<NpcEnvelope | null>(null);
@@ -157,6 +187,14 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
     if (!result.ok) return window.alert(describeNpcError(result));
     setCurrent(result.data);
     go(`${BESTIARY_PATH}/${encodeURIComponent(result.data.record.id)}/edit`);
+  };
+
+  /** Drops the "ai-draft" tag once someone has checked a generated NPC. */
+  const markChecked = async (envelope: NpcEnvelope) => {
+    const record = { ...envelope.record, tags: (envelope.record.tags ?? []).filter((t) => t !== NPC_AI_DRAFT_TAG) };
+    const result = await client.updateNpc(record.id, record, { csrfToken: csrfToken(), ifUnmodifiedSince: envelope.record.updatedAt });
+    if (!result.ok) return window.alert(describeNpcError(result));
+    setCurrent(result.data);
   };
 
   const deleteNpc = async (envelope: NpcEnvelope) => {
@@ -234,6 +272,12 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
             </div>
           )}
         </div>
+        {current && current.meta.editable && current.record.tags?.includes(NPC_AI_DRAFT_TAG) ? (
+          <div className="npc-ai-banner" role="note">
+            <span><strong>AI draft.</strong> Check it before use: edit anything that doesn't fit.</span>
+            <button type="button" className="ghost" onClick={() => void markChecked(current)}>Mark as checked</button>
+          </div>
+        ) : null}
         {current ? <NpcStatBlock npc={current.record} gear={gear} /> : <p>{npcError || "Loading…"}</p>}
       </section>
     );
@@ -246,10 +290,23 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
           <h2>Bestiary</h2>
           <p className="muted">Enemies, creatures and other NPCs, built with the rules' NPC stat blocks.</p>
         </div>
-        <button type="button" className="primary" onClick={() => (user ? go(`${BESTIARY_PATH}/new`) : onRequestLogin())}>
-          New NPC
-        </button>
+        <div className="inline wrap">
+          {user?.isAdmin ? (
+            <button type="button" className="ghost" onClick={() => setAiOpen(true)}>Generate with AI</button>
+          ) : null}
+          <button type="button" className="primary" onClick={() => (user ? go(`${BESTIARY_PATH}/new`) : onRequestLogin())}>
+            New NPC
+          </button>
+        </div>
       </div>
+      {aiOpen ? (
+        <AiGenerateDialog
+          client={client}
+          onClose={() => setAiOpen(false)}
+          onSaved={() => void refreshList()}
+          onOpen={(id) => { setAiOpen(false); go(`${BESTIARY_PATH}/${encodeURIComponent(id)}`); }}
+        />
+      ) : null}
 
       <div className="npc-filters">
         <div className="inline wrap">
@@ -311,6 +368,10 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
                 <span className="inline wrap">
                   <span className="tag-chip">{item.owned && item.visibility !== "official" ? `Mine · ${VISIBILITY_BADGE[item.visibility]}` : VISIBILITY_BADGE[item.visibility]}</span>
                   {item.whisperTouched && <span className="tag-chip npc-whisper-chip">Whisper-Touched</span>}
+                  {item.tags?.includes(NPC_AI_DRAFT_TAG) && <span className="tag-chip npc-ai-chip">AI draft</span>}
+                  {familyOf(item.tags) && (familySizes.get(familyOf(item.tags)!) ?? 0) > 1 && (
+                    <span className="tag-chip">Family of {familySizes.get(familyOf(item.tags)!)}</span>
+                  )}
                 </span>
               </span>
             </button>
