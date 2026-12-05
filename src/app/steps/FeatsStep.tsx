@@ -1,4 +1,5 @@
 import type { BuilderApp } from "../useBuilderApp";
+import { GameplayEffectEditor } from "../../ui/GameplayEffectEditor";
 
 /** Feats: pick from the rules feat table or write your own. */
 export function FeatsStep({ app }: { app: BuilderApp }) {
@@ -12,6 +13,8 @@ export function FeatsStep({ app }: { app: BuilderApp }) {
     addFeat,
     updateFeat,
     removeFeat,
+    gameplayTargets,
+    gameplayLabel,
   } = app;
   return (
     <div className="stack">
@@ -88,6 +91,12 @@ export function FeatsStep({ app }: { app: BuilderApp }) {
               <textarea aria-label="Description"
                 value={feat.description ?? ""}
                 onChange={(e) => updateFeat(featIndex, { description: e.target.value })}
+              />
+              <GameplayEffectEditor
+                effects={feat.gameplayEffects}
+                onChange={(next) => updateFeat(featIndex, { gameplayEffects: next })}
+                targets={gameplayTargets}
+                labelFor={gameplayLabel}
               />
             </div>
           ))}

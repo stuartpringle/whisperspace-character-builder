@@ -1,6 +1,7 @@
 import type { PlatformClient } from "@whisperspace/sdk/platform-client";
 import type { CharacterSheet } from "../model/character";
 import type { SkillsData } from "../model/skills";
+import { activeArmour } from "../model/armour";
 
 function normalizeTarget(raw: string) {
   const key = raw.trim().toLowerCase().replace(/\s+/g, "_");
@@ -28,37 +29,25 @@ function normalizeEffectsField(value?: string[] | string) {
   return normalized.length ? normalized.join(", ") : undefined;
 }
 
-function collectEffects(value?: string[] | string) {
-  const normalized = normalizeEffectsField(value);
-  if (!normalized) return [] as string[];
-  return normalized
-    .split(",")
-    .map((part) => part.trim())
-    .filter(Boolean);
-}
-
+/**
+ * Request bodies for the stats calls. Each entry carries its own effect chips: the rules API
+ * uses an entry's listed effects and only guesses from its text (e.g. Military Discipline's
+ * "Increase Cool Under Fire by +1") when it lists none, so a chip and its text never count twice.
+ * Armour is the equipped one.
+ */
 export function buildDerivedCalcPayloads(sheet: CharacterSheet, skillsData: SkillsData) {
-  const normalizedWeapons = (sheet.weapons ?? []).map((weapon) => ({
-    ...weapon,
-    gameplayEffects: undefined,
-  }));
-  const normalizedItems = (sheet.inventory ?? []).map((item) => ({
-    ...item,
-    gameplayEffects: undefined,
-  }));
-  const normalizedArmour = sheet.armour
-    ? { ...sheet.armour, gameplayEffects: undefined }
-    : undefined;
-  const normalizedFeats = (sheet.feats ?? []).map((feat) => ({
-    ...feat,
-    gameplayEffects: undefined,
-  }));
-  const gameplayEffects = [
-    ...(sheet.weapons ?? []).flatMap((weapon) => collectEffects(weapon.gameplayEffects)),
-    ...(sheet.inventory ?? []).flatMap((item) => collectEffects(item.gameplayEffects)),
-    ...collectEffects(sheet.armour?.gameplayEffects),
-    ...(sheet.feats ?? []).flatMap((feat) => collectEffects(feat.gameplayEffects)),
-  ];
+  // The API reads an entry's effects as one comma-separated string ("athletics+1, speed-5").
+  const withEffects = <T extends { gameplayEffects?: string[] | string }>(entry: T) => ({
+    ...entry,
+    gameplayEffects: normalizeEffectsField(entry.gameplayEffects),
+  });
+  const equipped = activeArmour(sheet);
+  const normalizedWeapons = (sheet.weapons ?? []).map(withEffects);
+  const normalizedItems = (sheet.inventory ?? []).map(withEffects);
+  const normalizedArmour = equipped ? withEffects(equipped) : undefined;
+  const normalizedFeats = (sheet.feats ?? []).map(withEffects);
+  /** Effects not tied to an entry (none today; kept for the request shape). */
+  const gameplayEffects: string[] = [];
 
   return {
     normalizedWeapons,

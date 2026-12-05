@@ -167,3 +167,10 @@ test("nanomancy picks: one effect from the primary field and one from another", 
   assert.equal(rollIsNanomancer("yes"), true);
   assert.equal(rollIsNanomancer("no"), false);
 });
+
+test("rules feats bring their flat effects (Military Discipline: Cool Under Fire +1)", async () => {
+  const { featFromOption } = await import("../src/model/rulesTables.ts");
+  const md = featOptions.find((f) => f.name === "Military Discipline")!;
+  assert.deepEqual(featFromOption(md).gameplayEffects, ["cool_under_fire+1"]);
+  assert.deepEqual(featFromOption(featOptions.find((f) => f.name === "Haggler")!).gameplayEffects, []);
+});

@@ -5,10 +5,22 @@ export type BackgroundOption = { name: string; description: string };
 export type MotivationOption = { name: string };
 export type FeatOption = { category: string; name: string; requirement: string; description: string };
 
-/** A rules feat as a sheet feat (the requirement kept in the description). */
-export function featFromOption(option: FeatOption): { name: string; description: string; gameplayEffects: [] } {
+/**
+ * Flat gameplay effects of rules feats, keyed by lower-case feat name. Most feats are situational
+ * (bonus dice, reactions, rerolls) and stay as text; only flat bonuses belong here.
+ */
+export const RULES_FEAT_EFFECTS: Record<string, string[]> = {
+  "military discipline": ["cool_under_fire+1"],
+};
+
+/** A rules feat as a sheet feat (the requirement kept in the description, flat effects applied). */
+export function featFromOption(option: FeatOption): { name: string; description: string; gameplayEffects: string[] } {
   const requirement = option.requirement ? `Requires: ${option.requirement}. ` : "";
-  return { name: option.name, description: `${requirement}${option.description}`, gameplayEffects: [] };
+  return {
+    name: option.name,
+    description: `${requirement}${option.description}`,
+    gameplayEffects: [...(RULES_FEAT_EFFECTS[option.name.trim().toLowerCase()] ?? [])],
+  };
 }
 
 export type RulesTables = {

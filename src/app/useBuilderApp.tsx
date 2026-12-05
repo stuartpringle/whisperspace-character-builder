@@ -400,6 +400,11 @@ export function useBuilderApp() {
           key: weapon.id ?? idx,
           gameplayEffects: weapon.gameplayEffects ?? "",
         })),
+        armours: (sheet.armours ?? []).map((armour, idx) => ({
+          key: armour.id ?? idx,
+          gameplayEffects: armour.gameplayEffects ?? "",
+        })),
+        equippedArmourId: sheet.equippedArmourId,
         armour: sheet.armour
           ? {
               key: sheet.armour.name ?? "armour",
@@ -415,7 +420,7 @@ export function useBuilderApp() {
           gameplayEffects: feat.gameplayEffects ?? "",
         })),
       }),
-    [sheet.weapons, sheet.armour, sheet.inventory, sheet.feats]
+    [sheet.weapons, sheet.armour, sheet.armours, sheet.equippedArmourId, sheet.inventory, sheet.feats]
   );
 
   useEffect(() => {
