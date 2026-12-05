@@ -211,8 +211,8 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
   // While there are unsaved changes, leaving (Back, header links, Cancel, closing the tab) asks first.
   useEffect(() => (dirty ? setLeaveGuard("Discard unsaved changes to this NPC?") : undefined), [dirty]);
 
-  const close = () => {
-    if (!confirmLeave()) return;
+  const close = async () => {
+    if (!(await confirmLeave())) return;
     onClose();
   };
 
@@ -235,7 +235,7 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
             {NPC_TYPES.map((t) => <option key={t} value={t}>{NPC_TYPE_LABELS[t]}</option>)}
           </select>
         </Field>
-        <Field label="Tier" hint={rules.typical}>
+        <Field label="Tier">
           <select value={npc.tier} onChange={(e) => patch({ tier: Number(e.target.value) as NpcTier })}>
             {NPC_TIERS.map((t) => <option key={t} value={t}>Tier {t} — {NPC_TIER_RULES[t].typical}</option>)}
           </select>

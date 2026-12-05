@@ -1,4 +1,5 @@
 import { confirmLeave } from "../ui/leaveGuard";
+import { alertDialog, confirmDialog } from "../ui/dialogs";
 import { useDocumentTitle } from "../ui/useDocumentTitle";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -76,8 +77,8 @@ function groupFamilies<T extends { tier: number; tags?: string[] }>(items: T[]):
 
 export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.pathname));
-  const go = useCallback((path: string) => {
-    if (!confirmLeave()) return;
+  const go = useCallback(async (path: string) => {
+    if (!(await confirmLeave())) return;
     window.history.pushState({}, "", path);
     setRoute(parseRoute(path));
     window.scrollTo(0, 0);
@@ -184,7 +185,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
   const copyNpc = async (id: string) => {
     if (!user) return onRequestLogin();
     const result = await client.copyNpc(id, csrfToken());
-    if (!result.ok) return window.alert(describeNpcError(result));
+    if (!result.ok) return alertDialog({ title: "Something went wrong", message: describeNpcError(result) });
     setCurrent(result.data);
     go(`${BESTIARY_PATH}/${encodeURIComponent(result.data.record.id)}/edit`);
   };
@@ -193,14 +194,20 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
   const markChecked = async (envelope: NpcEnvelope) => {
     const record = { ...envelope.record, tags: (envelope.record.tags ?? []).filter((t) => t !== NPC_AI_DRAFT_TAG) };
     const result = await client.updateNpc(record.id, record, { csrfToken: csrfToken(), ifUnmodifiedSince: envelope.record.updatedAt });
-    if (!result.ok) return window.alert(describeNpcError(result));
+    if (!result.ok) return alertDialog({ title: "Something went wrong", message: describeNpcError(result) });
     setCurrent(result.data);
   };
 
   const deleteNpc = async (envelope: NpcEnvelope) => {
-    if (!window.confirm(`Delete "${envelope.record.name}"? This can't be undone.`)) return;
+    const ok = await confirmDialog({
+      title: `Delete "${envelope.record.name}"?`,
+      message: "This can't be undone.",
+      confirmLabel: "Delete",
+      danger: true,
+    });
+    if (!ok) return;
     const result = await client.deleteNpc(envelope.record.id, csrfToken());
-    if (!result.ok) return window.alert(describeNpcError(result));
+    if (!result.ok) return alertDialog({ title: "Something went wrong", message: describeNpcError(result) });
     setCurrent(null);
     go(BESTIARY_PATH);
   };

@@ -31,9 +31,6 @@ type Form = {
   whisperTouched: "auto" | "yes" | "no";
   faction: string;
   name: string;
-  sourceWhereMet: string;
-  sourceSession: string;
-  sourceCampaign: string;
 };
 
 const EMPTY_FORM: Form = {
@@ -46,17 +43,9 @@ const EMPTY_FORM: Form = {
   whisperTouched: "auto",
   faction: "",
   name: "",
-  sourceWhereMet: "",
-  sourceSession: "",
-  sourceCampaign: "",
 };
 
 function inputFromForm(form: Form): NpcGenerateInput {
-  const source = {
-    whereMet: form.sourceWhereMet.trim() || undefined,
-    session: form.sourceSession.trim() || undefined,
-    campaign: form.sourceCampaign.trim() || undefined,
-  };
   return {
     type: form.type,
     tiers: form.tiers,
@@ -67,7 +56,6 @@ function inputFromForm(form: Form): NpcGenerateInput {
     whisperTouched: form.whisperTouched === "auto" ? null : form.whisperTouched === "yes",
     faction: form.faction.trim() || undefined,
     name: form.tiers.length <= 1 ? form.name.trim() || undefined : undefined,
-    source: Object.values(source).some(Boolean) ? source : undefined,
   };
 }
 
@@ -296,21 +284,6 @@ export function AiGenerateDialog({ client, onClose, onSaved, onOpen }: Props) {
                   <input id="ai-name" value={form.name} maxLength={120} onChange={(e) => patch({ name: e.target.value })} />
                 </div>
               ) : null}
-            </div>
-            <p className="muted">Where they were met (kept in the NPC's notes):</p>
-            <div className="grid two">
-              <div>
-                <label htmlFor="ai-where">Where met</label>
-                <input id="ai-where" value={form.sourceWhereMet} maxLength={300} onChange={(e) => patch({ sourceWhereMet: e.target.value })} />
-              </div>
-              <div>
-                <label htmlFor="ai-session">Session</label>
-                <input id="ai-session" value={form.sourceSession} maxLength={40} placeholder="e.g. 2026-11-17" onChange={(e) => patch({ sourceSession: e.target.value })} />
-              </div>
-              <div>
-                <label htmlFor="ai-campaign">Campaign</label>
-                <input id="ai-campaign" value={form.sourceCampaign} maxLength={120} onChange={(e) => patch({ sourceCampaign: e.target.value })} />
-              </div>
             </div>
           </div>
         </details>

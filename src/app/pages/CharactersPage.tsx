@@ -8,6 +8,7 @@ import { deleteCharacter } from "../../platform/characterApi";
 import { type CharacterSortKey, type CharacterSummaryEntry } from "../../app/constants";
 import { activeArmour } from "../../model/armour";
 import type { BuilderApp } from "../useBuilderApp";
+import { confirmDialog } from "../../ui/dialogs";
 
 /** My Characters: cloud characters (table or groups) and characters saved on this device. */
 export function CharactersPage({ app }: { app: BuilderApp }) {
@@ -195,7 +196,12 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
           <button
             className="ghost danger"
             onClick={async () => {
-              const ok = window.confirm(`Delete ${entry.name || "this character"}? This cannot be undone.`);
+              const ok = await confirmDialog({
+                title: `Delete ${entry.name || "this character"}?`,
+                message: "This can't be undone.",
+                confirmLabel: "Delete",
+                danger: true,
+              });
               if (!ok) return;
               try {
                 await deleteCharacter(entry.id);

@@ -1778,6 +1778,8 @@ input:checked + .slider:before {
 .npc-field {
   display: grid;
   gap: 6px;
+  /* Side-by-side fields keep their label and control at the top when one has a hint. */
+  align-content: start;
 }
 
 .npc-note {
@@ -2352,4 +2354,20 @@ input:checked + .slider:before {
   text-transform: none;
   letter-spacing: normal;
   color: inherit;
+}
+
+/* Shared confirm/alert dialog (ui/dialogs.tsx) */
+.modal-card.dialog-card {
+  width: min(460px, 100%);
+}
+.dialog-message {
+  line-height: 1.5;
+}
+.dialog-actions {
+  justify-content: flex-end;
+}
+
+/* Collapsible sections (<details>) open on click, so their heading gets the link cursor. */
+summary {
+  cursor: pointer;
 }

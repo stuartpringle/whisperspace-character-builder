@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { NpcImageFactionNote, NpcImageJob, NpcImageKind, NpcImageStyle, NpcImageStyleUpdate, NpcRecordV1 } from "@whisperspace/sdk";
 import { csrfToken, describeNpcError, type PlatformClient } from "./client";
+import { confirmDialog } from "../ui/dialogs";
 
 // Admin-only AI generation of NPC portraits and tokens. The API queues a job;
 // a worker on the server draws it with Codex (about a minute) and stores it
@@ -226,8 +227,14 @@ export function HouseStyleEditor({ client }: { client: PlatformClient }) {
                   type="button"
                   className="ghost"
                   disabled={busy || factionsAreDefault}
-                  onClick={() => {
-                    if (window.confirm("Replace all faction looks with the built-in defaults?")) void save({ factions: null }, "Faction looks reset.");
+                  onClick={async () => {
+                    const ok = await confirmDialog({
+                      title: "Reset faction looks?",
+                      message: "All faction looks are replaced with the built-in defaults.",
+                      confirmLabel: "Reset",
+                      danger: true,
+                    });
+                    if (ok) void save({ factions: null }, "Faction looks reset.");
                   }}
                 >
                   Reset to defaults

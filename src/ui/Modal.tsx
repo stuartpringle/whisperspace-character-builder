@@ -30,8 +30,10 @@ export function Modal({ title, onClose, children, cardClassName, closeDisabled =
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     const card = cardRef.current;
-    // First field if there is one, else the card itself (not the Close button).
-    const first = card?.querySelector<HTMLElement>("input:not([disabled]), select:not([disabled]), textarea:not([disabled])");
+    // A [data-autofocus] element, else the first field, else the card itself (not the Close button).
+    const first =
+      card?.querySelector<HTMLElement>("[data-autofocus]") ??
+      card?.querySelector<HTMLElement>("input:not([disabled]), select:not([disabled]), textarea:not([disabled])");
     (first ?? card)?.focus({ preventScroll: true });
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {

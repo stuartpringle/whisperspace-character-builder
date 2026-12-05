@@ -5,6 +5,7 @@ import { loadLastSaved, loadLocalSaves, cloudRevision, rememberCloudRevision, sa
 import { fetchCharacter, listCharacters, saveCharacter, type AuthUser } from "../platform/characterApi";
 import { clampInt, describeCharacterSaveError, type SaveTarget, type EditorAction } from "./constants";
 import type { Dispatch, SetStateAction } from "react";
+import { confirmDialog } from "../ui/dialogs";
 
 /** Saving: one-click save, the save options dialog, cloud saves with conflict handling, local saves on this device, and Reset. */
 export function useSave(deps: {
@@ -57,8 +58,14 @@ export function useSave(deps: {
     setLocalSaveList(
       Object.values(loadLocalSaves()).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
     );
-  const deleteLocalSave = (entry: CharacterSheet) => {
-    if (!window.confirm(`Delete "${entry.name || "Unnamed Character"}" from this device? This can't be undone.`)) return;
+  const deleteLocalSave = async (entry: CharacterSheet) => {
+    const ok = await confirmDialog({
+      title: `Delete "${entry.name || "Unnamed Character"}"?`,
+      message: "It's removed from this device. This can't be undone.",
+      confirmLabel: "Delete",
+      danger: true,
+    });
+    if (!ok) return;
     const saves = loadLocalSaves();
     delete saves[entry.id];
     saveLocalSaves(saves);
@@ -265,7 +272,13 @@ export function useSave(deps: {
    * in, else this device). Only a character that was never saved anywhere resets to blank.
    */
   const resetToLastSaved = async () => {
-    if (!window.confirm("Discard your unsaved changes to this character?")) return;
+    const discard = await confirmDialog({
+      title: "Discard unsaved changes?",
+      message: "The character goes back to its last saved copy.",
+      confirmLabel: "Discard changes",
+      danger: true,
+    });
+    if (!discard) return;
     const restore = (saved: CharacterSheet, status: string) => {
       setSheet(saved);
       setBaselineSheetJson(JSON.stringify(saved));
@@ -296,7 +309,13 @@ export function useSave(deps: {
       restore(lastSaved, "reset to last saved copy");
       return;
     }
-    if (!window.confirm("This character was never saved, so resetting starts a blank character. Continue?")) return;
+    const blankOk = await confirmDialog({
+      title: "Start a blank character?",
+      message: "This character was never saved, so resetting starts a blank character.",
+      confirmLabel: "Start blank",
+      danger: true,
+    });
+    if (!blankOk) return;
     const blank = createBlankCharacter();
     restore(blank, "reset to blank sheet");
     setStep("origin");

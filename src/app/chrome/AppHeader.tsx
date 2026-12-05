@@ -1,6 +1,7 @@
 import { rememberCloudRevision } from "../../storage/local";
 import { AccountMenu } from "./AccountMenu";
 import type { BuilderApp } from "../useBuilderApp";
+import { confirmDialog } from "../../ui/dialogs";
 
 /** Shared site header with nav, page title and account menu. */
 export function AppHeader({ app, title, subtitle, builderControls = false }: { app: BuilderApp; title: string; subtitle?: string; builderControls?: boolean }) {
@@ -117,10 +118,14 @@ export function AppHeader({ app, title, subtitle, builderControls = false }: { a
             </button>
             <button
               className="ghost danger"
-              onClick={() => {
-                if (window.confirm("Replace the saved copy with your version? Changes saved elsewhere will be lost.")) {
-                  void handleCloudSave({ force: true });
-                }
+              onClick={async () => {
+                const ok = await confirmDialog({
+                  title: "Overwrite the saved copy?",
+                  message: "Your version replaces the saved copy. Changes saved elsewhere will be lost.",
+                  confirmLabel: "Overwrite",
+                  danger: true,
+                });
+                if (ok) void handleCloudSave({ force: true });
               }}
             >
               Overwrite Remote

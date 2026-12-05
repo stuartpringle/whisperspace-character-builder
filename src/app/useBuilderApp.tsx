@@ -8,6 +8,7 @@ import { useGear } from "./useGear";
 import { useNanomancy } from "./useNanomancy";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { confirmLeave } from "../ui/leaveGuard";
+import { confirmDialog } from "../ui/dialogs";
 import { type GameplayTargets } from "../ui/GameplayEffectEditor";
 import { featFromOption, type FeatOption } from "../model/rulesTables";
 import { createPlatformClient } from "@whisperspace/sdk/platform-client";
@@ -646,16 +647,21 @@ export function useBuilderApp() {
     setSheet((prev) => updateTimestamp(typeof next === "function" ? next(prev) : next));
 
   /** Before replacing the open character: asks only when it has unsaved changes. */
-  const confirmReplaceUnsaved = (action: string) =>
+  const confirmReplaceUnsaved = async (action: string) =>
     !isDirty ||
-    window.confirm(`${action}? It replaces ${sheet.name || "the current character"}, and its unsaved changes will be lost.`);
+    (await confirmDialog({
+      title: `${action}?`,
+      message: `It replaces ${sheet.name || "the current character"}, and its unsaved changes will be lost.`,
+      confirmLabel: action,
+      danger: true,
+    }));
 
   const handleImport = async (file: File | null) => {
     setImportError("");
     if (!file) return;
     try {
       const imported = await readCharacterFile(file);
-      if (!confirmReplaceUnsaved(`Import "${imported.name || "Unnamed Character"}"`)) return;
+      if (!(await confirmReplaceUnsaved(`Import "${imported.name || "Unnamed Character"}"`))) return;
       const next = { ...imported, id: imported.id || crypto.randomUUID() };
       setSheet(next);
       setBaselineSheetJson(JSON.stringify(next));
@@ -881,8 +887,8 @@ export function useBuilderApp() {
     if (page === "characters") refreshLocalSaveList();
   }, [page]);
 
-  const navigate = (path: string) => {
-    if (!confirmLeave()) return;
+  const navigate = async (path: string) => {
+    if (!(await confirmLeave())) return;
     window.history.pushState({}, "", path);
     setPage(detectPage());
     if (path.startsWith("/character/")) {

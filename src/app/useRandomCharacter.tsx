@@ -41,7 +41,7 @@ export function useRandomCharacter(deps: {
   motivationOptions: MotivationOption[];
   setBaselineSheetJson: Dispatch<SetStateAction<string>>;
   gearData: GearData | null;
-  confirmReplaceUnsaved: (action: string) => boolean;
+  confirmReplaceUnsaved: (action: string) => Promise<boolean>;
   featOptions: FeatOption[];
 }) {
   const { sheet, setSheet, setStep, skillsData, backgroundOptions, motivationOptions, setBaselineSheetJson, gearData, confirmReplaceUnsaved, featOptions } = deps;
@@ -143,9 +143,9 @@ export function useRandomCharacter(deps: {
   };
 
   /** Replace the current character with the preview (asks first if it has unsaved changes). */
-  const acceptRandomPreview = () => {
+  const acceptRandomPreview = async () => {
     if (!randomPreview) return;
-    if (!confirmReplaceUnsaved("Use this random character")) return;
+    if (!(await confirmReplaceUnsaved("Use this random character"))) return;
     const now = new Date().toISOString();
     const generated = { ...randomPreview, createdAt: now, updatedAt: now };
     setSheet(generated);
