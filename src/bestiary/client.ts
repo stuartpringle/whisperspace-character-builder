@@ -1,5 +1,5 @@
 import type { NpcResult, PlatformClient } from "@whisperspace/sdk/platform-client";
-import { readCsrfCookie } from "../storage/remote";
+import { readCsrfCookie } from "../platform/characterApi";
 
 export type { PlatformClient };
 

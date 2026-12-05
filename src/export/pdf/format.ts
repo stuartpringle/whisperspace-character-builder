@@ -1,18 +1,8 @@
 import type { AttributeKey, CharacterSheet } from "../../model/character";
+import { MAX_RANK_INHERENT, MAX_RANK_OFF_FOCUS, MAX_RANK_ON_FOCUS, type LearningFocus, type SkillEntry, type SkillsData } from "../../model/skills";
 
-export type SkillEntry = {
-  id: string;
-  label: string;
-  attribute: AttributeKey;
-};
+export type { LearningFocus, SkillEntry, SkillsData };
 
-export type LearningFocus = "combat" | "education" | "vehicles";
-
-export type SkillsData = {
-  version: number;
-  inherent: SkillEntry[];
-  learned: Record<LearningFocus, SkillEntry[]>;
-};
 
 export type CharacterPdfViewModel = {
   name: string;
@@ -49,9 +39,6 @@ export type CharacterPdfViewModel = {
   cash: string;
 };
 
-const MAX_RANK_INHERENT = 5;
-const MAX_RANK_ON_FOCUS = 5;
-const MAX_RANK_OFF_FOCUS = 2;
 
 function clampRank(value: unknown, max: number): number {
   const n = Number(value);

@@ -287,7 +287,8 @@ bash scripts/check-mcp.sh
 - `GET /character-api/auth/csrf` returns `{ "csrfToken": "<token>", "authenticated": <boolean> }` for clients that need an explicit CSRF bootstrap endpoint.
 - State-changing character API calls must send `X-CSRF-Token` that matches the current `ws_csrf` token.
 - CSRF token is read from `ws_csrf` cookie and sent as `X-CSRF-Token` on sensitive requests.
-- Some storage helpers also support bearer token usage from `localStorage.ws_character_api_key` for API-style calls.
+- All character-API calls (accounts and characters) go through `src/platform/characterApi.ts`, one SDK client; the bestiary reuses its CSRF helper.
+- Shared UI pieces live in `src/ui/`: `Modal` (Escape closes, focus moves in and back, Tab stays inside), `GameplayEffectEditor` (effect chips + editor for weapons, armour and items), `leaveGuard` (unsaved-changes guard).
 - OAuth entrypoint used by UI: `${VITE_CHARACTER_API_BASE}/auth/oauth/google`.
 - If unauthenticated users click `Save`, the auth modal opens first, then returns to save options/menu after successful login/signup.
 - Save: the header `Save` button (and `Save` on the last step) saves to the account in one click with the character's remembered visibility and stays on the page (status line links to the sheet). Logged out, it opens the save menu instead.

@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { confirmLeave } from "./ui/leaveGuard";
+import { Modal } from "./ui/Modal";
+import { GameplayEffectEditor, type GameplayTargets } from "./ui/GameplayEffectEditor";
 import { parseRulesTables, type BackgroundOption, type FeatOption, type MotivationOption } from "./model/rulesTables";
 import { BESTIARY_PATH, BestiaryPage } from "./bestiary/BestiaryPage";
 import { createPlatformClient } from "@whisperspace/sdk/platform-client";
  
 import type { AttributeKey, BuilderStep, CharacterSheet } from "./model/character";
-import { createBlankCharacter, updateTimestamp } from "./model/character";
-import type { LearningFocus, SkillEntry, SkillsData } from "./model/skills";
-import { CHARACTER_API_BASE } from "./model/api";
-import { validateCharacterRecordV1 } from "./model/validate";
+import { createBlankCharacter, startingCreditsFor, updateTimestamp } from "./model/character";
+import { MAX_RANK_INHERENT, MAX_RANK_OFF_FOCUS, MAX_RANK_ON_FOCUS, type LearningFocus, type SkillEntry, type SkillsData } from "./model/skills";
 import {
   clearDraft,
   loadDraft,
@@ -21,14 +21,20 @@ import {
   saveLocalSaves,
 } from "./storage/local";
 import { downloadCharacter, exportCharacterPdf, readCharacterFile } from "./storage/transfer";
-import { deleteCharacter, fetchCharacter, listCharacters, saveCharacter } from "./storage/remote";
 import {
-  authActionViaPlatformClient,
-  getAuthSessionViaPlatformClient,
-  logoutViaPlatformClient,
-  passwordRequestViaPlatformClient,
-  passwordResetViaPlatformClient,
-} from "./platform/client";
+  CHARACTER_API_URL,
+  authenticate,
+  deleteCharacter,
+  fetchCharacter,
+  getAuthSession,
+  listCharacters,
+  logout,
+  mergeGameplayEffectsFromLocal,
+  requestPasswordReset,
+  resetPassword as resetAccountPassword,
+  saveCharacter,
+  type AuthUser,
+} from "./platform/characterApi";
 import { buildDerivedCalcPayloads, deriveCharacterStats } from "./platform/derive";
 import { CharacterPrintPreview } from "./export/pdf/Preview";
 import {
@@ -272,7 +278,6 @@ type WeaponKeywordsData = {
 };
 
 
-type AuthUser = { id: string; email: string; isAdmin?: boolean };
 type SaveTarget = "cloud" | "local";
 type AppPage = "builder" | "view" | "characters" | "settings" | "bestiary";
 type SharedNavItem = {
@@ -317,10 +322,9 @@ type SelectedGearEntry = {
   details: Record<string, unknown>;
 };
 
-const MAX_RANK_INHERENT = 5;
-const MAX_RANK_ON_FOCUS = 5;
-const MAX_RANK_OFF_FOCUS = 2;
 const STEP_KEY = "ws_builder_step";
+/** Characters per account (and on this device). The API doesn't report a limit. */
+const CHARACTER_LIMIT = 20;
 /** The builder keeps its step in the URL (`/?step=equipment`), so refresh, links and Back work. */
 const STEP_PARAM = "step";
 
@@ -394,7 +398,6 @@ const generateSciFiName = () => {
 };
 
 type GearType = "item" | "cyberware" | "narcotics" | "hacker_gear";
-type GameplayCategory = "attribute" | "inherent_skill" | "learning_focus_skill" | "other";
 
 type ItemsData = { items: Array<{ name: string; effect?: string; uses?: string; bulk?: number; cost?: number }> };
 type CyberwareData = {
@@ -515,7 +518,6 @@ export default function App() {
     return "builder";
   };
   const [page, setPage] = useState<AppPage>(() => detectPage());
-  const [apiStatus, setApiStatus] = useState<string>("checking...");
   const [rulesVersion, setRulesVersion] = useState<string>("");
   const [rulesFetchedAt, setRulesFetchedAt] = useState<string>("");
   const rulesBase = useMemo(
@@ -530,10 +532,7 @@ export default function App() {
       "https://rules-api.whisperspace.com/rules-api/calc",
     []
   );
-  const apiBase = useMemo(
-    () => (import.meta as any).env?.VITE_CHARACTER_API_BASE || CHARACTER_API_BASE,
-    []
-  );
+  const apiBase = CHARACTER_API_URL;
   const platformClient = useMemo(
     () =>
       createPlatformClient({
@@ -580,6 +579,7 @@ export default function App() {
   const [conceptIntro, setConceptIntro] = useState<string>("");
   const [creditsIntro, setCreditsIntro] = useState<string>("");
   const [archetypeIntro, setArchetypeIntro] = useState<string>("");
+  const [openSkillInfoId, setOpenSkillInfoId] = useState<string | null>(null);
   /** Feats listed in the rules (partial while the rules are being written); custom feats stay possible. */
   const [featOptions, setFeatOptions] = useState<FeatOption[]>([]);
   const [featPick, setFeatPick] = useState("");
@@ -632,7 +632,7 @@ export default function App() {
   });
   const [importDialogOpen, setImportDialogOpen] = useState<boolean>(false);
   const [importDragActive, setImportDragActive] = useState<boolean>(false);
-  const [characterLimit, setCharacterLimit] = useState<number>(20);
+  const characterLimit = CHARACTER_LIMIT;
   const [characterSummaries, setCharacterSummaries] = useState<
     CharacterSummaryEntry[]
   >([]);
@@ -698,15 +698,6 @@ export default function App() {
   const [inventoryExpanded, setInventoryExpanded] = useState<Record<string, boolean>>({});
   const [weaponExpanded, setWeaponExpanded] = useState<Record<string, boolean>>({});
   const [armourExpanded, setArmourExpanded] = useState<Record<string, boolean>>({});
-  const [inventoryGameplayDrafts, setInventoryGameplayDrafts] = useState<
-    Record<string, { open: boolean; category: GameplayCategory; target: string; amount: number }>
-  >({});
-  const [weaponGameplayDrafts, setWeaponGameplayDrafts] = useState<
-    Record<string, { open: boolean; category: GameplayCategory; target: string; amount: number }>
-  >({});
-  const [armourGameplayDrafts, setArmourGameplayDrafts] = useState<
-    Record<string, { open: boolean; category: GameplayCategory; target: string; amount: number }>
-  >({});
   const [skillValidation, setSkillValidation] = useState<{
     valid: boolean;
     errors: string[];
@@ -729,25 +720,6 @@ export default function App() {
   const previousUserRef = useRef<AuthUser | null>(null);
   const activeSessionUserIdRef = useRef<string | null>(null);
   const previousCharacterListUserIdRef = useRef<string | null>(null);
-  const modalBackdropPressStartedOutside = useRef<boolean>(false);
-
-  const handleModalBackdropPointerDown = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
-    modalBackdropPressStartedOutside.current = event.target === event.currentTarget;
-  }, []);
-
-  const handleModalBackdropPointerCancel = useCallback(() => {
-    modalBackdropPressStartedOutside.current = false;
-  }, []);
-
-  const handleModalBackdropPointerUp = useCallback(
-    (event: React.PointerEvent<HTMLDivElement>, onClose: () => void) => {
-      const endedOutside = event.target === event.currentTarget;
-      if (modalBackdropPressStartedOutside.current && endedOutside) onClose();
-      modalBackdropPressStartedOutside.current = false;
-    },
-    []
-  );
-
   const syncCharacterViewModeQuery = useCallback((mode: "grouped" | "all") => {
     if (!window.location.pathname.startsWith("/characters")) return;
     const url = new URL(window.location.href);
@@ -806,42 +778,29 @@ export default function App() {
 
   const renderPrintPreviewModal = () =>
     printPreview && skillsData ? (
-      <div
-        className="modal"
-        onPointerDown={handleModalBackdropPointerDown}
-        onPointerUp={(event) => handleModalBackdropPointerUp(event, () => setPrintPreview(null))}
-        onPointerCancel={handleModalBackdropPointerCancel}
-      >
-        <div className="modal-card preview-modal-card cut-corner-padded" onClick={(event) => event.stopPropagation()}>
-          <div className="modal-header">
-            <h2>Print PDF Preview</h2>
-            <button className="ghost" onClick={() => setPrintPreview(null)}>
-              Close
-            </button>
-          </div>
-          <p className="muted">
-            Previewing the one-page print layout for {printPreview.title}. Use this to check placement before exporting the PDF.
-          </p>
-          <div className="print-preview-shell">
-            <CharacterPrintPreview
-              sheet={printPreview.sheet}
-              skillsData={skillsData}
-              derivedStats={{ speed: printPreview.speed }}
-            />
-          </div>
-          <div className="catalog-actions">
-            <button className="ghost" onClick={() => downloadCharacter(printPreview.sheet)}>
-              Export Whisperspace Character JSON
-            </button>
-            <button
-              className="primary"
-              onClick={() => void exportCharacterPdf(printPreview.sheet, skillsData, { speed: printPreview.speed })}
-            >
-              Export Print PDF
-            </button>
-          </div>
+      <Modal title="Print PDF Preview" onClose={() => setPrintPreview(null)} cardClassName="preview-modal-card">
+        <p className="muted">
+          Previewing the one-page print layout for {printPreview.title}. Use this to check placement before exporting the PDF.
+        </p>
+        <div className="print-preview-shell">
+          <CharacterPrintPreview
+            sheet={printPreview.sheet}
+            skillsData={skillsData}
+            derivedStats={{ speed: printPreview.speed }}
+          />
         </div>
-      </div>
+        <div className="catalog-actions">
+          <button className="ghost" onClick={() => downloadCharacter(printPreview.sheet)}>
+            Export Whisperspace Character JSON
+          </button>
+          <button
+            className="primary"
+            onClick={() => void exportCharacterPdf(printPreview.sheet, skillsData, { speed: printPreview.speed })}
+          >
+            Export Print PDF
+          </button>
+        </div>
+      </Modal>
     ) : null;
 
   useEffect(() => {
@@ -860,15 +819,13 @@ export default function App() {
       .getRulesMeta()
       .then((meta) => {
         if (!active) return;
-        setApiStatus(`rules v${meta.version}`);
         setRulesVersion(meta.version ?? "");
         setRulesFetchedAt(new Date().toISOString());
         localStorage.setItem("ws_rules_meta_json", JSON.stringify(meta));
         localStorage.setItem("ws_rules_meta_fetched_at", new Date().toISOString());
       })
       .catch(() => {
-        if (!active) return;
-        setApiStatus("offline");
+        // offline: the footer shows the cached rules version
       });
     return () => {
       active = false;
@@ -986,48 +943,13 @@ export default function App() {
     };
   }, []);
 
-  const fetchSession = async (force = false) => {
-    const cached = localStorage.getItem("ws_auth_session");
-    const cachedAt = localStorage.getItem("ws_auth_session_at");
-    if (!force && cached && cachedAt) {
-      const ageMs = Date.now() - Number(cachedAt);
-      if (ageMs >= 0 && ageMs < 5 * 60 * 1000) {
-        try {
-          const payload = JSON.parse(cached) as {
-            user: AuthUser | null;
-            characterLimit?: number;
-            limits?: { characterLimit?: number; maxCharacters?: number; characters?: number };
-          };
-          const limit =
-            payload.characterLimit ??
-            payload.limits?.characterLimit ??
-            payload.limits?.maxCharacters ??
-            payload.limits?.characters;
-          if (typeof limit === "number" && limit > 0) setCharacterLimit(limit);
-        } catch {
-          // ignore cache errors
-        }
-      }
-    }
+  /** Who is logged in (the session cookie decides). */
+  const fetchSession = async () => {
     try {
-      const payload = (await getAuthSessionViaPlatformClient(apiBase)) as {
-        user: AuthUser | null;
-        characterLimit?: number;
-        limits?: { characterLimit?: number; maxCharacters?: number; characters?: number };
-      };
-      setUser(payload.user ?? null);
-      const limit =
-        payload.characterLimit ??
-        payload.limits?.characterLimit ??
-        payload.limits?.maxCharacters ??
-        payload.limits?.characters;
-      if (typeof limit === "number" && limit > 0) setCharacterLimit(limit);
-      localStorage.setItem("ws_auth_session", JSON.stringify(payload));
-      localStorage.setItem("ws_auth_session_at", String(Date.now()));
+      const { user: sessionUser } = await getAuthSession();
+      setUser(sessionUser);
     } catch {
       setUser(null);
-      localStorage.removeItem("ws_auth_session");
-      localStorage.removeItem("ws_auth_session_at");
     }
   };
 
@@ -1589,7 +1511,7 @@ export default function App() {
     return tooltipByLowerLabel.get(fromId.toLowerCase()) ?? "";
   };
 
-  const gameplayTargets = useMemo(() => {
+  const gameplayTargets = useMemo<GameplayTargets>(() => {
     const base = {
       attribute: [
         { key: "phys", label: "Physique" },
@@ -1612,14 +1534,6 @@ export default function App() {
     };
     return base;
   }, [skillsData]);
-
-  const toGameplayEffect = (target: string, amount: number) => `${target}${amount >= 0 ? "+" : ""}${amount}`;
-
-  const parseGameplayEffect = (effect: string) => {
-    const match = effect.trim().match(/^([a-z0-9_]+)\s*([+-]\d+)$/i);
-    if (!match) return { target: effect, amount: 0 };
-    return { target: match[1], amount: Number(match[2]) || 0 };
-  };
 
   const gameplayLabel = (target: string) =>
     gameplayTargets.attribute.find((entry) => entry.key === target)?.label ??
@@ -2049,7 +1963,7 @@ export default function App() {
     const motivation = motivationOptions.length > 0 ? pick(motivationOptions).name : "Survive the next contract";
     const backgroundEntry =
       backgroundOptions.length > 0 ? pick(backgroundOptions) : { name: "Spacer", description: "Independent contractor." };
-    const startingCredits = (Math.floor(Math.random() * 12) + 1) * 50 + 800;
+    const startingCredits = startingCreditsFor(Math.floor(Math.random() * 12) + 1);
     const generatedWeapon =
       focus === "combat" && gearData?.weapons?.weapons?.length
         ? pick(gearData.weapons.weapons)
@@ -2182,11 +2096,6 @@ export default function App() {
     if (!removed) return;
     const key = inventoryRowKey(removed, index);
     setInventoryExpanded((prev) => {
-      const next = { ...prev };
-      delete next[key];
-      return next;
-    });
-    setInventoryGameplayDrafts((prev) => {
       const next = { ...prev };
       delete next[key];
       return next;
@@ -2688,11 +2597,6 @@ export default function App() {
         delete next[key];
         return next;
       });
-      setWeaponGameplayDrafts((prev) => {
-        const next = { ...prev };
-        delete next[key];
-        return next;
-      });
     }
     nextWeapons.splice(index, 1);
     const sellValue = options?.sell && removed ? unitCost(removed.cost) : 0;
@@ -2960,7 +2864,7 @@ export default function App() {
   const rollStartingCredits = async () => {
     const outcome = await runDiceRoll({ count: 1, sides: 12, label: "Starting Money" });
     if (!outcome) return;
-    const credits = outcome.total * 50 + 800;
+    const credits = startingCreditsFor(outcome.total);
     updateSheet((prev) => ({ ...prev, credits }));
   };
 
@@ -3201,107 +3105,10 @@ export default function App() {
     setNanomancyRollResult(parts.join(" "));
   };
 
-  const getCookie = (name: string) => {
-    const cookie = document.cookie
-      .split(";")
-      .map((part) => part.trim())
-      .find((part) => part.startsWith(`${name}=`));
-    return cookie ? decodeURIComponent(cookie.split("=").slice(1).join("=")) : "";
-  };
-
-  const csrfHeader = (): Record<string, string> => {
-    const token = getCookie("ws_csrf");
-    return token ? { "X-CSRF-Token": token } : {};
-  };
-
-  const stripGameplayEffectsForCloud = (targetSheet: CharacterSheet): CharacterSheet => ({
-    ...targetSheet,
-    weapons: (targetSheet.weapons ?? []).map(({ gameplayEffects, ...weapon }) => weapon),
-    armour: targetSheet.armour
-      ? (({ gameplayEffects, ...armour }) => armour)(targetSheet.armour)
-      : undefined,
-    armours: (targetSheet.armours ?? []).map(({ gameplayEffects, ...armour }) => armour),
-    inventory: (targetSheet.inventory ?? []).map((item) => {
-      const { gameplayEffects, ...rest } = item as CharacterSheet["inventory"][number] & {
-        gameplayEffects?: string[];
-      };
-      return rest as CharacterSheet["inventory"][number];
-    }),
-    feats: (targetSheet.feats ?? []).map(({ gameplayEffects, ...feat }) => feat),
-  });
-
-  const mergeGameplayEffectsFromLocal = (
-    persistedSheet: CharacterSheet,
-    localSheet: CharacterSheet
-  ): CharacterSheet => {
-    const weaponEffectsByKey = new Map<string, string[]>();
-    (localSheet.weapons ?? []).forEach((weapon, index) => {
-      if (!weapon.gameplayEffects?.length) return;
-      const key = `${weapon.id ?? ""}|${weapon.name ?? ""}|${weapon.skillId ?? ""}|${index}`;
-      weaponEffectsByKey.set(key, weapon.gameplayEffects);
-    });
-    const inventoryEffectsByKey = new Map<string, string[]>();
-    (localSheet.inventory ?? []).forEach((item, index) => {
-      if (!item.gameplayEffects?.length) return;
-      const key = `${item.id ?? ""}|${item.type}|${item.name ?? ""}|${index}`;
-      inventoryEffectsByKey.set(key, item.gameplayEffects);
-    });
-    const armourEffectsByKey = new Map<string, string[]>();
-    (localSheet.armours ?? []).forEach((armour, index) => {
-      if (!armour.gameplayEffects?.length) return;
-      const key = `${armour.id ?? ""}|${armour.name ?? ""}|${index}`;
-      armourEffectsByKey.set(key, armour.gameplayEffects);
-    });
-    const featEffectsByKey = new Map<string, string[]>();
-    (localSheet.feats ?? []).forEach((feat, index) => {
-      if (!feat.gameplayEffects?.length) return;
-      const key = `${feat.name ?? ""}|${feat.description ?? ""}|${index}`;
-      featEffectsByKey.set(key, feat.gameplayEffects);
-    });
-
-    return {
-      ...persistedSheet,
-      weapons: (persistedSheet.weapons ?? []).map((weapon, index) => {
-        const key = `${weapon.id ?? ""}|${weapon.name ?? ""}|${weapon.skillId ?? ""}|${index}`;
-        const gameplayEffects = weaponEffectsByKey.get(key);
-        return gameplayEffects?.length ? { ...weapon, gameplayEffects } : weapon;
-      }),
-      armour: persistedSheet.armour
-        ? {
-            ...persistedSheet.armour,
-            gameplayEffects: localSheet.armour?.gameplayEffects,
-          }
-        : persistedSheet.armour,
-      armours: (persistedSheet.armours ?? []).map((armour, index) => {
-        const key = `${armour.id ?? ""}|${armour.name ?? ""}|${index}`;
-        const gameplayEffects = armourEffectsByKey.get(key);
-        return gameplayEffects?.length ? { ...armour, gameplayEffects } : armour;
-      }),
-      inventory: (persistedSheet.inventory ?? []).map((item, index) => {
-        const key = `${item.id ?? ""}|${item.type}|${item.name ?? ""}|${index}`;
-        const gameplayEffects = inventoryEffectsByKey.get(key);
-        return gameplayEffects?.length ? { ...item, gameplayEffects } : item;
-      }),
-      feats: (persistedSheet.feats ?? []).map((feat, index) => {
-        const key = `${feat.name ?? ""}|${feat.description ?? ""}|${index}`;
-        const gameplayEffects = featEffectsByKey.get(key);
-        return gameplayEffects?.length ? { ...feat, gameplayEffects } : feat;
-      }),
-    };
-  };
-
-  const readLocalSaves = (): Record<string, CharacterSheet> => {
-    return loadLocalSaves();
-  };
-
-  const writeLocalSaves = (next: Record<string, CharacterSheet>) => {
-    saveLocalSaves(next);
-  };
-
   const saveToLocalStorage = (targetSheet: CharacterSheet) => {
-    const saves = readLocalSaves();
+    const saves = loadLocalSaves();
     saves[targetSheet.id] = targetSheet;
-    writeLocalSaves(saves);
+    saveLocalSaves(saves);
     saveLastSaved(targetSheet);
     saveDraft(targetSheet);
     setSaveStatus("saved locally");
@@ -3313,7 +3120,7 @@ export default function App() {
   const [localSaveList, setLocalSaveList] = useState<CharacterSheet[]>([]);
   const refreshLocalSaveList = () =>
     setLocalSaveList(
-      Object.values(readLocalSaves()).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
+      Object.values(loadLocalSaves()).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
     );
   useEffect(() => {
     if (page === "characters") refreshLocalSaveList();
@@ -3321,14 +3128,14 @@ export default function App() {
 
   const deleteLocalSave = (entry: CharacterSheet) => {
     if (!window.confirm(`Delete "${entry.name || "Unnamed Character"}" from this device? This can't be undone.`)) return;
-    const saves = readLocalSaves();
+    const saves = loadLocalSaves();
     delete saves[entry.id];
-    writeLocalSaves(saves);
+    saveLocalSaves(saves);
     refreshLocalSaveList();
   };
 
   const localSaveExists = (id: string) => {
-    const saves = readLocalSaves();
+    const saves = loadLocalSaves();
     return Boolean(saves[id]);
   };
 
@@ -3610,7 +3417,7 @@ export default function App() {
 
   const applyEditorAction = async (action: EditorAction) => {
     if (action.type === "local") {
-      const local = readLocalSaves()[action.id];
+      const local = loadLocalSaves()[action.id];
       if (!local) {
         setSaveError("That local save no longer exists.");
         return;
@@ -3676,14 +3483,8 @@ export default function App() {
     setAuthError("");
     setAuthLoading(true);
     try {
-      const result = await authActionViaPlatformClient(
-        authMode as "signup" | "login",
-        authEmail,
-        authPassword,
-        apiBase
-      );
-      const payload = result.payload as { user?: AuthUser; error?: string };
-      if (!result.ok || payload.error) {
+      const payload = await authenticate(authMode as "signup" | "login", authEmail, authPassword);
+      if (payload.error || !payload.user) {
         setAuthError(payload.error || "auth_failed");
       } else {
         const postLoginAction = authPostLoginAction;
@@ -3710,8 +3511,7 @@ export default function App() {
   const handleLogout = async () => {
     setAuthError("");
     try {
-      const token = csrfHeader()["X-CSRF-Token"];
-      const ok = await logoutViaPlatformClient(apiBase, token);
+      const ok = await logout();
       if (ok) {
         setUser(null);
         setCharacterSummaries([]);
@@ -3735,9 +3535,8 @@ export default function App() {
     setAuthError("");
     setAuthLoading(true);
     try {
-      const result = await passwordRequestViaPlatformClient(resetEmail, apiBase);
-      const payload = result.payload as { ok?: boolean; error?: string };
-      if (!result.ok || payload.error) {
+      const payload = await requestPasswordReset(resetEmail);
+      if (payload.error) {
         setAuthError(payload.error || "reset_request_failed");
       } else {
         setAuthError("reset_email_sent");
@@ -3814,13 +3613,8 @@ export default function App() {
     setAuthError("");
     setAuthLoading(true);
     try {
-      const result = await passwordResetViaPlatformClient(
-        resetToken,
-        resetPassword,
-        apiBase
-      );
-      const payload = result.payload as { ok?: boolean; error?: string };
-      if (!result.ok || payload.error) {
+      const payload = await resetAccountPassword(resetToken, resetPassword);
+      if (payload.error) {
         setAuthError(payload.error || "reset_failed");
       } else {
         setAuthError("password_reset_ok");
@@ -3869,18 +3663,10 @@ export default function App() {
           }
         : undefined,
     };
-    const persistedPayload = stripGameplayEffectsForCloud(normalized);
-    const validation = validateCharacterRecordV1(persistedPayload);
-    if (!validation.ok) {
-      setSaveStatus("invalid");
-      setSaveError("Validation failed. See details below.");
-      setValidationErrors(validation.errors);
-      return false;
-    }
     const id = asNew ? crypto.randomUUID() : sheet.id;
     try {
       const result = await saveCharacter(
-        { ...persistedPayload, id },
+        { ...normalized, id },
         {
           visibility,
           create: asNew,
@@ -3894,6 +3680,12 @@ export default function App() {
           setSaveStatus("conflict");
           setSaveError("This character was saved somewhere else since you opened it.");
           setConflictSheet(result.conflict ?? null);
+          return false;
+        }
+        if (result.error === "validation_failed" && Array.isArray(result.details)) {
+          setSaveStatus("invalid");
+          setSaveError("This character can't be saved yet. See the problems below.");
+          setValidationErrors(result.details.map(String));
           return false;
         }
         setSaveStatus("failed");
@@ -3951,7 +3743,7 @@ export default function App() {
   };
 
   const openSaveMenu = async () => {
-    await fetchSession(true);
+    await fetchSession();
     setSaveError("");
     setAuthError("");
     setSaveMenuOpen(true);
@@ -3993,7 +3785,7 @@ export default function App() {
       return;
     }
     if (saveNew || !saveExistingRecord) {
-      const used = Object.keys(readLocalSaves()).length;
+      const used = Object.keys(loadLocalSaves()).length;
       if (used >= characterLimit) {
         setSaveError(`Character limit reached (${characterLimit}). Delete one under My Characters → Saved on this device, then try again.`);
         return;
@@ -4043,7 +3835,7 @@ export default function App() {
         }
       }
     }
-    const localMatch = readLocalSaves()[sheet.id];
+    const localMatch = loadLocalSaves()[sheet.id];
     if (localMatch) {
       restore(localMatch, "reset to local saved copy");
       return;
@@ -4133,7 +3925,7 @@ export default function App() {
 
     if (!loggedOut || page !== "builder") return;
 
-    const saves = readLocalSaves();
+    const saves = loadLocalSaves();
     const explicitLocal = saves[sheet.id];
     if (explicitLocal) {
       setSheet(explicitLocal);
@@ -4429,42 +4221,46 @@ export default function App() {
       });
   }, [armourCollection, armourSearch]);
 
-  const categoryTargetOptions = (category: GameplayCategory) => {
-    if (category === "attribute") return gameplayTargets.attribute;
-    if (category === "inherent_skill") return gameplayTargets.inherent_skill;
-    if (category === "learning_focus_skill") return gameplayTargets.learning_focus_skill;
-    return gameplayTargets.other;
-  };
-
-  const defaultDraft = (open = false, category: GameplayCategory = "attribute") => {
-    const first = categoryTargetOptions(category)[0]?.key ?? "";
-    return { open, category, target: first, amount: 0 };
-  };
-
-  const renderGameplayTags = (
-    effects: string[] | undefined,
-    onRemove: (effectIndex: number) => void
-  ) => {
-    if (!effects?.length) return null;
+  /** One skill: name, focus/attribute hint, an info toggle (works on touch), pips and rank controls. */
+  const renderSkillRow = (skill: SkillEntry, hint: string, maxRank: number) => {
+    const tooltip = resolveSkillTooltip(skill);
+    const infoOpen = openSkillInfoId === skill.id;
+    const rank = displayedSkillRank(skill.id);
     return (
-      <div className="gameplay-tags">
-        {effects.map((effect, effectIndex) => {
-          const parsed = parseGameplayEffect(effect);
-          const tone = parsed.amount < 0 ? "penalty" : parsed.amount > 0 ? "bonus" : "neutral";
-          return (
-            <span key={`${effect}-${effectIndex}`} className={`gameplay-tag ${tone}`}>
-              {gameplayLabel(parsed.target)} {parsed.amount >= 0 ? `+${parsed.amount}` : parsed.amount}
-              <button
-                data-no-expand="true"
-                className="gameplay-tag-remove"
-                onClick={() => onRemove(effectIndex)}
-                aria-label="Remove gameplay effect"
-              >
-                x
-              </button>
-            </span>
-          );
-        })}
+      <div className="skill-row" key={skill.id}>
+        <div className="skill-meta">
+          <strong>{skill.label}</strong>
+          <span className="skill-hint">{hint}</span>
+          <button
+            className={`skill-info${infoOpen ? " active" : ""}`}
+            title={tooltip || "No tooltip published for this skill yet."}
+            aria-label={`About ${skill.label}`}
+            aria-expanded={infoOpen}
+            onClick={() => setOpenSkillInfoId(infoOpen ? null : skill.id)}
+          >
+            i
+          </button>
+        </div>
+        <div className="skill-controls-wrap">
+          {renderSkillPips(rank)}
+          <div className="skill-rank-controls">
+            <button className="ghost" aria-label={`Lower ${skill.label}`} onClick={() => nudgeSkillRank(skill.id, -1, maxRank)}>
+              -
+            </button>
+            <input
+              type="number"
+              aria-label={`${skill.label} rank`}
+              min={0}
+              max={maxRank}
+              value={rank}
+              onChange={(e) => updateSkillRank(skill.id, (Number(e.target.value) || 0) - gameplaySkillDelta(skill.id), maxRank)}
+            />
+            <button className="ghost" aria-label={`Raise ${skill.label}`} onClick={() => nudgeSkillRank(skill.id, 1, maxRank)}>
+              +
+            </button>
+          </div>
+        </div>
+        {infoOpen ? <p className="muted skill-info-text">{tooltip || "No tooltip published for this skill yet."}</p> : null}
       </div>
     );
   };
@@ -4494,178 +4290,145 @@ export default function App() {
   };
   const renderUnsavedPrompt = () =>
     unsavedPromptOpen ? (
-      <div
-        className="modal"
-        onPointerDown={handleModalBackdropPointerDown}
-        onPointerUp={(event) => handleModalBackdropPointerUp(event, closeUnsavedPrompt)}
-        onPointerCancel={handleModalBackdropPointerCancel}
-      >
-        <div className="modal-card cut-corner-padded" onClick={(event) => event.stopPropagation()}>
-          <div className="modal-header">
-            <h2>You have unsaved changes</h2>
-            <button className="ghost" onClick={closeUnsavedPrompt}>
-              Close
-            </button>
-          </div>
-          <p className="muted">
-            {sheet.name || "The current character"} has changes that aren't saved. Save them first, or discard them and{" "}
-            {pendingEditorAction?.type === "add" ? "start a new character" : `open ${pendingEditorAction?.name ?? "the other character"}`}?
-          </p>
-          <div className="stack">
-            <button
-              className="primary"
-              onClick={() => {
-                // A successful save then continues to the pending action.
-                const action = pendingEditorAction;
-                setUnsavedPromptOpen(false);
-                if (page !== "builder") navigate("/");
-                void quickSave(action);
-              }}
-            >
-              Save
-            </button>
-            <button
-              className="ghost danger"
-              onClick={() => {
-                const action = pendingEditorAction;
-                closeUnsavedPrompt();
-                if (action) void applyEditorAction(action);
-              }}
-            >
-              Discard changes
-            </button>
-          </div>
+      <Modal title="You have unsaved changes" onClose={closeUnsavedPrompt}>
+        <p className="muted">
+          {sheet.name || "The current character"} has changes that aren't saved. Save them first, or discard them and{" "}
+          {pendingEditorAction?.type === "add" ? "start a new character" : `open ${pendingEditorAction?.name ?? "the other character"}`}?
+        </p>
+        <div className="stack">
+          <button
+            className="primary"
+            onClick={() => {
+              // A successful save then continues to the pending action.
+              const action = pendingEditorAction;
+              setUnsavedPromptOpen(false);
+              if (page !== "builder") navigate("/");
+              void quickSave(action);
+            }}
+          >
+            Save
+          </button>
+          <button
+            className="ghost danger"
+            onClick={() => {
+              const action = pendingEditorAction;
+              closeUnsavedPrompt();
+              if (action) void applyEditorAction(action);
+            }}
+          >
+            Discard changes
+          </button>
         </div>
-      </div>
+      </Modal>
     ) : null;
 
   const renderAuthDialog = () =>
     authDialogOpen ? (
-        <div
-          className="modal"
-          onPointerDown={handleModalBackdropPointerDown}
-          onPointerUp={(event) =>
-            handleModalBackdropPointerUp(event, () => {
+        <Modal title="Log In / Sign Up" onClose={() => {
               setAuthDialogOpen(false);
               setAuthPostLoginAction("none");
-            })
-          }
-          onPointerCancel={handleModalBackdropPointerCancel}
-        >
-          <div className="modal-card cut-corner-padded" onClick={(event) => event.stopPropagation()}>
-            <div className="modal-header">
-              <h2>Log In / Sign Up</h2>
-              <button
-                className="ghost"
-                onClick={() => {
-                  setAuthDialogOpen(false);
-                  setAuthPostLoginAction("none");
-                }}
-              >
-                Close
+            }}>
+          {resetToken ? (
+            <div className="stack">
+              <p className="muted">Reset your password.</p>
+              <input
+                type="password"
+                value={resetPassword}
+                onChange={(e) => setResetPassword(e.target.value)}
+                placeholder="New password"
+              />
+              <button className="primary" onClick={handlePasswordReset} disabled={authLoading}>
+                Set New Password
               </button>
             </div>
-            {resetToken ? (
-              <div className="stack">
-                <p className="muted">Reset your password.</p>
-                <input
-                  type="password"
-                  value={resetPassword}
-                  onChange={(e) => setResetPassword(e.target.value)}
-                  placeholder="New password"
-                />
-                <button className="primary" onClick={handlePasswordReset} disabled={authLoading}>
-                  Set New Password
-                </button>
-              </div>
-            ) : (
-              <div className="stack">
-                <div className="inline">
-                  <button
-                    className={authMode === "login" ? "primary" : "ghost"}
-                    onClick={() => {
-                      setAuthMode("login");
-                      setAuthError("");
-                    }}
-                  >
-                    Log in
-                  </button>
-                  <button
-                    className={authMode === "signup" ? "primary" : "ghost"}
-                    onClick={() => {
-                      setAuthMode("signup");
-                      setAuthError("");
-                    }}
-                  >
-                    Sign up
-                  </button>
-                </div>
-                <input
-                  type="email"
-                  value={authEmail}
-                  onChange={(e) => setAuthEmail(e.target.value)}
-                  placeholder="Email"
-                  autoComplete="email"
-                />
-                <input
-                  type="password"
-                  value={authPassword}
-                  onChange={(e) => setAuthPassword(e.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault();
-                      void handleAuth();
-                    }
-                  }}
-                  placeholder="Password"
-                  autoComplete={authMode === "login" ? "current-password" : "new-password"}
-                />
-                <button className="primary" onClick={handleAuth} disabled={authLoading}>
-                  {authMode === "login" ? "Log in" : "Create account"}
-                </button>
+          ) : (
+            <div className="stack">
+              <div className="inline">
                 <button
-                  className="ghost"
-                  onClick={() =>
-                    (window.location.href = `${apiBase}/auth/oauth/google?state=${encodeURIComponent(
-                      window.location.origin
-                    )}`)
-                  }
-                >
-                  Continue with Google
-                </button>
-                <button
-                  className="ghost"
+                  className={authMode === "login" ? "primary" : "ghost"}
                   onClick={() => {
-                    setShowResetRequest(!showResetRequest);
+                    setAuthMode("login");
                     setAuthError("");
                   }}
                 >
-                  {showResetRequest ? "Hide password reset" : "Forgot password?"}
+                  Log in
                 </button>
-                <div className={showResetRequest ? "stack reset-block" : "hidden"}>
-                  <label>Password reset email</label>
-                  <div className="inline wrap">
-                    <input
-                      type="email"
-                      value={resetEmail}
-                      onChange={(e) => setResetEmail(e.target.value)}
-                      placeholder="you@example.com"
-                      autoComplete="email"
-                    />
-                    <button className="ghost" onClick={handlePasswordRequest} disabled={authLoading}>
-                      Send reset link
-                    </button>
-                  </div>
+                <button
+                  className={authMode === "signup" ? "primary" : "ghost"}
+                  onClick={() => {
+                    setAuthMode("signup");
+                    setAuthError("");
+                  }}
+                >
+                  Sign up
+                </button>
+              </div>
+              <input
+                type="email"
+                value={authEmail}
+                onChange={(e) => setAuthEmail(e.target.value)}
+                placeholder="Email"
+                autoComplete="email"
+              />
+              <input
+                type="password"
+                value={authPassword}
+                onChange={(e) => setAuthPassword(e.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    void handleAuth();
+                  }
+                }}
+                placeholder="Password"
+                autoComplete={authMode === "login" ? "current-password" : "new-password"}
+              />
+              <button className="primary" onClick={handleAuth} disabled={authLoading}>
+                {authMode === "login" ? "Log in" : "Create account"}
+              </button>
+              <button
+                className="ghost"
+                onClick={() =>
+                  (window.location.href = `${apiBase}/auth/oauth/google?state=${encodeURIComponent(
+                    window.location.origin
+                  )}`)
+                }
+              >
+                Continue with Google
+              </button>
+              <button
+                className="ghost"
+                onClick={() => {
+                  setShowResetRequest(!showResetRequest);
+                  setAuthError("");
+                }}
+              >
+                {showResetRequest ? "Hide password reset" : "Forgot password?"}
+              </button>
+              <div className={showResetRequest ? "stack reset-block" : "hidden"}>
+                <label>Password reset email</label>
+                <div className="inline wrap">
+                  <input
+                    aria-label="Password reset email"
+                    type="email"
+                    value={resetEmail}
+                    onChange={(e) => setResetEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    autoComplete="email"
+                  />
+                  <button className="ghost" onClick={handlePasswordRequest} disabled={authLoading}>
+                    Send reset link
+                  </button>
                 </div>
               </div>
-            )}
-            {authFeedback ? (
-              <p className={authFeedback.tone === "success" ? "success" : "error"}>
-                {authFeedback.text}
-              </p>
-            ) : null}
-          </div>
-        </div>
+            </div>
+          )}
+          {authFeedback ? (
+            <p className={authFeedback.tone === "success" ? "success" : "error"}>
+              {authFeedback.text}
+            </p>
+          ) : null}
+        </Modal>
     ) : null;
 
   if (page === "view" && viewId) {
@@ -4875,61 +4638,48 @@ export default function App() {
           )}
         </section>
         {viewExportOpen && viewSheet ? (
-          <div
-            className="modal"
-            onPointerDown={handleModalBackdropPointerDown}
-            onPointerUp={(event) => handleModalBackdropPointerUp(event, () => setViewExportOpen(false))}
-            onPointerCancel={handleModalBackdropPointerCancel}
-          >
-            <div className="modal-card cut-corner-padded" onClick={(event) => event.stopPropagation()}>
-              <div className="modal-header">
-                <h2>Export Character</h2>
-                <button className="ghost" onClick={() => setViewExportOpen(false)}>
-                  Close
-                </button>
-              </div>
-              <div className="stack">
-                <button
-                  className="ghost"
-                  onClick={() => {
-                    downloadCharacter(viewSheet);
-                    setViewExportOpen(false);
-                  }}
-                >
-                  Export Whisperspace Character JSON
-                </button>
-                <button
-                  className="ghost"
-                  disabled={!skillsData}
-                  onClick={async () => {
-                    if (!skillsData) return;
-                    await openPrintPreview(viewSheet, derivedStats.speed);
-                    setViewExportOpen(false);
-                  }}
-                >
-                  Preview Print PDF
-                </button>
-                <button
-                  className="ghost"
-                  disabled={!skillsData}
-                  onClick={async () => {
-                    if (!skillsData) return;
-                    let speed = 0;
-                    try {
-                      const derived = await deriveCharacterStats(platformClient, viewSheet, skillsData, derivedStats);
-                      speed = derived.speed;
-                    } catch {
-                      speed = derivedStats.speed;
-                    }
-                    void exportCharacterPdf(viewSheet, skillsData, { speed });
-                    setViewExportOpen(false);
-                  }}
-                >
-                  Export Print PDF
-                </button>
-              </div>
+          <Modal title="Export Character" onClose={() => setViewExportOpen(false)}>
+            <div className="stack">
+              <button
+                className="ghost"
+                onClick={() => {
+                  downloadCharacter(viewSheet);
+                  setViewExportOpen(false);
+                }}
+              >
+                Export Whisperspace Character JSON
+              </button>
+              <button
+                className="ghost"
+                disabled={!skillsData}
+                onClick={async () => {
+                  if (!skillsData) return;
+                  await openPrintPreview(viewSheet, derivedStats.speed);
+                  setViewExportOpen(false);
+                }}
+              >
+                Preview Print PDF
+              </button>
+              <button
+                className="ghost"
+                disabled={!skillsData}
+                onClick={async () => {
+                  if (!skillsData) return;
+                  let speed = 0;
+                  try {
+                    const derived = await deriveCharacterStats(platformClient, viewSheet, skillsData, derivedStats);
+                    speed = derived.speed;
+                  } catch {
+                    speed = derivedStats.speed;
+                  }
+                  void exportCharacterPdf(viewSheet, skillsData, { speed });
+                  setViewExportOpen(false);
+                }}
+              >
+                Export Print PDF
+              </button>
             </div>
-          </div>
+          </Modal>
         ) : null}
         {renderPrintPreviewModal()}
         {renderFooter()}
@@ -4970,7 +4720,7 @@ export default function App() {
               <h3>Builder Preferences</h3>
               <div>
                 <label>Default Save Visibility</label>
-                <select
+                <select aria-label="Default Save Visibility"
                   value={settingsVisibilityDefault}
                   onChange={(e) =>
                     setSettingsVisibilityDefault(e.target.value as "private" | "public")
@@ -4982,7 +4732,7 @@ export default function App() {
               </div>
               <div>
                 <label>Default Landing Page</label>
-                <select
+                <select aria-label="Default Landing Page"
                   value={settingsLandingPage}
                   onChange={(e) =>
                     setSettingsLandingPage(e.target.value as "builder" | "characters")
@@ -5003,6 +4753,28 @@ export default function App() {
       </div>
     );
   }
+
+  const CHARACTER_COLUMNS: Array<[string, CharacterSortKey]> = [
+    ["Name", "name"],
+    ["Last Saved", "updatedAt"],
+    ["Skill Points", "skillPoints"],
+    ["Phys", "phys"],
+    ["Ref", "ref"],
+    ["Soc", "soc"],
+    ["Ment", "ment"],
+    ["Weapon", "weapon"],
+    ["Armour", "armour"],
+  ];
+  const renderCharacterTableHead = () => (
+    <div className="character-table-head">
+      {CHARACTER_COLUMNS.map(([label, key]) => (
+        <button key={key} className="ghost" onClick={() => toggleSort(key)}>
+          {sortHeaderLabel(label, key)}
+        </button>
+      ))}
+      <span>Actions</span>
+    </div>
+  );
 
   const renderCharacterRow = (entry: CharacterSummaryEntry, showGroupTags: boolean) => {
     const full = characterSheetsById[entry.id];
@@ -5229,18 +5001,7 @@ export default function App() {
           {characterListLoading ? <p className="muted">Loading characters...</p> : null}
           {effectiveListViewMode === "all" ? (
             <div className="character-table">
-              <div className="character-table-head">
-                <button className="ghost" onClick={() => toggleSort("name")}>{sortHeaderLabel("Name", "name")}</button>
-                <button className="ghost" onClick={() => toggleSort("updatedAt")}>{sortHeaderLabel("Last Saved", "updatedAt")}</button>
-                <button className="ghost" onClick={() => toggleSort("skillPoints")}>{sortHeaderLabel("Skill Points", "skillPoints")}</button>
-                <button className="ghost" onClick={() => toggleSort("phys")}>{sortHeaderLabel("Phys", "phys")}</button>
-                <button className="ghost" onClick={() => toggleSort("ref")}>{sortHeaderLabel("Ref", "ref")}</button>
-                <button className="ghost" onClick={() => toggleSort("soc")}>{sortHeaderLabel("Soc", "soc")}</button>
-                <button className="ghost" onClick={() => toggleSort("ment")}>{sortHeaderLabel("Ment", "ment")}</button>
-                <button className="ghost" onClick={() => toggleSort("weapon")}>{sortHeaderLabel("Weapon", "weapon")}</button>
-                <button className="ghost" onClick={() => toggleSort("armour")}>{sortHeaderLabel("Armour", "armour")}</button>
-                <span>Actions</span>
-              </div>
+              {renderCharacterTableHead()}
               {sortedSearchedCharacters.length > 0 ? (
                 sortedSearchedCharacters.map((entry) => renderCharacterRow(entry, hasCustomGroups))
               ) : (
@@ -5263,18 +5024,7 @@ export default function App() {
                   </div>
                 </div>
                   <div className="character-table">
-                    <div className="character-table-head">
-                      <button className="ghost" onClick={() => toggleSort("name")}>{sortHeaderLabel("Name", "name")}</button>
-                      <button className="ghost" onClick={() => toggleSort("updatedAt")}>{sortHeaderLabel("Last Saved", "updatedAt")}</button>
-                      <button className="ghost" onClick={() => toggleSort("skillPoints")}>{sortHeaderLabel("Skill Points", "skillPoints")}</button>
-                      <button className="ghost" onClick={() => toggleSort("phys")}>{sortHeaderLabel("Phys", "phys")}</button>
-                      <button className="ghost" onClick={() => toggleSort("ref")}>{sortHeaderLabel("Ref", "ref")}</button>
-                      <button className="ghost" onClick={() => toggleSort("soc")}>{sortHeaderLabel("Soc", "soc")}</button>
-                      <button className="ghost" onClick={() => toggleSort("ment")}>{sortHeaderLabel("Ment", "ment")}</button>
-                      <button className="ghost" onClick={() => toggleSort("weapon")}>{sortHeaderLabel("Weapon", "weapon")}</button>
-                      <button className="ghost" onClick={() => toggleSort("armour")}>{sortHeaderLabel("Armour", "armour")}</button>
-                      <span>Actions</span>
-                    </div>
+                    {renderCharacterTableHead()}
                     {(characterGroupMembers[group]?.length ?? 0) > 0 ? (
                       (characterGroupMembers[group] ?? []).map((entry) => renderCharacterRow(entry, true))
                     ) : (
@@ -5295,18 +5045,7 @@ export default function App() {
                   </div>
                 </div>
                 <div className="character-table">
-                  <div className="character-table-head">
-                    <button className="ghost" onClick={() => toggleSort("name")}>{sortHeaderLabel("Name", "name")}</button>
-                    <button className="ghost" onClick={() => toggleSort("updatedAt")}>{sortHeaderLabel("Last Saved", "updatedAt")}</button>
-                    <button className="ghost" onClick={() => toggleSort("skillPoints")}>{sortHeaderLabel("Skill Points", "skillPoints")}</button>
-                    <button className="ghost" onClick={() => toggleSort("phys")}>{sortHeaderLabel("Phys", "phys")}</button>
-                    <button className="ghost" onClick={() => toggleSort("ref")}>{sortHeaderLabel("Ref", "ref")}</button>
-                    <button className="ghost" onClick={() => toggleSort("soc")}>{sortHeaderLabel("Soc", "soc")}</button>
-                    <button className="ghost" onClick={() => toggleSort("ment")}>{sortHeaderLabel("Ment", "ment")}</button>
-                    <button className="ghost" onClick={() => toggleSort("weapon")}>{sortHeaderLabel("Weapon", "weapon")}</button>
-                    <button className="ghost" onClick={() => toggleSort("armour")}>{sortHeaderLabel("Armour", "armour")}</button>
-                    <span>Actions</span>
-                  </div>
+                  {renderCharacterTableHead()}
                   {ungroupedCharacters.length > 0 ? (
                   ungroupedCharacters.map((entry) => renderCharacterRow(entry, true))
                 ) : (
@@ -5340,116 +5079,90 @@ export default function App() {
         {localSavesCard}
         {renderFooter()}
       {groupsManagerOpen ? (
-          <div
-            className="modal"
-            onPointerDown={handleModalBackdropPointerDown}
-            onPointerUp={(event) => handleModalBackdropPointerUp(event, () => setGroupsManagerOpen(false))}
-            onPointerCancel={handleModalBackdropPointerCancel}
-          >
-            <div className="modal-card cut-corner-padded" onClick={(event) => event.stopPropagation()}>
-              <div className="modal-header">
-                <h2>Groups</h2>
-                <button className="ghost" onClick={() => setGroupsManagerOpen(false)}>
-                  Close
-                </button>
-              </div>
-              <div className="character-group-modal-add">
-                <input
-                  value={characterGroupDraft}
-                  onChange={(e) => setCharacterGroupDraft(e.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key !== "Enter") return;
-                    event.preventDefault();
-                    addCharacterGroup();
-                  }}
-                  placeholder="New group (npc, campaign-alpha)"
-                  aria-label="New group name"
-                />
-                <button className="ghost" onClick={addCharacterGroup}>
-                  Add Group
-                </button>
-              </div>
-              {availableCharacterGroups.length > 0 ? (
-                <div className="character-group-manager-list">
-                  {availableCharacterGroups.map((group) => (
-                    <div
-                      key={group}
-                      className={`character-group-manager-row ${groupDragOverName === group ? "drag-over" : ""}`}
-                      draggable
-                      onDragStart={(event) => {
-                        event.dataTransfer.effectAllowed = "move";
-                        event.dataTransfer.setData("text/group-name", group);
-                        setDraggingGroupName(group);
-                      }}
-                      onDragEnd={() => {
-                        setDraggingGroupName(null);
-                        setGroupDragOverName(null);
-                      }}
-                      onDragOver={(event) => {
-                        event.preventDefault();
-                        setGroupDragOverName(group);
-                      }}
-                      onDrop={(event) => {
-                        event.preventDefault();
-                        const from = event.dataTransfer.getData("text/group-name") || draggingGroupName;
-                        if (from) reorderCharacterGroups(from, group);
-                        setDraggingGroupName(null);
-                        setGroupDragOverName(null);
-                      }}
-                    >
-                      <div className="character-group-manager-main">
-                        <strong>{group}</strong>
-                        <span className="muted">{groupCountsByName[group] ?? 0} character(s)</span>
-                      </div>
-                      <button
-                        className="ghost danger"
-                        onClick={() => setGroupRemovalTarget(group)}
-                        aria-label={`Remove group ${group}`}
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="muted">No groups yet.</p>
-              )}
-              <p className="muted">Drag rows to reorder group display.</p>
+          <Modal title="Groups" onClose={() => setGroupsManagerOpen(false)}>
+            <div className="character-group-modal-add">
+              <input
+                value={characterGroupDraft}
+                onChange={(e) => setCharacterGroupDraft(e.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter") return;
+                  event.preventDefault();
+                  addCharacterGroup();
+                }}
+                placeholder="New group (npc, campaign-alpha)"
+                aria-label="New group name"
+              />
+              <button className="ghost" onClick={addCharacterGroup}>
+                Add Group
+              </button>
             </div>
-          </div>
+            {availableCharacterGroups.length > 0 ? (
+              <div className="character-group-manager-list">
+                {availableCharacterGroups.map((group) => (
+                  <div
+                    key={group}
+                    className={`character-group-manager-row ${groupDragOverName === group ? "drag-over" : ""}`}
+                    draggable
+                    onDragStart={(event) => {
+                      event.dataTransfer.effectAllowed = "move";
+                      event.dataTransfer.setData("text/group-name", group);
+                      setDraggingGroupName(group);
+                    }}
+                    onDragEnd={() => {
+                      setDraggingGroupName(null);
+                      setGroupDragOverName(null);
+                    }}
+                    onDragOver={(event) => {
+                      event.preventDefault();
+                      setGroupDragOverName(group);
+                    }}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      const from = event.dataTransfer.getData("text/group-name") || draggingGroupName;
+                      if (from) reorderCharacterGroups(from, group);
+                      setDraggingGroupName(null);
+                      setGroupDragOverName(null);
+                    }}
+                  >
+                    <div className="character-group-manager-main">
+                      <strong>{group}</strong>
+                      <span className="muted">{groupCountsByName[group] ?? 0} character(s)</span>
+                    </div>
+                    <button
+                      className="ghost danger"
+                      onClick={() => setGroupRemovalTarget(group)}
+                      aria-label={`Remove group ${group}`}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="muted">No groups yet.</p>
+            )}
+            <p className="muted">Drag rows to reorder group display.</p>
+          </Modal>
         ) : null}
       {groupRemovalTarget ? (
-          <div
-            className="modal"
-            onPointerDown={handleModalBackdropPointerDown}
-            onPointerUp={(event) => handleModalBackdropPointerUp(event, () => !groupRemovalBusy && setGroupRemovalTarget(null))}
-            onPointerCancel={handleModalBackdropPointerCancel}
-          >
-            <div className="modal-card cut-corner-padded" onClick={(event) => event.stopPropagation()}>
-              <div className="modal-header">
-                <h2>Remove Group</h2>
-                <button className="ghost" onClick={() => setGroupRemovalTarget(null)} disabled={groupRemovalBusy}>
-                  Close
-                </button>
-              </div>
-              <p className="muted">
-                Remove group <strong>{groupRemovalTarget}</strong>?
-              </p>
-              <p className="muted">
-                {removeGroupCharacterCount > 0
-                  ? `${removeGroupCharacterCount} character(s) currently in this group will become ungrouped.`
-                  : "No characters are currently in this group."}
-              </p>
-              <div className="inline wrap">
-                <button className="ghost" onClick={() => setGroupRemovalTarget(null)} disabled={groupRemovalBusy}>
-                  Cancel
-                </button>
-                <button className="ghost danger" onClick={() => void confirmRemoveGroup()} disabled={groupRemovalBusy}>
-                  {groupRemovalBusy ? "Removing..." : "Remove Group"}
-                </button>
-              </div>
+          <Modal title="Remove Group" onClose={() => setGroupRemovalTarget(null)} closeDisabled={groupRemovalBusy}>
+            <p className="muted">
+              Remove group <strong>{groupRemovalTarget}</strong>?
+            </p>
+            <p className="muted">
+              {removeGroupCharacterCount > 0
+                ? `${removeGroupCharacterCount} character(s) currently in this group will become ungrouped.`
+                : "No characters are currently in this group."}
+            </p>
+            <div className="inline wrap">
+              <button className="ghost" onClick={() => setGroupRemovalTarget(null)} disabled={groupRemovalBusy}>
+                Cancel
+              </button>
+              <button className="ghost danger" onClick={() => void confirmRemoveGroup()} disabled={groupRemovalBusy}>
+                {groupRemovalBusy ? "Removing..." : "Remove Group"}
+              </button>
             </div>
-          </div>
+          </Modal>
         ) : null}
       {renderUnsavedPrompt()}
       </div>
@@ -5487,6 +5200,7 @@ export default function App() {
               <label>Name</label>
               <div className="inline name-input-row">
                 <input
+                  aria-label="Name"
                   value={sheet.name}
                   onChange={(e) => updateSheet({ ...sheet, name: e.target.value })}
                   placeholder="Nyx"
@@ -5500,7 +5214,7 @@ export default function App() {
             {creditsIntro ? <p className="muted span-2">{creditsIntro}</p> : null}
             <div className="span-2">
               <label>Credits</label>
-              <input
+              <input aria-label="Credits"
                 type="number"
                 min={0}
                 value={sheet.credits ?? 0}
@@ -5520,7 +5234,7 @@ export default function App() {
             <h3 className="span-2">Motivation</h3>
             <div className="span-2">
               <label>Motivation</label>
-              <input
+              <input aria-label="Motivation"
                 value={sheet.motivation ?? ""}
                 onChange={(e) => updateSheet({ ...sheet, motivation: e.target.value })}
                 placeholder="Keep the crew alive"
@@ -5530,7 +5244,7 @@ export default function App() {
               <div className="inline">
                 <div className="stack">
                   <label>Pick Motivation</label>
-                  <select
+                  <select aria-label="Pick Motivation"
                     value={motivationPick}
                     onChange={(e) => {
                       const value = e.target.value;
@@ -5547,7 +5261,7 @@ export default function App() {
                   </select>
                 </div>
                 <div className="stack">
-                  <label>&nbsp;</label>
+                  <label aria-hidden="true">&nbsp;</label>
                   <button
                     className="ghost"
                     onClick={() => void rollMotivation()}
@@ -5562,7 +5276,7 @@ export default function App() {
             <h3 className="span-2">Background</h3>
             <div className="span-2">
               <label>Background</label>
-              <textarea
+              <textarea aria-label="Background"
                 value={sheet.background}
                 onChange={(e) => updateSheet({ ...sheet, background: e.target.value })}
                 placeholder="A few lines about their story."
@@ -5572,7 +5286,7 @@ export default function App() {
               <div className="inline">
                 <div className="stack">
                   <label>Pick Background</label>
-                  <select
+                  <select aria-label="Pick Background"
                     value={backgroundPick}
                     onChange={(e) => {
                       const value = e.target.value;
@@ -5589,7 +5303,7 @@ export default function App() {
                   </select>
                 </div>
                 <div className="stack">
-                  <label>&nbsp;</label>
+                  <label aria-hidden="true">&nbsp;</label>
                   <button
                     className="ghost"
                     onClick={() => void rollBackground()}
@@ -5672,7 +5386,7 @@ export default function App() {
                     <div className="inline wrap">
                       <div style={{ flex: 1 }}>
                         <label>Name</label>
-                        <input
+                        <input aria-label="Name"
                           value={feat.name ?? ""}
                           onChange={(e) => updateFeat(featIndex, { name: e.target.value })}
                         />
@@ -5682,7 +5396,7 @@ export default function App() {
                       </button>
                     </div>
                     <label>Description</label>
-                    <textarea
+                    <textarea aria-label="Description"
                       value={feat.description ?? ""}
                       onChange={(e) => updateFeat(featIndex, { description: e.target.value })}
                     />
@@ -5705,7 +5419,7 @@ export default function App() {
                 <div className="grid two">
                   <div>
                     <label>Primary Field</label>
-                    <select
+                    <select aria-label="Primary Field"
                       value={sheet.nanomancy?.primaryField ?? ""}
                       onChange={(e) =>
                         updateNanomancy({
@@ -5726,7 +5440,7 @@ export default function App() {
                   </div>
                   <div>
                     <label>Current ND (0-4)</label>
-                    <input
+                    <input aria-label="Current ND (0-4)"
                       type="number"
                       min={0}
                       max={4}
@@ -5741,7 +5455,7 @@ export default function App() {
                     <div className="inline wrap" style={{ alignItems: "flex-end" }}>
                       <div>
                         <label>Nanomantic Effects Known</label>
-                        <input
+                        <input aria-label="Nanomantic Effects Known"
                           type="number"
                           min={0}
                           value={nanomancyEffectsKnown}
@@ -5750,7 +5464,7 @@ export default function App() {
                       </div>
                       <div>
                         <label>Bonus / Penalty Dice</label>
-                        <select
+                        <select aria-label="Bonus / Penalty Dice"
                           value={nanomancyNetDice}
                           onChange={(e) => setNanomancyNetDice(Number(e.target.value) as -2 | -1 | 0 | 1 | 2)}
                         >
@@ -5836,7 +5550,7 @@ export default function App() {
                                 <div className="grid two">
                                   <div>
                                     <label>Target Range Band</label>
-                                    <select
+                                    <select aria-label="Target Range Band"
                                       value={cfg.rangeBand}
                                       onChange={(e) =>
                                         patchNanomancyConfig(effect, { rangeBand: e.target.value as RangeBand })
@@ -5851,7 +5565,7 @@ export default function App() {
                                   </div>
                                   <div>
                                     <label>Actions Used</label>
-                                    <input
+                                    <input aria-label="Actions Used"
                                       type="number"
                                       min={effect.actionMin}
                                       max={effect.actionMax}
@@ -5866,7 +5580,7 @@ export default function App() {
                                   {effect.dc === "counter" ? (
                                     <div>
                                       <label>Counter DC</label>
-                                      <input
+                                      <input aria-label="Counter DC"
                                         type="number"
                                         min={0}
                                         value={cfg.counterDc}
@@ -5878,7 +5592,7 @@ export default function App() {
                                   ) : null}
                                   <div>
                                     <label>Target Token</label>
-                                    <input
+                                    <input aria-label="Target Token"
                                       value={nanomancyTargets[effect.id] ?? ""}
                                       placeholder="No target selected"
                                       onChange={(e) =>
@@ -5902,55 +5616,44 @@ export default function App() {
                 </div>
 
                 {nanomancyAddOpen ? (
-                  <div
-                    className="modal"
-                    onPointerDown={handleModalBackdropPointerDown}
-                    onPointerUp={(event) => handleModalBackdropPointerUp(event, () => setNanomancyAddOpen(false))}
-                    onPointerCancel={handleModalBackdropPointerCancel}
-                  >
-                    <div className="modal-card cut-corner-padded" onClick={(event) => event.stopPropagation()}>
-                      <div className="modal-header">
-                        <h3>Add Nanomantic Effect</h3>
-                        <button className="ghost" onClick={() => setNanomancyAddOpen(false)}>Close</button>
+                  <Modal title="Add Nanomantic Effect" onClose={() => setNanomancyAddOpen(false)} titleAs="h3">
+                    <div className="stack">
+                      <div>
+                        <label>Effect</label>
+                        <select aria-label="Effect"
+                          value={nanomancyAddEffectId}
+                          onChange={(e) => setNanomancyAddEffectId(e.target.value)}
+                        >
+                          {availableNanomancyEffects.map((effect) => (
+                            <option key={effect.id} value={effect.id}>
+                              {effect.name} ({fieldLabel(effect.field)})
+                            </option>
+                          ))}
+                        </select>
                       </div>
-                      <div className="stack">
-                        <div>
-                          <label>Effect</label>
-                          <select
-                            value={nanomancyAddEffectId}
-                            onChange={(e) => setNanomancyAddEffectId(e.target.value)}
-                          >
-                            {availableNanomancyEffects.map((effect) => (
-                              <option key={effect.id} value={effect.id}>
-                                {effect.name} ({fieldLabel(effect.field)})
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        {nanomancyAddEffectId ? (
-                          (() => {
-                            const selected = NANOMANCY_EFFECTS.find((effect) => effect.id === nanomancyAddEffectId);
-                            if (!selected) return null;
-                            return (
-                              <>
-                                <p className="muted">{nanomancyEffectMeta(selected)}</p>
-                                <p>{selected.summary}</p>
-                              </>
-                            );
-                          })()
-                        ) : null}
-                        <div className="inline wrap">
-                          <button
-                            className="ghost"
-                            onClick={() => addKnownNanomancyEffect(nanomancyAddEffectId)}
-                            disabled={!nanomancyAddEffectId}
-                          >
-                            Add Effect
-                          </button>
-                        </div>
+                      {nanomancyAddEffectId ? (
+                        (() => {
+                          const selected = NANOMANCY_EFFECTS.find((effect) => effect.id === nanomancyAddEffectId);
+                          if (!selected) return null;
+                          return (
+                            <>
+                              <p className="muted">{nanomancyEffectMeta(selected)}</p>
+                              <p>{selected.summary}</p>
+                            </>
+                          );
+                        })()
+                      ) : null}
+                      <div className="inline wrap">
+                        <button
+                          className="ghost"
+                          onClick={() => addKnownNanomancyEffect(nanomancyAddEffectId)}
+                          disabled={!nanomancyAddEffectId}
+                        >
+                          Add Effect
+                        </button>
                       </div>
                     </div>
-                  </div>
+                  </Modal>
                 ) : null}
                 {nanomancyUseEffectId ? (
                   (() => {
@@ -5960,47 +5663,36 @@ export default function App() {
                     const derived = deriveNanomancyStats(effect, cfg);
                     const targetName = resolveNanomancyTarget(effect.id);
                     return (
-                      <div
-                        className="modal"
-                        onPointerDown={handleModalBackdropPointerDown}
-                        onPointerUp={(event) => handleModalBackdropPointerUp(event, () => setNanomancyUseEffectId(""))}
-                        onPointerCancel={handleModalBackdropPointerCancel}
-                      >
-                        <div className="modal-card cut-corner-padded" onClick={(event) => event.stopPropagation()}>
-                          <div className="modal-header">
-                            <h3>Use {effect.name}</h3>
-                            <button className="ghost" onClick={() => setNanomancyUseEffectId("")}>Close</button>
-                          </div>
-                          <div className="stack">
-                            <p>{resolveNanomancyUseSummary(effect, derived.effectiveNd, derived.actions)}</p>
-                            <p className="muted">
-                              Using {effect.name} on {targetName || "no target"} at {cfg.rangeBand} range. DC {derived.dc}.
-                            </p>
-                            <p className="muted">
-                              Range: effect {effect.range}; configured {cfg.rangeBand}; {targetName ? `target ${targetName}.` : "no target selected."}
-                            </p>
-                            <div className="inline wrap">
+                      <Modal title={<>Use {effect.name}</>} onClose={() => setNanomancyUseEffectId("")} titleAs="h3">
+                        <div className="stack">
+                          <p>{resolveNanomancyUseSummary(effect, derived.effectiveNd, derived.actions)}</p>
+                          <p className="muted">
+                            Using {effect.name} on {targetName || "no target"} at {cfg.rangeBand} range. DC {derived.dc}.
+                          </p>
+                          <p className="muted">
+                            Range: effect {effect.range}; configured {cfg.rangeBand}; {targetName ? `target ${targetName}.` : "no target selected."}
+                          </p>
+                          <div className="inline wrap">
+                            <button
+                              className="ghost"
+                              onClick={() => {
+                                rollNanomancyEffect(effect.id);
+                                setNanomancyUseEffectId("");
+                              }}
+                            >
+                              Use
+                            </button>
+                            {targetName ? (
                               <button
                                 className="ghost"
-                                onClick={() => {
-                                  rollNanomancyEffect(effect.id);
-                                  setNanomancyUseEffectId("");
-                                }}
+                                onClick={() => setNanomancyTargets((prev) => ({ ...prev, [effect.id]: "" }))}
                               >
-                                Use
+                                Untarget
                               </button>
-                              {targetName ? (
-                                <button
-                                  className="ghost"
-                                  onClick={() => setNanomancyTargets((prev) => ({ ...prev, [effect.id]: "" }))}
-                                >
-                                  Untarget
-                                </button>
-                              ) : null}
-                            </div>
+                            ) : null}
                           </div>
                         </div>
-                      </div>
+                      </Modal>
                     );
                   })()
                 ) : null}
@@ -6073,7 +5765,7 @@ export default function App() {
                 <div className="grid two">
                   <div>
                     <label>Learning Focus</label>
-                    <select
+                    <select aria-label="Learning Focus"
                       value={learningFocus}
                       onChange={(e) =>
                         updateSheet({
@@ -6089,7 +5781,7 @@ export default function App() {
                   </div>
                   <div>
                     <label>Search Skills</label>
-                    <input
+                    <input aria-label="Search Skills"
                       value={skillSearch}
                       onChange={(e) => setSkillSearch(e.target.value)}
                       placeholder="Search by name"
@@ -6142,54 +5834,7 @@ export default function App() {
                         </button>
                         {skillGroupsCollapsed[groupKey] ? null : (
                           <div className="skills-table">
-                            {filtered.map((skill) => {
-                              const tooltip = resolveSkillTooltip(skill);
-                              return (
-                                <div className="skill-row" key={skill.id}>
-                                  <div className="skill-meta">
-                                    <strong>{skill.label}</strong>
-                                    <span className="skill-hint">{ATTRIBUTE_GROUP_META[attrKey].short}</span>
-                                    <button
-                                      className="skill-info"
-                                      title={tooltip || "No tooltip published for this skill yet."}
-                                      aria-label={`${skill.label} info`}
-                                    >
-                                      i
-                                    </button>
-                                  </div>
-                                  <div className="skill-controls-wrap">
-                                    {renderSkillPips(displayedSkillRank(skill.id))}
-                                    <div className="skill-rank-controls">
-                                      <button
-                                        className="ghost"
-                                        onClick={() => nudgeSkillRank(skill.id, -1, MAX_RANK_INHERENT)}
-                                      >
-                                        -
-                                      </button>
-                                      <input
-                                        type="number"
-                                        min={0}
-                                        max={MAX_RANK_INHERENT}
-                                        value={displayedSkillRank(skill.id)}
-                                        onChange={(e) =>
-                                          updateSkillRank(
-                                            skill.id,
-                                            (Number(e.target.value) || 0) - gameplaySkillDelta(skill.id),
-                                            MAX_RANK_INHERENT
-                                          )
-                                        }
-                                      />
-                                      <button
-                                        className="ghost"
-                                        onClick={() => nudgeSkillRank(skill.id, 1, MAX_RANK_INHERENT)}
-                                      >
-                                        +
-                                      </button>
-                                    </div>
-                                  </div>
-                                </div>
-                              );
-                            })}
+                            {filtered.map((skill) => renderSkillRow(skill, ATTRIBUTE_GROUP_META[attrKey].short, MAX_RANK_INHERENT))}
                           </div>
                         )}
                       </div>
@@ -6221,50 +5866,7 @@ export default function App() {
                           </button>
                           {skillGroupsCollapsed[groupKey] ? null : (
                             <div className="skills-table">
-                              {filtered.map((skill) => {
-                                const tooltip = resolveSkillTooltip(skill);
-                                return (
-                                  <div className="skill-row" key={skill.id}>
-                                    <div className="skill-meta">
-                                      <strong>{skill.label}</strong>
-                                      <span className="skill-hint">
-                                        {focus.charAt(0).toUpperCase() + focus.slice(1)}
-                                      </span>
-                                      <button
-                                        className="skill-info"
-                                        title={tooltip || "No tooltip published for this skill yet."}
-                                        aria-label={`${skill.label} info`}
-                                      >
-                                        i
-                                      </button>
-                                    </div>
-                                  <div className="skill-controls-wrap">
-                                    {renderSkillPips(displayedSkillRank(skill.id))}
-                                    <div className="skill-rank-controls">
-                                      <button className="ghost" onClick={() => nudgeSkillRank(skill.id, -1, maxRank)}>
-                                        -
-                                      </button>
-                                      <input
-                                        type="number"
-                                        min={0}
-                                        max={maxRank}
-                                        value={displayedSkillRank(skill.id)}
-                                        onChange={(e) =>
-                                          updateSkillRank(
-                                            skill.id,
-                                            (Number(e.target.value) || 0) - gameplaySkillDelta(skill.id),
-                                            maxRank
-                                          )
-                                        }
-                                      />
-                                      <button className="ghost" onClick={() => nudgeSkillRank(skill.id, 1, maxRank)}>
-                                        +
-                                      </button>
-                                    </div>
-                                  </div>
-                                </div>
-                                );
-                              })}
+                              {filtered.map((skill) => renderSkillRow(skill, focus.charAt(0).toUpperCase() + focus.slice(1), maxRank))}
                             </div>
                           )}
                         </div>
@@ -6317,7 +5919,7 @@ export default function App() {
                     <div className="gear-picker">
                       <div>
                         <label>Search Weapons</label>
-                        <input
+                        <input aria-label="Search Weapons"
                           value={weaponSearch}
                           onChange={(e) => {
                             const next = e.target.value;
@@ -6332,7 +5934,7 @@ export default function App() {
                       </div>
                       <div>
                         <label>Weapon Catalog</label>
-                        <select value={weaponPickId} onChange={(e) => setWeaponPickId(e.target.value)}>
+                        <select aria-label="Weapon Catalog" value={weaponPickId} onChange={(e) => setWeaponPickId(e.target.value)}>
                           {buildWeaponOptions(weaponSearch).map((opt) => (
                             <option key={opt.key} value={opt.key}>
                               {opt.label}
@@ -6341,7 +5943,7 @@ export default function App() {
                         </select>
                       </div>
                       <div className="gear-actions">
-                        <label>&nbsp;</label>
+                        <label aria-hidden="true">&nbsp;</label>
                         <div className="inline wrap catalog-actions">
                           <button
                             className="ghost"
@@ -6387,7 +5989,6 @@ export default function App() {
                         {filteredWeaponRows.map(({ weapon, index: weaponIndex }) => {
                           const key = weaponRowKey(weapon, weaponIndex);
                           const expanded = Boolean(weaponExpanded[key]);
-                          const draft = weaponGameplayDrafts[key] ?? defaultDraft(false);
                           const ammoEditable = isWeaponAmmoEditable(weapon);
                           const ammoCap = getWeaponAmmoCap(weapon);
                           const equipped = isWeaponEquipped(weapon);
@@ -6521,14 +6122,14 @@ export default function App() {
                                   <div className="grid three">
                                     <div>
                                       <label>Name</label>
-                                      <input
+                                      <input aria-label="Name"
                                         value={weapon.name ?? ""}
                                         onChange={(e) => updateWeapon(weaponIndex, { name: e.target.value })}
                                       />
                                     </div>
                                     <div>
                                       <label>Skill</label>
-                                      <select
+                                      <select aria-label="Skill"
                                         value={weapon.skillId ?? ""}
                                         onChange={(e) => updateWeapon(weaponIndex, { skillId: e.target.value })}
                                       >
@@ -6544,7 +6145,7 @@ export default function App() {
                                     </div>
                                     <div>
                                       <label>Use DC</label>
-                                      <input
+                                      <input aria-label="Use DC"
                                         type="number"
                                         min={0}
                                         value={weapon.useDC ?? 0}
@@ -6555,7 +6156,7 @@ export default function App() {
                                     </div>
                                     <div>
                                       <label>Damage</label>
-                                      <input
+                                      <input aria-label="Damage"
                                         type="number"
                                         min={0}
                                         value={weapon.damage ?? 0}
@@ -6566,14 +6167,14 @@ export default function App() {
                                     </div>
                                     <div>
                                       <label>Range</label>
-                                      <input
+                                      <input aria-label="Range"
                                         value={weapon.range ?? ""}
                                         onChange={(e) => updateWeapon(weaponIndex, { range: e.target.value })}
                                       />
                                     </div>
                                     <div>
                                       <label>Damage Type</label>
-                                      <input
+                                      <input aria-label="Damage Type"
                                         value={weapon.damageType ?? ""}
                                         onChange={(e) => updateWeapon(weaponIndex, { damageType: e.target.value })}
                                         placeholder="Ballistic / Blade / Energy / Explosive"
@@ -6583,6 +6184,7 @@ export default function App() {
                                       <label>Ammo</label>
                                       {ammoEditable ? (
                                         <input
+                                          aria-label="Ammo"
                                           type="number"
                                           min={0}
                                           max={typeof ammoCap === "number" ? ammoCap : undefined}
@@ -6597,7 +6199,7 @@ export default function App() {
                                     </div>
                                     <div>
                                       <label>Bulk</label>
-                                      <input
+                                      <input aria-label="Bulk"
                                         type="number"
                                         min={0}
                                         value={weapon.bulk ?? 0}
@@ -6608,7 +6210,7 @@ export default function App() {
                                     </div>
                                     <div>
                                       <label>Cost</label>
-                                      <input
+                                      <input aria-label="Cost"
                                         type="number"
                                         min={0}
                                         value={weapon.cost ?? 0}
@@ -6619,117 +6221,18 @@ export default function App() {
                                     </div>
                                     <div>
                                       <label>Req</label>
-                                      <input
+                                      <input aria-label="Req"
                                         value={weapon.req ?? ""}
                                         onChange={(e) => updateWeapon(weaponIndex, { req: e.target.value })}
                                       />
                                     </div>
                                   </div>
-                                  <div className="gameplay-block">
-                                    {renderGameplayTags(weapon.gameplayEffects, (effectIndex) => {
-                                      const next = [...(weapon.gameplayEffects ?? [])];
-                                      next.splice(effectIndex, 1);
-                                      setWeaponGameplayEffects(weaponIndex, next);
-                                    })}
-                                    {draft.open ? (
-                                      <div className="gameplay-editor">
-                                        <select
-                                          value={draft.category}
-                                          onChange={(e) => {
-                                            const category = e.target.value as GameplayCategory;
-                                            const target = categoryTargetOptions(category)[0]?.key ?? "";
-                                            setWeaponGameplayDrafts((prev) => ({
-                                              ...prev,
-                                              [key]: { ...draft, category, target },
-                                            }));
-                                          }}
-                                        >
-                                          <option value="attribute">Attribute</option>
-                                          <option value="inherent_skill">Inherent Skill</option>
-                                          <option value="learning_focus_skill">Learning Focus Skill</option>
-                                          <option value="other">Other</option>
-                                        </select>
-                                        <select
-                                          value={draft.target}
-                                          onChange={(e) =>
-                                            setWeaponGameplayDrafts((prev) => ({
-                                              ...prev,
-                                              [key]: { ...draft, target: e.target.value },
-                                            }))
-                                          }
-                                        >
-                                          {categoryTargetOptions(draft.category).map((opt) => (
-                                            <option key={opt.key} value={opt.key}>
-                                              {opt.label}
-                                            </option>
-                                          ))}
-                                        </select>
-                                        <div className="skill-rank-controls">
-                                          <button
-                                            className="ghost"
-                                            onClick={() =>
-                                              setWeaponGameplayDrafts((prev) => ({
-                                                ...prev,
-                                                [key]: { ...draft, amount: Math.max(-5, draft.amount - 1) },
-                                              }))
-                                            }
-                                          >
-                                            -
-                                          </button>
-                                          <input type="number" min={-5} max={5} value={draft.amount} readOnly />
-                                          <button
-                                            className="ghost"
-                                            onClick={() =>
-                                              setWeaponGameplayDrafts((prev) => ({
-                                                ...prev,
-                                                [key]: { ...draft, amount: Math.min(5, draft.amount + 1) },
-                                              }))
-                                            }
-                                          >
-                                            +
-                                          </button>
-                                        </div>
-                                        <button
-                                          className="ghost"
-                                          onClick={() => {
-                                            const next = [
-                                              ...(weapon.gameplayEffects ?? []),
-                                              toGameplayEffect(draft.target, draft.amount),
-                                            ];
-                                            setWeaponGameplayEffects(weaponIndex, next);
-                                            setWeaponGameplayDrafts((prev) => ({
-                                              ...prev,
-                                              [key]: { ...draft, open: false, amount: 0 },
-                                            }));
-                                          }}
-                                        >
-                                          Add
-                                        </button>
-                                        <button
-                                          className="ghost"
-                                          onClick={() =>
-                                            setWeaponGameplayDrafts((prev) => ({
-                                              ...prev,
-                                              [key]: { ...draft, open: false, amount: 0 },
-                                            }))
-                                          }
-                                        >
-                                          Cancel
-                                        </button>
-                                      </div>
-                                    ) : null}
-                                    <button
-                                      className="ghost"
-                                      onClick={() =>
-                                        setWeaponGameplayDrafts((prev) => ({
-                                          ...prev,
-                                          [key]: defaultDraft(true),
-                                        }))
-                                      }
-                                    >
-                                      Add Gameplay Effect
-                                    </button>
-                                  </div>
+                                  <GameplayEffectEditor
+                                    effects={weapon.gameplayEffects}
+                                    onChange={(next) => setWeaponGameplayEffects(weaponIndex, next)}
+                                    targets={gameplayTargets}
+                                    labelFor={gameplayLabel}
+                                  />
                                 </div>
                               ) : null}
                             </div>
@@ -6744,7 +6247,7 @@ export default function App() {
                     <div className="gear-picker">
                       <div>
                         <label>Search Armour</label>
-                        <input
+                        <input aria-label="Search Armour"
                           value={armourSearch}
                           onChange={(e) => {
                             const next = e.target.value;
@@ -6759,7 +6262,7 @@ export default function App() {
                       </div>
                       <div>
                         <label>Armour Catalog</label>
-                        <select value={armourPickId} onChange={(e) => setArmourPickId(e.target.value)}>
+                        <select aria-label="Armour Catalog" value={armourPickId} onChange={(e) => setArmourPickId(e.target.value)}>
                           {buildArmourOptions(armourSearch).map((opt) => (
                             <option key={opt.key} value={opt.key}>
                               {opt.label}
@@ -6768,7 +6271,7 @@ export default function App() {
                         </select>
                       </div>
                       <div className="gear-actions">
-                        <label>&nbsp;</label>
+                        <label aria-hidden="true">&nbsp;</label>
                         <div className="inline wrap catalog-actions">
                           <button
                             className="ghost"
@@ -6812,7 +6315,6 @@ export default function App() {
                           const isEquipped =
                             sheet.equippedArmourId === armor.id ||
                             (!sheet.equippedArmourId && activeArmour?.id === armor.id);
-                          const draft = armourGameplayDrafts[key] ?? defaultDraft(false);
                           return (
                             <div
                               key={key}
@@ -6861,14 +6363,14 @@ export default function App() {
                                   <div className="grid three">
                                     <div>
                                       <label>Name</label>
-                                      <input
+                                      <input aria-label="Name"
                                         value={armor.name ?? ""}
                                         onChange={(e) => updateArmourById(armor.id, { name: e.target.value })}
                                       />
                                     </div>
                                     <div>
                                       <label>Protection</label>
-                                      <input
+                                      <input aria-label="Protection"
                                         type="number"
                                         min={0}
                                         value={armor.protection ?? 0}
@@ -6881,7 +6383,7 @@ export default function App() {
                                     </div>
                                     <div>
                                       <label>Bulk</label>
-                                      <input
+                                      <input aria-label="Bulk"
                                         type="number"
                                         min={0}
                                         value={armor.bulk ?? 0}
@@ -6892,7 +6394,7 @@ export default function App() {
                                     </div>
                                     <div>
                                       <label>Durability</label>
-                                      <input
+                                      <input aria-label="Durability"
                                         type="number"
                                         min={0}
                                         value={armor.durability?.current ?? 0}
@@ -6908,7 +6410,7 @@ export default function App() {
                                     </div>
                                     <div>
                                       <label>Durability (max)</label>
-                                      <input
+                                      <input aria-label="Durability (max)"
                                         type="number"
                                         min={0}
                                         value={armor.durability?.max ?? 0}
@@ -6924,7 +6426,7 @@ export default function App() {
                                     </div>
                                     <div>
                                       <label>Cost</label>
-                                      <input
+                                      <input aria-label="Cost"
                                         type="number"
                                         min={0}
                                         value={armor.cost ?? 0}
@@ -6935,14 +6437,14 @@ export default function App() {
                                     </div>
                                     <div>
                                       <label>Req</label>
-                                      <input
+                                      <input aria-label="Req"
                                         value={armor.req ?? ""}
                                         onChange={(e) => updateArmourById(armor.id, { req: e.target.value })}
                                       />
                                     </div>
                                     <div className="span-2">
                                       <label>Special</label>
-                                      <textarea
+                                      <textarea aria-label="Special"
                                         value={armor.special ?? ""}
                                         onChange={(e) =>
                                           updateArmourById(armor.id, { special: e.target.value })
@@ -6950,110 +6452,12 @@ export default function App() {
                                       />
                                     </div>
                                   </div>
-                                  <div className="gameplay-block">
-                                    {renderGameplayTags(armor.gameplayEffects, (effectIndex) => {
-                                      const next = [...(armor.gameplayEffects ?? [])];
-                                      next.splice(effectIndex, 1);
-                                      setArmourGameplayEffectsById(armor.id, next);
-                                    })}
-                                    {draft.open ? (
-                                      <div className="gameplay-editor">
-                                        <select
-                                          value={draft.category}
-                                          onChange={(e) => {
-                                            const category = e.target.value as GameplayCategory;
-                                            const target = categoryTargetOptions(category)[0]?.key ?? "";
-                                            setArmourGameplayDrafts((prev) => ({
-                                              ...prev,
-                                              [key]: { ...draft, category, target },
-                                            }));
-                                          }}
-                                        >
-                                          <option value="attribute">Attribute</option>
-                                          <option value="inherent_skill">Inherent Skill</option>
-                                          <option value="learning_focus_skill">Learning Focus Skill</option>
-                                          <option value="other">Other</option>
-                                        </select>
-                                        <select
-                                          value={draft.target}
-                                          onChange={(e) =>
-                                            setArmourGameplayDrafts((prev) => ({
-                                              ...prev,
-                                              [key]: { ...draft, target: e.target.value },
-                                            }))
-                                          }
-                                        >
-                                          {categoryTargetOptions(draft.category).map((opt) => (
-                                            <option key={opt.key} value={opt.key}>
-                                              {opt.label}
-                                            </option>
-                                          ))}
-                                        </select>
-                                        <div className="skill-rank-controls">
-                                          <button
-                                            className="ghost"
-                                            onClick={() =>
-                                              setArmourGameplayDrafts((prev) => ({
-                                                ...prev,
-                                                [key]: { ...draft, amount: Math.max(-5, draft.amount - 1) },
-                                              }))
-                                            }
-                                          >
-                                            -
-                                          </button>
-                                          <input type="number" min={-5} max={5} value={draft.amount} readOnly />
-                                          <button
-                                            className="ghost"
-                                            onClick={() =>
-                                              setArmourGameplayDrafts((prev) => ({
-                                                ...prev,
-                                                [key]: { ...draft, amount: Math.min(5, draft.amount + 1) },
-                                              }))
-                                            }
-                                          >
-                                            +
-                                          </button>
-                                        </div>
-                                        <button
-                                          className="ghost"
-                                          onClick={() => {
-                                            setArmourGameplayEffectsById(armor.id, [
-                                              ...(armor.gameplayEffects ?? []),
-                                              toGameplayEffect(draft.target, draft.amount),
-                                            ]);
-                                            setArmourGameplayDrafts((prev) => ({
-                                              ...prev,
-                                              [key]: { ...draft, open: false, amount: 0 },
-                                            }));
-                                          }}
-                                        >
-                                          Add
-                                        </button>
-                                        <button
-                                          className="ghost"
-                                          onClick={() =>
-                                            setArmourGameplayDrafts((prev) => ({
-                                              ...prev,
-                                              [key]: { ...draft, open: false, amount: 0 },
-                                            }))
-                                          }
-                                        >
-                                          Cancel
-                                        </button>
-                                      </div>
-                                    ) : null}
-                                    <button
-                                      className="ghost"
-                                      onClick={() =>
-                                        setArmourGameplayDrafts((prev) => ({
-                                          ...prev,
-                                          [key]: defaultDraft(true),
-                                        }))
-                                      }
-                                    >
-                                      Add Gameplay Effect
-                                    </button>
-                                  </div>
+                                  <GameplayEffectEditor
+                                    effects={armor.gameplayEffects}
+                                    onChange={(next) => setArmourGameplayEffectsById(armor.id, next)}
+                                    targets={gameplayTargets}
+                                    labelFor={gameplayLabel}
+                                  />
                                 </div>
                               ) : null}
                             </div>
@@ -7068,7 +6472,7 @@ export default function App() {
                     <div className="gear-picker">
                       <div>
                         <label>Gear Type</label>
-                        <select
+                        <select aria-label="Gear Type"
                           value={gearPickType}
                           onChange={(e) => {
                             const nextType = e.target.value as GearType;
@@ -7085,7 +6489,7 @@ export default function App() {
                       </div>
                       <div>
                         <label>Catalog</label>
-                        <select value={gearPickName} onChange={(e) => setGearPickName(e.target.value)}>
+                        <select aria-label="Catalog" value={gearPickName} onChange={(e) => setGearPickName(e.target.value)}>
                           {buildGearOptions(gearPickType, gearSearch).map((opt) => (
                             <option key={opt.key} value={opt.key}>
                               {opt.label}
@@ -7094,7 +6498,7 @@ export default function App() {
                         </select>
                       </div>
                       <div className="gear-actions">
-                        <label>&nbsp;</label>
+                        <label aria-hidden="true">&nbsp;</label>
                         <div className="inline wrap catalog-actions">
                           <button
                             className="ghost"
@@ -7121,7 +6525,7 @@ export default function App() {
                     <div className="gear-tools">
                       <div>
                         <label>Search Catalog</label>
-                        <input
+                        <input aria-label="Search Catalog"
                           value={gearSearch}
                           onChange={(e) => {
                             const next = e.target.value;
@@ -7136,7 +6540,7 @@ export default function App() {
                       </div>
                       <div>
                         <label>Custom Gear Type</label>
-                        <select
+                        <select aria-label="Custom Gear Type"
                           value={customGearType}
                           onChange={(e) => setCustomGearType(e.target.value as GearType)}
                         >
@@ -7147,7 +6551,7 @@ export default function App() {
                         </select>
                       </div>
                       <div className="gear-actions">
-                        <label>&nbsp;</label>
+                        <label aria-hidden="true">&nbsp;</label>
                         <button className="ghost" onClick={addCustomGear}>
                           Add Custom
                         </button>
@@ -7173,7 +6577,6 @@ export default function App() {
                         {filteredInventoryRows.map(({ gear, index: inventoryIndex }) => {
                           const key = inventoryRowKey(gear, inventoryIndex);
                           const expanded = Boolean(inventoryExpanded[key]);
-                          const draft = inventoryGameplayDrafts[key] ?? defaultDraft(false);
                           return (
                             <div
                               className={`gear-card cut-corner-padded ${expanded ? "expanded" : "collapsed"}${
@@ -7282,7 +6685,7 @@ export default function App() {
                                   <div className="grid three">
                                     <div>
                                       <label>Name</label>
-                                      <input
+                                      <input aria-label="Name"
                                         value={gear.name ?? ""}
                                         onChange={(e) =>
                                           updateInventoryItem(inventoryIndex, { name: e.target.value })
@@ -7291,7 +6694,7 @@ export default function App() {
                                     </div>
                                     <div>
                                       <label>Quantity</label>
-                                      <input
+                                      <input aria-label="Quantity"
                                         type="number"
                                         min={0}
                                         value={gear.quantity ?? 1}
@@ -7304,7 +6707,7 @@ export default function App() {
                                     </div>
                                     <div>
                                       <label>Bulk</label>
-                                      <input
+                                      <input aria-label="Bulk"
                                         type="number"
                                         min={0}
                                         value={gear.bulk ?? 0}
@@ -7315,7 +6718,7 @@ export default function App() {
                                     </div>
                                     <div>
                                       <label>Cost</label>
-                                      <input
+                                      <input aria-label="Cost"
                                         type="number"
                                         min={0}
                                         value={gear.cost ?? 0}
@@ -7328,7 +6731,7 @@ export default function App() {
                                       <>
                                         <div>
                                           <label>Uses</label>
-                                          <input
+                                          <input aria-label="Uses"
                                             value={gear.uses ?? ""}
                                             onChange={(e) =>
                                               updateInventoryItem(inventoryIndex, { uses: e.target.value })
@@ -7337,7 +6740,7 @@ export default function App() {
                                         </div>
                                         <div className="span-2">
                                           <label>Effect</label>
-                                          <textarea
+                                          <textarea aria-label="Effect"
                                             value={gear.effect ?? ""}
                                             onChange={(e) =>
                                               updateInventoryItem(inventoryIndex, { effect: e.target.value })
@@ -7350,7 +6753,7 @@ export default function App() {
                                       <>
                                         <div>
                                           <label>Tier</label>
-                                          <input
+                                          <input aria-label="Tier"
                                             type="number"
                                             min={0}
                                             value={gear.tier ?? 0}
@@ -7363,7 +6766,7 @@ export default function App() {
                                         </div>
                                         <div>
                                           <label>Install Difficulty</label>
-                                          <input
+                                          <input aria-label="Install Difficulty"
                                             type="number"
                                             min={0}
                                             value={gear.installationDifficulty ?? 0}
@@ -7376,7 +6779,7 @@ export default function App() {
                                         </div>
                                         <div>
                                           <label>Requirements</label>
-                                          <input
+                                          <input aria-label="Requirements"
                                             value={gear.requirements ?? ""}
                                             onChange={(e) =>
                                               updateInventoryItem(inventoryIndex, {
@@ -7387,7 +6790,7 @@ export default function App() {
                                         </div>
                                         <div>
                                           <label>Physical Impact</label>
-                                          <input
+                                          <input aria-label="Physical Impact"
                                             value={gear.physicalImpact ?? ""}
                                             onChange={(e) =>
                                               updateInventoryItem(inventoryIndex, {
@@ -7398,7 +6801,7 @@ export default function App() {
                                         </div>
                                         <div className="span-2">
                                           <label>Effect</label>
-                                          <textarea
+                                          <textarea aria-label="Effect"
                                             value={gear.effect ?? ""}
                                             onChange={(e) =>
                                               updateInventoryItem(inventoryIndex, { effect: e.target.value })
@@ -7411,7 +6814,7 @@ export default function App() {
                                       <>
                                         <div>
                                           <label>Uses</label>
-                                          <input
+                                          <input aria-label="Uses"
                                             type="number"
                                             min={0}
                                             value={gear.uses ?? 0}
@@ -7424,7 +6827,7 @@ export default function App() {
                                         </div>
                                         <div>
                                           <label>Addiction Score</label>
-                                          <input
+                                          <input aria-label="Addiction Score"
                                             type="number"
                                             min={0}
                                             value={gear.addictionScore ?? 0}
@@ -7437,7 +6840,7 @@ export default function App() {
                                         </div>
                                         <div>
                                           <label>Legality</label>
-                                          <input
+                                          <input aria-label="Legality"
                                             value={gear.legality ?? ""}
                                             onChange={(e) =>
                                               updateInventoryItem(inventoryIndex, { legality: e.target.value })
@@ -7446,7 +6849,7 @@ export default function App() {
                                         </div>
                                         <div className="span-2">
                                           <label>Effect</label>
-                                          <textarea
+                                          <textarea aria-label="Effect"
                                             value={gear.effect ?? ""}
                                             onChange={(e) =>
                                               updateInventoryItem(inventoryIndex, { effect: e.target.value })
@@ -7459,7 +6862,7 @@ export default function App() {
                                       <>
                                         <div>
                                           <label>System Tier Access</label>
-                                          <input
+                                          <input aria-label="System Tier Access"
                                             type="number"
                                             min={0}
                                             value={gear.systemTierAccess ?? 0}
@@ -7472,7 +6875,7 @@ export default function App() {
                                         </div>
                                         <div>
                                           <label>Max Software Tier</label>
-                                          <input
+                                          <input aria-label="Max Software Tier"
                                             type="number"
                                             min={0}
                                             value={gear.maxSoftwareTier ?? 0}
@@ -7485,7 +6888,7 @@ export default function App() {
                                         </div>
                                         <div>
                                           <label>Tier</label>
-                                          <input
+                                          <input aria-label="Tier"
                                             type="number"
                                             min={0}
                                             value={gear.tier ?? 0}
@@ -7498,7 +6901,7 @@ export default function App() {
                                         </div>
                                         <div className="span-2">
                                           <label>Notes</label>
-                                          <textarea
+                                          <textarea aria-label="Notes"
                                             value={gear.notes ?? ""}
                                             onChange={(e) =>
                                               updateInventoryItem(inventoryIndex, { notes: e.target.value })
@@ -7508,111 +6911,12 @@ export default function App() {
                                       </>
                                     ) : null}
                                   </div>
-                                  <div className="gameplay-block">
-                                    {renderGameplayTags(gear.gameplayEffects, (effectIndex) => {
-                                      const next = [...(gear.gameplayEffects ?? [])];
-                                      next.splice(effectIndex, 1);
-                                      setInventoryGameplayEffects(inventoryIndex, next);
-                                    })}
-                                    {draft.open ? (
-                                      <div className="gameplay-editor">
-                                        <select
-                                          value={draft.category}
-                                          onChange={(e) => {
-                                            const category = e.target.value as GameplayCategory;
-                                            const target = categoryTargetOptions(category)[0]?.key ?? "";
-                                            setInventoryGameplayDrafts((prev) => ({
-                                              ...prev,
-                                              [key]: { ...draft, category, target },
-                                            }));
-                                          }}
-                                        >
-                                          <option value="attribute">Attribute</option>
-                                          <option value="inherent_skill">Inherent Skill</option>
-                                          <option value="learning_focus_skill">Learning Focus Skill</option>
-                                          <option value="other">Other</option>
-                                        </select>
-                                        <select
-                                          value={draft.target}
-                                          onChange={(e) =>
-                                            setInventoryGameplayDrafts((prev) => ({
-                                              ...prev,
-                                              [key]: { ...draft, target: e.target.value },
-                                            }))
-                                          }
-                                        >
-                                          {categoryTargetOptions(draft.category).map((opt) => (
-                                            <option key={opt.key} value={opt.key}>
-                                              {opt.label}
-                                            </option>
-                                          ))}
-                                        </select>
-                                        <div className="skill-rank-controls">
-                                          <button
-                                            className="ghost"
-                                            onClick={() =>
-                                              setInventoryGameplayDrafts((prev) => ({
-                                                ...prev,
-                                                [key]: { ...draft, amount: Math.max(-5, draft.amount - 1) },
-                                              }))
-                                            }
-                                          >
-                                            -
-                                          </button>
-                                          <input type="number" min={-5} max={5} value={draft.amount} readOnly />
-                                          <button
-                                            className="ghost"
-                                            onClick={() =>
-                                              setInventoryGameplayDrafts((prev) => ({
-                                                ...prev,
-                                                [key]: { ...draft, amount: Math.min(5, draft.amount + 1) },
-                                              }))
-                                            }
-                                          >
-                                            +
-                                          </button>
-                                        </div>
-                                        <button
-                                          className="ghost"
-                                          onClick={() => {
-                                            const next = [
-                                              ...(gear.gameplayEffects ?? []),
-                                              toGameplayEffect(draft.target, draft.amount),
-                                            ];
-                                            setInventoryGameplayEffects(inventoryIndex, next);
-                                            setInventoryGameplayDrafts((prev) => ({
-                                              ...prev,
-                                              [key]: { ...draft, open: false, amount: 0 },
-                                            }));
-                                          }}
-                                        >
-                                          Add
-                                        </button>
-                                        <button
-                                          className="ghost"
-                                          onClick={() =>
-                                            setInventoryGameplayDrafts((prev) => ({
-                                              ...prev,
-                                              [key]: { ...draft, open: false, amount: 0 },
-                                            }))
-                                          }
-                                        >
-                                          Cancel
-                                        </button>
-                                      </div>
-                                    ) : null}
-                                    <button
-                                      className="ghost"
-                                      onClick={() =>
-                                        setInventoryGameplayDrafts((prev) => ({
-                                          ...prev,
-                                          [key]: defaultDraft(true),
-                                        }))
-                                      }
-                                    >
-                                      Add Gameplay Effect
-                                    </button>
-                                  </div>
+                                  <GameplayEffectEditor
+                                    effects={gear.gameplayEffects}
+                                    onChange={(next) => setInventoryGameplayEffects(inventoryIndex, next)}
+                                    targets={gameplayTargets}
+                                    labelFor={gameplayLabel}
+                                  />
                                 </div>
                               ) : null}
                             </div>
@@ -7813,120 +7117,94 @@ export default function App() {
       {renderFooter()}
 
       {randomWizardOpen ? (
-        <div
-          className="modal"
-          onPointerDown={handleModalBackdropPointerDown}
-          onPointerUp={(event) => handleModalBackdropPointerUp(event, () => setRandomWizardOpen(false))}
-          onPointerCancel={handleModalBackdropPointerCancel}
-        >
-          <div className="modal-card cut-corner-padded" onClick={(event) => event.stopPropagation()}>
-            <div className="modal-header">
-              <h2>Random Character Wizard</h2>
-              <button className="ghost" onClick={() => setRandomWizardOpen(false)}>
-                Close
-              </button>
+        <Modal title="Random Character Wizard" onClose={() => setRandomWizardOpen(false)}>
+          <p className="muted">
+            Generate a full draft character from skill budget + learning focus.
+          </p>
+          <div className="grid two">
+            <div>
+              <label>Skill Points To Spend</label>
+              <input aria-label="Skill Points To Spend"
+                type="number"
+                min={0}
+                value={randomWizardSkillPoints}
+                onChange={(event) => setRandomWizardSkillPoints(Math.max(0, Math.trunc(Number(event.target.value) || 0)))}
+              />
             </div>
-            <p className="muted">
-              Generate a full draft character from skill budget + learning focus.
-            </p>
-            <div className="grid two">
-              <div>
-                <label>Skill Points To Spend</label>
-                <input
-                  type="number"
-                  min={0}
-                  value={randomWizardSkillPoints}
-                  onChange={(event) => setRandomWizardSkillPoints(Math.max(0, Math.trunc(Number(event.target.value) || 0)))}
-                />
-              </div>
-              <div>
-                <label>Learning Focus</label>
-                <select
-                  value={randomWizardFocus}
-                  onChange={(event) => setRandomWizardFocus(event.target.value as LearningFocus)}
-                >
-                  <option value="combat">Combat</option>
-                  <option value="education">Education</option>
-                  <option value="vehicles">Vehicles</option>
-                </select>
-              </div>
-            </div>
-            <p className="muted">
-              Focused skills receive most of the points. Inherent skills are also weighted by focus
-              (for example, combat favors PHYS/REF, education favors MENT).
-            </p>
-            {randomWizardError ? <p className="error">{randomWizardError}</p> : null}
-            <div className="inline wrap">
-              <button className="ghost" onClick={() => setRandomWizardOpen(false)}>
-                Cancel
-              </button>
-              <button className="primary" onClick={generateRandomCharacter}>
-                Generate Character
-              </button>
+            <div>
+              <label>Learning Focus</label>
+              <select aria-label="Learning Focus"
+                value={randomWizardFocus}
+                onChange={(event) => setRandomWizardFocus(event.target.value as LearningFocus)}
+              >
+                <option value="combat">Combat</option>
+                <option value="education">Education</option>
+                <option value="vehicles">Vehicles</option>
+              </select>
             </div>
           </div>
-        </div>
+          <p className="muted">
+            Focused skills receive most of the points. Inherent skills are also weighted by focus
+            (for example, combat favors PHYS/REF, education favors MENT).
+          </p>
+          {randomWizardError ? <p className="error">{randomWizardError}</p> : null}
+          <div className="inline wrap">
+            <button className="ghost" onClick={() => setRandomWizardOpen(false)}>
+              Cancel
+            </button>
+            <button className="primary" onClick={generateRandomCharacter}>
+              Generate Character
+            </button>
+          </div>
+        </Modal>
       ) : null}
 
       {saveMenuOpen ? (
-        <div
-          className="modal"
-          onPointerDown={handleModalBackdropPointerDown}
-          onPointerUp={(event) => handleModalBackdropPointerUp(event, () => setSaveMenuOpen(false))}
-          onPointerCancel={handleModalBackdropPointerCancel}
-        >
-          <div className="modal-card cut-corner-padded" onClick={(event) => event.stopPropagation()}>
-            <div className="modal-header">
-              <h2>Save Character</h2>
-              <button className="ghost" onClick={() => setSaveMenuOpen(false)}>
-                Close
-              </button>
-            </div>
-            <div className="stack">
-              <button
-                className="primary"
-                onClick={() => {
-                  if (!user) {
-                    setSaveMenuOpen(false);
-                    setAuthPostLoginAction("save");
-                    setAuthDialogOpen(true);
-                    return;
-                  }
-                  void openSaveOptions("cloud");
-                }}
-              >
-                Save
-              </button>
-              <button className="ghost" onClick={() => void openSaveOptions("local")}>
-                Save (LocalStorage)
-              </button>
-              <button className="ghost" onClick={() => downloadCharacter(sheet)}>
-                Export Whisperspace Character JSON
-              </button>
-              <button
-                className="ghost"
-                disabled={!skillsData}
-                onClick={() => {
-                  if (!skillsData) return;
-                  void openPrintPreview(sheet, derivedStats.speed);
+        <Modal title="Save Character" onClose={() => setSaveMenuOpen(false)}>
+          <div className="stack">
+            <button
+              className="primary"
+              onClick={() => {
+                if (!user) {
                   setSaveMenuOpen(false);
-                }}
-              >
-                Preview Print PDF
-              </button>
-              <button
-                className="ghost"
-                disabled={!skillsData}
-                onClick={() => {
-                  if (!skillsData) return;
-                  void exportCharacterPdf(sheet, skillsData, { speed: derivedStats.speed });
-                }}
-              >
-                Export Print PDF
-              </button>
-            </div>
+                  setAuthPostLoginAction("save");
+                  setAuthDialogOpen(true);
+                  return;
+                }
+                void openSaveOptions("cloud");
+              }}
+            >
+              Save
+            </button>
+            <button className="ghost" onClick={() => void openSaveOptions("local")}>
+              Save (LocalStorage)
+            </button>
+            <button className="ghost" onClick={() => downloadCharacter(sheet)}>
+              Export Whisperspace Character JSON
+            </button>
+            <button
+              className="ghost"
+              disabled={!skillsData}
+              onClick={() => {
+                if (!skillsData) return;
+                void openPrintPreview(sheet, derivedStats.speed);
+                setSaveMenuOpen(false);
+              }}
+            >
+              Preview Print PDF
+            </button>
+            <button
+              className="ghost"
+              disabled={!skillsData}
+              onClick={() => {
+                if (!skillsData) return;
+                void exportCharacterPdf(sheet, skillsData, { speed: derivedStats.speed });
+              }}
+            >
+              Export Print PDF
+            </button>
           </div>
-        </div>
+        </Modal>
       ) : null}
 
       {renderPrintPreviewModal()}
@@ -7934,224 +7212,151 @@ export default function App() {
       {renderAuthDialog()}
 
       {saveOptionsOpen ? (
-        <div
-          className="modal"
-          onPointerDown={handleModalBackdropPointerDown}
-          onPointerUp={(event) => handleModalBackdropPointerUp(event, () => setSaveOptionsOpen(false))}
-          onPointerCancel={handleModalBackdropPointerCancel}
-        >
-          <div className="modal-card cut-corner-padded" onClick={(event) => event.stopPropagation()}>
-            <div className="modal-header">
-              <h2>{saveTarget === "cloud" ? "Save" : "Save (LocalStorage)"}</h2>
-              <button className="ghost" onClick={() => setSaveOptionsOpen(false)}>
-                Close
-              </button>
-            </div>
-            <div className="stack">
-              {saveTarget === "cloud" ? (
-                <div>
-                  <label>Visibility</label>
-                  <select
-                    value={saveVisibility}
-                    onChange={(e) => setSaveVisibility(e.target.value as "private" | "public")}
-                  >
-                    <option value="private">Private (just you)</option>
-                    <option value="public">Public</option>
-                  </select>
-                  <p className="muted">
-                    {saveVisibility === "private"
-                      ? "Private characters can be viewed only by you."
-                      : "Public characters can be viewed by anyone."}
-                  </p>
-                </div>
-              ) : null}
-              {saveNewAvailable ? (
-                <label className="checkbox-row">
-                  <input
-                    type="checkbox"
-                    checked={saveNew}
-                    onChange={(e) => setSaveNew(e.target.checked)}
-                  />
-                  <span>Save as new character</span>
-                </label>
-              ) : null}
-              <button className="primary" onClick={() => void executeSave()}>
-                Save
-              </button>
-            </div>
-            {saveError ? <p className="error">{saveError}</p> : null}
+        <Modal title={saveTarget === "cloud" ? "Save" : "Save (LocalStorage)"} onClose={() => setSaveOptionsOpen(false)}>
+          <div className="stack">
+            {saveTarget === "cloud" ? (
+              <div>
+                <label>Visibility</label>
+                <select aria-label="Visibility"
+                  value={saveVisibility}
+                  onChange={(e) => setSaveVisibility(e.target.value as "private" | "public")}
+                >
+                  <option value="private">Private (just you)</option>
+                  <option value="public">Public</option>
+                </select>
+                <p className="muted">
+                  {saveVisibility === "private"
+                    ? "Private characters can be viewed only by you."
+                    : "Public characters can be viewed by anyone."}
+                </p>
+              </div>
+            ) : null}
+            {saveNewAvailable ? (
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={saveNew}
+                  onChange={(e) => setSaveNew(e.target.checked)}
+                />
+                <span>Save as new character</span>
+              </label>
+            ) : null}
+            <button className="primary" onClick={() => void executeSave()}>
+              Save
+            </button>
           </div>
-        </div>
+          {saveError ? <p className="error">{saveError}</p> : null}
+        </Modal>
       ) : null}
 
       {importDialogOpen ? (
-        <div
-          className="modal"
-          onPointerDown={handleModalBackdropPointerDown}
-          onPointerUp={(event) => handleModalBackdropPointerUp(event, () => setImportDialogOpen(false))}
-          onPointerCancel={handleModalBackdropPointerCancel}
-        >
-          <div className="modal-card cut-corner-padded" onClick={(event) => event.stopPropagation()}>
-            <div className="modal-header">
-              <h2>Import Character</h2>
-              <button className="ghost" onClick={() => setImportDialogOpen(false)}>
-                Close
-              </button>
-            </div>
-            <div
-              className={`dropzone ${importDragActive ? "active" : ""}`}
-              onDragOver={(event) => {
-                event.preventDefault();
-                setImportDragActive(true);
-              }}
-              onDragLeave={(event) => {
-                event.preventDefault();
-                setImportDragActive(false);
-              }}
-              onDrop={(event) => {
-                event.preventDefault();
-                setImportDragActive(false);
-                const file = event.dataTransfer.files?.[0] ?? null;
-                void handleImportDrop(file);
-              }}
-            >
-              <p>Drag and drop a character JSON file here</p>
-              <label className="ghost">
-                Choose File
-                <input
-                  type="file"
-                  accept="application/json"
-                  onChange={(event) => void handleImportDrop(event.target.files?.[0] ?? null)}
-                />
-              </label>
-            </div>
+        <Modal title="Import Character" onClose={() => setImportDialogOpen(false)}>
+          <div
+            className={`dropzone ${importDragActive ? "active" : ""}`}
+            onDragOver={(event) => {
+              event.preventDefault();
+              setImportDragActive(true);
+            }}
+            onDragLeave={(event) => {
+              event.preventDefault();
+              setImportDragActive(false);
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              setImportDragActive(false);
+              const file = event.dataTransfer.files?.[0] ?? null;
+              void handleImportDrop(file);
+            }}
+          >
+            <p>Drag and drop a character JSON file here</p>
+            <label className="ghost">
+              Choose File
+              <input
+                type="file"
+                accept="application/json"
+                onChange={(event) => void handleImportDrop(event.target.files?.[0] ?? null)}
+              />
+            </label>
           </div>
-        </div>
+        </Modal>
       ) : null}
 
       {catalogPreview ? (
-        <div
-          className="modal"
-          onPointerDown={handleModalBackdropPointerDown}
-          onPointerUp={(event) => handleModalBackdropPointerUp(event, () => setCatalogPreview(null))}
-          onPointerCancel={handleModalBackdropPointerCancel}
-        >
-          <div className="modal-card cut-corner-padded preview-modal-card" onClick={(event) => event.stopPropagation()}>
-            <div className="modal-header">
-              <h2>{catalogPreview.title}</h2>
-              <button className="ghost" onClick={() => setCatalogPreview(null)}>
-                Close
-              </button>
-            </div>
-            {(() => {
-              const nameRow = catalogPreview.rows.find((row) => row.label === "Name");
-              const detailRows = catalogPreview.rows.filter((row) => row.label !== "Name");
-              return (
-                <>
-                  {nameRow ? (
-                    <div className="preview-row preview-name-row">
-                      <span className="muted">{nameRow.label}</span>
-                      <strong>{nameRow.value}</strong>
-                    </div>
-                  ) : null}
-                  <div className="preview-grid two-col">
-                    {detailRows.map((row) => (
-                      <div key={row.label} className="preview-row">
-                        <span className="muted">{row.label}</span>
-                        <strong>{row.value}</strong>
-                      </div>
-                    ))}
+        <Modal title={catalogPreview.title} onClose={() => setCatalogPreview(null)} cardClassName="preview-modal-card">
+          {(() => {
+            const nameRow = catalogPreview.rows.find((row) => row.label === "Name");
+            const detailRows = catalogPreview.rows.filter((row) => row.label !== "Name");
+            return (
+              <>
+                {nameRow ? (
+                  <div className="preview-row preview-name-row">
+                    <span className="muted">{nameRow.label}</span>
+                    <strong>{nameRow.value}</strong>
                   </div>
-                </>
-              );
-            })()}
-          </div>
-        </div>
+                ) : null}
+                <div className="preview-grid two-col">
+                  {detailRows.map((row) => (
+                    <div key={row.label} className="preview-row">
+                      <span className="muted">{row.label}</span>
+                      <strong>{row.value}</strong>
+                    </div>
+                  ))}
+                </div>
+              </>
+            );
+          })()}
+        </Modal>
       ) : null}
 
       {creditsModalOpen ? (
-        <div
-          className="modal"
-          onPointerDown={handleModalBackdropPointerDown}
-          onPointerUp={(event) => handleModalBackdropPointerUp(event, () => setCreditsModalOpen(false))}
-          onPointerCancel={handleModalBackdropPointerCancel}
-        >
-          <div className="modal-card cut-corner-padded credits-modal-card" onClick={(event) => event.stopPropagation()}>
-            <div className="modal-header">
-              <h2>Adjust Credits</h2>
-              <button className="ghost" onClick={() => setCreditsModalOpen(false)}>
-                Close
-              </button>
-            </div>
-            <div className="credits-modal-grid">
-              <p><strong>Credits:</strong> {sheet.credits ?? 0}</p>
-              <input
-                type="number"
-                min={0}
-                value={creditsAdjustAmount}
-                onChange={(e) => setCreditsAdjustAmount(Math.max(0, Number(e.target.value) || 0))}
-                placeholder="Amount"
-              />
-              <button className="ghost" onClick={() => adjustCredits("add")}>
-                Add
-              </button>
-              <button className="ghost" onClick={() => adjustCredits("remove")}>
-                Remove
-              </button>
-            </div>
+        <Modal title="Adjust Credits" onClose={() => setCreditsModalOpen(false)} cardClassName="credits-modal-card">
+          <div className="credits-modal-grid">
+            <p><strong>Credits:</strong> {sheet.credits ?? 0}</p>
+            <input
+              type="number"
+              min={0}
+              value={creditsAdjustAmount}
+              onChange={(e) => setCreditsAdjustAmount(Math.max(0, Number(e.target.value) || 0))}
+              placeholder="Amount"
+            />
+            <button className="ghost" onClick={() => adjustCredits("add")}>
+              Add
+            </button>
+            <button className="ghost" onClick={() => adjustCredits("remove")}>
+              Remove
+            </button>
           </div>
-        </div>
+        </Modal>
       ) : null}
 
       {skillPointsModalOpen ? (
-        <div
-          className="modal"
-          onPointerDown={handleModalBackdropPointerDown}
-          onPointerUp={(event) =>
-            handleModalBackdropPointerUp(event, () => {
+        <Modal title="Adjust Skill Points" onClose={() => {
               setSkillPointsModalOpen(false);
               setSkillPointsAdjustError("");
-            })
-          }
-          onPointerCancel={handleModalBackdropPointerCancel}
-        >
-          <div className="modal-card cut-corner-padded credits-modal-card" onClick={(event) => event.stopPropagation()}>
-            <div className="modal-header">
-              <h2>Adjust Skill Points</h2>
-              <button
-                className="ghost"
-                onClick={() => {
-                  setSkillPointsModalOpen(false);
-                  setSkillPointsAdjustError("");
-                }}
-              >
-                Close
-              </button>
-            </div>
-            <div className="credits-modal-grid">
-              <p><strong>Total:</strong> {sheet.skillPoints ?? 0}</p>
-              <p><strong>Spent:</strong> {skillValidation?.spent ?? 0}</p>
-              <p><strong>Remaining:</strong> {skillValidation?.remaining ?? 0}</p>
-              <input
-                type="number"
-                min={0}
-                value={skillPointsAdjustAmount}
-                onChange={(e) => {
-                  setSkillPointsAdjustAmount(Math.max(0, Number(e.target.value) || 0));
-                  setSkillPointsAdjustError("");
-                }}
-                placeholder="Amount"
-              />
-              <button className="ghost" onClick={() => adjustSkillPoints("add")}>
-                Add
-              </button>
-              <button className="ghost" onClick={() => adjustSkillPoints("remove")}>
-                Remove
-              </button>
-              {skillPointsAdjustError ? <span className="error">{skillPointsAdjustError}</span> : null}
-            </div>
+            }} cardClassName="credits-modal-card">
+          <div className="credits-modal-grid">
+            <p><strong>Total:</strong> {sheet.skillPoints ?? 0}</p>
+            <p><strong>Spent:</strong> {skillValidation?.spent ?? 0}</p>
+            <p><strong>Remaining:</strong> {skillValidation?.remaining ?? 0}</p>
+            <input
+              type="number"
+              min={0}
+              value={skillPointsAdjustAmount}
+              onChange={(e) => {
+                setSkillPointsAdjustAmount(Math.max(0, Number(e.target.value) || 0));
+                setSkillPointsAdjustError("");
+              }}
+              placeholder="Amount"
+            />
+            <button className="ghost" onClick={() => adjustSkillPoints("add")}>
+              Add
+            </button>
+            <button className="ghost" onClick={() => adjustSkillPoints("remove")}>
+              Remove
+            </button>
+            {skillPointsAdjustError ? <span className="error">{skillPointsAdjustError}</span> : null}
           </div>
-        </div>
+        </Modal>
       ) : null}
 
 

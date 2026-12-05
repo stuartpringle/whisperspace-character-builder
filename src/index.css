@@ -2073,3 +2073,29 @@ input:checked + .slider:before {
 .builder-step-card:focus {
   outline: none;
 }
+
+.modal-card:focus {
+  outline: none;
+}
+
+/* Skill info: tap the "i" to show the description under the row (works on touch). */
+.skill-info {
+  position: relative;
+}
+
+.skill-info::after {
+  /* A larger invisible hit area around the small round button. */
+  content: "";
+  position: absolute;
+  inset: -11px;
+}
+
+.skill-info.active {
+  background: rgba(59, 130, 246, 0.35);
+}
+
+.skill-info-text {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 0.85rem;
+}

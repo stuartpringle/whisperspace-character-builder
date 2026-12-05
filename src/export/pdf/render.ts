@@ -1,4 +1,5 @@
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { wrapWords } from "./wrap";
 import type { CharacterSheet } from "../../model/character";
 import { formatCharacterPdfViewModel, type SkillsData } from "./format";
 import { getGridX, getGridY, PDF_TEMPLATE, PDF_TEMPLATE_HEIGHT, PDF_TEMPLATE_WIDTH } from "./template";
@@ -56,28 +57,12 @@ function fitTextToWidth(text: string, font: any, width: number, fontSize: number
 }
 
 function wrapTextToWidth(text: string, font: any, width: number, fontSize: number, maxLines: number): string[] {
-  const words = String(text ?? "").trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return [];
-  const lines: string[] = [];
-  let current = "";
-  for (const word of words) {
-    const next = current ? `${current} ${word}` : word;
-    if (font.widthOfTextAtSize(next, fontSize) <= width) {
-      current = next;
-      continue;
-    }
-    if (current) lines.push(current);
-    current = word;
-    if (lines.length === maxLines - 1) break;
-  }
-  if (lines.length < maxLines && current) {
-    lines.push(current);
-  }
-  if (words.join(" ") !== lines.join(" ")) {
-    const last = lines[lines.length - 1] ?? "";
-    lines[lines.length - 1] = fitTextToWidth(`${last}…`, font, width, fontSize);
-  }
-  return lines.slice(0, maxLines);
+  return wrapWords(
+    text,
+    maxLines,
+    (line) => font.widthOfTextAtSize(line, fontSize) <= width,
+    (line) => fitTextToWidth(`${line}…`, font, width, fontSize)
+  );
 }
 
 function drawTextBlock(

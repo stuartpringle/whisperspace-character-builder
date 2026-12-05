@@ -174,3 +174,6 @@ export function createBlankCharacter(): CharacterSheet {
 export function updateTimestamp(sheet: CharacterSheet): CharacterSheet {
   return { ...sheet, updatedAt: new Date().toISOString() };
 }
+
+/** Starting credits from a d12 roll (rules: d12 × 50 + 800). */
+export const startingCreditsFor = (d12: number) => d12 * 50 + 800;

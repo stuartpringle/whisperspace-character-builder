@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { cloneElement, isValidElement, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import {
   NPC_COMPETENCY_IDS,
   NPC_COMPETENCY_LABELS,
@@ -85,11 +85,17 @@ function numberOrUndefined(value: string): number | undefined {
   return Number.isFinite(n) ? n : undefined;
 }
 
+/** A labelled field; when the child is a single input/select/textarea, the label points at it. */
 function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: ReactNode }) {
+  const id = useId();
+  const control =
+    isValidElement<{ id?: string }>(children) && typeof children.type === "string" && ["input", "select", "textarea"].includes(children.type)
+      ? cloneElement(children, { id: children.props.id ?? id })
+      : null;
   return (
     <div className="npc-field">
-      <label>{label}</label>
-      {children}
+      <label htmlFor={control ? control.props.id : undefined}>{label}</label>
+      {control ?? children}
       {hint && <p className="muted npc-note">{hint}</p>}
     </div>
   );

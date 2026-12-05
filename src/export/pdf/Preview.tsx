@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { wrapWords } from "./wrap";
 import type { CharacterSheet } from "../../model/character";
 import { formatCharacterPdfViewModel, type CharacterPdfViewModel, type SkillsData } from "./format";
 import { getGridX, getGridY, PDF_TEMPLATE, PDF_TEMPLATE_HEIGHT, PDF_TEMPLATE_WIDTH } from "./template";
@@ -13,32 +14,14 @@ type PreviewProps = {
 };
 
 function wrapPreviewText(text: string, width: number, fontSize: number, maxLines: number): string[] {
-  const cleaned = String(text ?? "").trim();
-  if (!cleaned) return [];
-  const words = cleaned.split(/\s+/).filter(Boolean);
-  const approxCharsPerLine = Math.max(6, Math.floor(width / Math.max(fontSize * 0.58, 1)));
-  const lines: string[] = [];
-  let current = "";
-  for (const word of words) {
-    const next = current ? `${current} ${word}` : word;
-    if (next.length <= approxCharsPerLine) {
-      current = next;
-      continue;
-    }
-    if (current) lines.push(current);
-    current = word;
-    if (lines.length >= maxLines - 1) break;
-  }
-  if (lines.length < maxLines && current) lines.push(current);
-  const joined = lines.join(" ").trim();
-  if (joined !== cleaned) {
-    const lastIndex = lines.length - 1;
-    if (lastIndex >= 0) {
-      const last = lines[lastIndex];
-      lines[lastIndex] = last.length > approxCharsPerLine ? `${last.slice(0, Math.max(0, approxCharsPerLine - 1)).trimEnd()}…` : `${last}…`;
-    }
-  }
-  return lines.slice(0, maxLines);
+  // The preview has no font metrics: estimate characters per line.
+  const perLine = Math.max(6, Math.floor(width / Math.max(fontSize * 0.58, 1)));
+  return wrapWords(
+    text,
+    maxLines,
+    (line) => line.length <= perLine,
+    (line) => (line.length + 1 > perLine ? `${line.slice(0, Math.max(0, perLine - 1)).trimEnd()}…` : `${line}…`)
+  );
 }
 
 function TextBlock({
