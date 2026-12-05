@@ -36,6 +36,17 @@ npm run dev
 
 The dev server proxies `/character-api` to the live API (`vite.config.ts`, with `.env.development` pointing the app at it), so logging in, saving and the bestiary work on `http://localhost`. That is **real data**: use the test account (`.codex/test-account.env` at the workspace root, gitignored; not an admin) rather than a personal one. Set `WS_DEV_CHARACTER_API_TARGET` to proxy a local PHP API instead.
 
+## Code Layout
+
+- `src/App.tsx` only routes between pages.
+- `src/app/useBuilderApp.tsx`: all app state and actions (rules data, the character being edited, saving, accounts, the character list, routing). Pages and steps receive its result as `app`.
+- `src/app/pages/`: `BuilderPage` (header, step tabs), `CharactersPage`, `ViewPage`, `SettingsPage`, `BestiaryRoute`.
+- `src/app/steps/`: one component per builder step (`OriginStep` … `ReviewStep`).
+- `src/app/constants.ts`: steps, pages, storage keys, shared nav, save-error messages.
+- `src/model/`: character shape, skills and rank caps, nanomancy data, gear catalog types, labels, random names, rules tables.
+- `src/platform/`: character API (`characterApi.ts`) and derived stats (`derive.ts`).
+- `src/ui/`: shared components (`Modal`, `GameplayEffectEditor`, `leaveGuard`, dice).
+
 ## Codex MCP Prerequisites
 
 Codex MCP servers are machine-level runtime config (`~/.codex`), not repo files.
