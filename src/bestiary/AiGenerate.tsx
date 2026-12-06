@@ -13,6 +13,7 @@ import {
   type NpcTier,
   type NpcType,
 } from "@whisperspace/sdk";
+import type { NpcList } from "@whisperspace/sdk/platform-client";
 import { Modal } from "../ui/Modal";
 import { AiResults } from "./AiResults";
 import { csrfToken, describeNpcError, type PlatformClient } from "./client";
@@ -33,6 +34,8 @@ type Form = {
   whisperTouched: "auto" | "yes" | "no";
   faction: string;
   name: string;
+  /** "" = no list. */
+  listId: string;
 };
 
 const EMPTY_FORM: Form = {
@@ -45,6 +48,7 @@ const EMPTY_FORM: Form = {
   whisperTouched: "auto",
   faction: "",
   name: "",
+  listId: "",
 };
 
 function inputFromForm(form: Form): NpcGenerateInput {
@@ -58,6 +62,7 @@ function inputFromForm(form: Form): NpcGenerateInput {
     whisperTouched: form.whisperTouched === "auto" ? null : form.whisperTouched === "yes",
     faction: form.faction.trim() || undefined,
     name: form.tiers.length <= 1 ? form.name.trim() || undefined : undefined,
+    listId: form.listId || undefined,
   };
 }
 
@@ -76,11 +81,15 @@ type Props = {
   /** Called when drafts were saved, so the list can refresh. */
   onSaved: () => void;
   onOpen: (id: string) => void;
+  /** Your NPC lists; the drafts can go straight into one. */
+  lists: NpcList[];
+  /** The list open in the bestiary, picked by default. */
+  defaultListId: string | null;
 };
 
 /** The Generate with AI dialog: request, optional questions, then the saved drafts. */
-export function AiGenerateDialog({ client, gear, onClose, onSaved, onOpen }: Props) {
-  const [form, setForm] = useState<Form>(EMPTY_FORM);
+export function AiGenerateDialog({ client, gear, onClose, onSaved, onOpen, lists, defaultListId }: Props) {
+  const [form, setForm] = useState<Form>(() => ({ ...EMPTY_FORM, listId: lists.some((l) => l.id === defaultListId) ? defaultListId! : "" }));
   const [job, setJob] = useState<NpcGenerateJob | null>(null);
   const [error, setError] = useState("");
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -191,7 +200,7 @@ export function AiGenerateDialog({ client, gear, onClose, onSaved, onOpen }: Pro
           <button type="button" className="ghost" onClick={() => void submit({ ...lastInput, allowQuestions: false })}>
             Regenerate all
           </button>
-          <button type="button" className="ghost" onClick={() => { setJob(null); setForm(EMPTY_FORM); }}>New request</button>
+          <button type="button" className="ghost" onClick={() => { setJob(null); setForm({ ...EMPTY_FORM, listId: form.listId }); }}>New request</button>
           <button type="button" className="primary" onClick={onClose}>Done</button>
         </div>
       </div>
@@ -213,6 +222,13 @@ export function AiGenerateDialog({ client, gear, onClose, onSaved, onOpen }: Pro
               <option value="auto">AI decides (generic grunts, named leaders)</option>
               <option value="named">Named individuals</option>
               <option value="generic">Generic (e.g. Claims Authority Thug)</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="ai-list">Add to list</label>
+            <select id="ai-list" value={form.listId} onChange={(e) => patch({ listId: e.target.value })}>
+              <option value="">No list</option>
+              {lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
             </select>
           </div>
           <fieldset className="ai-gen-tiers">

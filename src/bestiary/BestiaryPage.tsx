@@ -1,7 +1,8 @@
 import { confirmLeave } from "../ui/leaveGuard";
 import { alertDialog, confirmDialog } from "../ui/dialogs";
 import { useDocumentTitle } from "../ui/useDocumentTitle";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { NpcList } from "@whisperspace/sdk/platform-client";
 import {
   NPC_AI_DRAFT_TAG,
   NPC_FAMILY_TAG_PREFIX,
@@ -22,6 +23,7 @@ import { blankNpc } from "./draft";
 import { NpcEditor } from "./NpcEditor";
 import { NpcStatBlock } from "./StatBlock";
 import { AiGenerateDialog } from "./AiGenerate";
+import { ListFormDialog, ListPickerDialog } from "./NpcLists";
 
 type BestiaryUser = { id: string; email: string; isAdmin?: boolean } | null;
 
@@ -41,7 +43,7 @@ type Route =
   | { kind: "edit"; id: string };
 
 function parseRoute(pathname: string): Route {
-  const rest = pathname.replace(/^\/bestiary\/?/, "").replace(/\/+$/, "");
+  const rest = pathname.split("?")[0].replace(/^\/bestiary\/?/, "").replace(/\/+$/, "");
   if (!rest) return { kind: "list" };
   if (rest === "new") return { kind: "new" };
   const [id, action] = rest.split("/");
@@ -57,6 +59,8 @@ const SCOPES: Array<{ id: NpcListScope; label: string; needsUser?: boolean; need
 ];
 
 const VISIBILITY_BADGE: Record<string, string> = { official: "Official", public: "Public", private: "Private" };
+
+const listFromUrl = () => new URLSearchParams(window.location.search).get("list");
 
 const familyOf = (tags: string[] | undefined) => tags?.find((t) => t.startsWith(NPC_FAMILY_TAG_PREFIX));
 
@@ -84,7 +88,10 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
     window.scrollTo(0, 0);
   }, []);
   useEffect(() => {
-    const onPop = () => setRoute(parseRoute(window.location.pathname));
+    const onPop = () => {
+      setRoute(parseRoute(window.location.pathname));
+      setListId(listFromUrl());
+    };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
@@ -101,6 +108,46 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
     };
   }, [client]);
 
+  // ---- lists (your own groupings) ---------------------------------------------
+  const [lists, setLists] = useState<NpcList[]>([]);
+  const [listId, setListId] = useState<string | null>(listFromUrl);
+  const [listForm, setListForm] = useState<null | { mode: "new" } | { mode: "rename"; list: NpcList }>(null);
+  const activeListId = user ? listId : null;
+  const activeList = lists.find((l) => l.id === activeListId) ?? null;
+  /** "New NPC" from inside a list: the NPC joins it when first saved. */
+  const newNpcList = useRef<string | null>(null);
+
+  const refreshLists = useCallback(async () => {
+    if (!user) return setLists([]);
+    const result = await client.listNpcLists();
+    if (result.ok) setLists(result.data.items);
+  }, [client, user]);
+  useEffect(() => {
+    void refreshLists();
+  }, [refreshLists]);
+
+  const selectList = (id: string | null) => {
+    setListId(id);
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set("list", id);
+    else url.searchParams.delete("list");
+    window.history.replaceState(window.history.state, "", url);
+  };
+
+  const deleteList = async (list: NpcList) => {
+    const ok = await confirmDialog({
+      title: `Delete the list "${list.name}"?`,
+      message: "Only the list goes: its NPCs stay in your bestiary.",
+      confirmLabel: "Delete list",
+      danger: true,
+    });
+    if (!ok) return;
+    const result = await client.deleteNpcList(list.id, csrfToken());
+    if (!result.ok) return alertDialog({ title: "Something went wrong", message: describeNpcError(result) });
+    selectList(null);
+    void refreshLists();
+  };
+
   // ---- list -----------------------------------------------------------------
   const [scope, setScope] = useState<NpcListScope>("default");
   const [items, setItems] = useState<NpcSummary[]>([]);
@@ -116,19 +163,26 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
 
   const refreshList = useCallback(async () => {
     setLoading(true);
-    const result = await client.listNpcs(effectiveScope);
+    const result = await client.listNpcs(effectiveScope, activeListId ? { list: activeListId } : undefined);
     setLoading(false);
     if (result.ok) {
       setItems(result.data.items);
       setListError("");
+    } else if (result.error === "list_not_found") {
+      selectList(null);
     } else {
       setListError(describeNpcError(result));
     }
-  }, [client, effectiveScope]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client, effectiveScope, activeListId]);
 
   useEffect(() => {
     if (route.kind === "list") void refreshList();
   }, [route.kind, refreshList, user?.id]);
+  useEffect(() => {
+    if (route.kind === "list" && activeListId && listFromUrl() !== activeListId) selectList(activeListId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [route.kind, activeListId]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -181,6 +235,18 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
       active = false;
     };
   }, [client, routeId, current?.record.id, user?.id]);
+
+  const [npcLists, setNpcLists] = useState<NpcList[]>([]);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const currentId = route.kind === "view" && current?.record.id === routeId ? routeId : "";
+  const refreshNpcLists = useCallback(async () => {
+    if (!user || !currentId) return setNpcLists([]);
+    const result = await client.listNpcLists(currentId);
+    if (result.ok) setNpcLists(result.data.items.filter((l) => l.contains));
+  }, [client, user, currentId]);
+  useEffect(() => {
+    void refreshNpcLists();
+  }, [refreshNpcLists]);
 
   const copyNpc = async (id: string) => {
     if (!user) return onRequestLogin();
@@ -246,6 +312,11 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
         isAdmin={Boolean(user.isAdmin)}
         onSaved={(envelope) => {
           setCurrent(envelope);
+          if (route.kind === "new" && newNpcList.current) {
+            const list = newNpcList.current;
+            newNpcList.current = null;
+            void client.addNpcToList(list, envelope.record.id, csrfToken()).then(() => void refreshLists());
+          }
           if (route.kind === "new") {
             window.history.replaceState({}, "", `${BESTIARY_PATH}/${encodeURIComponent(envelope.record.id)}/edit${window.location.search}`);
           }
@@ -268,6 +339,9 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
                   Edit
                 </button>
               )}
+              {user && (
+                <button type="button" className="ghost" onClick={() => setPickerOpen(true)}>Lists</button>
+              )}
               {!current.meta.owned && (
                 <button type="button" className="ghost" onClick={() => void copyNpc(current.record.id)}>
                   Copy to my NPCs
@@ -285,6 +359,25 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
             <button type="button" className="ghost" onClick={() => void markChecked(current)}>Mark as checked</button>
           </div>
         ) : null}
+        {current && npcLists.length ? (
+          <p className="inline wrap npc-in-lists">
+            <span className="muted">In lists:</span>
+            {npcLists.map((l) => (
+              <button key={l.id} type="button" className="tag-chip npc-list-chip" onClick={() => { setListId(l.id); void go(`${BESTIARY_PATH}?list=${encodeURIComponent(l.id)}`); }}>
+                {l.name}
+              </button>
+            ))}
+          </p>
+        ) : null}
+        {current && pickerOpen ? (
+          <ListPickerDialog
+            client={client}
+            npcId={current.record.id}
+            npcName={current.record.name}
+            onClose={() => setPickerOpen(false)}
+            onChanged={() => { void refreshNpcLists(); void refreshLists(); }}
+          />
+        ) : null}
         {current ? <NpcStatBlock npc={current.record} gear={gear} /> : <p>{npcError || "Loading…"}</p>}
       </section>
     );
@@ -301,7 +394,15 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
           {user?.isAdmin ? (
             <button type="button" className="ghost" onClick={() => setAiOpen(true)}>Generate with AI</button>
           ) : null}
-          <button type="button" className="primary" onClick={() => (user ? go(`${BESTIARY_PATH}/new`) : onRequestLogin())}>
+          <button
+            type="button"
+            className="primary"
+            onClick={() => {
+              if (!user) return onRequestLogin();
+              newNpcList.current = activeListId;
+              void go(`${BESTIARY_PATH}/new`);
+            }}
+          >
             New NPC
           </button>
         </div>
@@ -311,7 +412,9 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
           client={client}
           gear={gear}
           onClose={() => setAiOpen(false)}
-          onSaved={() => void refreshList()}
+          onSaved={() => { void refreshList(); void refreshLists(); }}
+          lists={lists}
+          defaultListId={activeListId}
           onOpen={(id) => { setAiOpen(false); go(`${BESTIARY_PATH}/${encodeURIComponent(id)}`); }}
         />
       ) : null}
@@ -319,11 +422,36 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
       <div className="npc-filters">
         <div className="inline wrap">
           {SCOPES.filter((s) => (!s.needsUser || user) && (!s.needsAdmin || user?.isAdmin)).map((s) => (
-            <button key={s.id} type="button" className={effectiveScope === s.id ? "primary" : "ghost"} onClick={() => setScope(s.id)}>
+            <button key={s.id} type="button" className={!activeListId && effectiveScope === s.id ? "primary" : "ghost"} onClick={() => { selectList(null); setScope(s.id); }}>
               {s.label}
             </button>
           ))}
         </div>
+        {user ? (
+          <div className="inline wrap npc-lists-row">
+            <span className="muted">Lists:</span>
+            {lists.map((l) => (
+              <button key={l.id} type="button" className={activeListId === l.id ? "primary" : "ghost"} aria-pressed={activeListId === l.id}
+                onClick={() => selectList(activeListId === l.id ? null : l.id)}>
+                {l.name} <span className="npc-list-count">{l.count}</span>
+              </button>
+            ))}
+            <button type="button" className="ghost" onClick={() => setListForm({ mode: "new" })}>+ New list</button>
+          </div>
+        ) : null}
+        {activeList ? (
+          <div className="npc-list-banner">
+            <div>
+              <strong>{activeList.name}</strong>
+              <span className="muted"> · {activeList.count} NPC{activeList.count === 1 ? "" : "s"}</span>
+              {activeList.description ? <p className="muted">{activeList.description}</p> : null}
+            </div>
+            <div className="inline wrap">
+              <button type="button" className="ghost" onClick={() => setListForm({ mode: "rename", list: activeList })}>Rename</button>
+              <button type="button" className="ghost danger" onClick={() => void deleteList(activeList)}>Delete list</button>
+            </div>
+          </div>
+        ) : null}
         <div className="inline wrap">
           <button type="button" className={typeFilter === "all" ? "primary" : "ghost"} onClick={() => setTypeFilter("all")}>
             All types
@@ -347,12 +475,33 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
         </div>
       </div>
 
+      {listForm ? (
+        <ListFormDialog
+          title={listForm.mode === "new" ? "New list" : "Rename list"}
+          submitLabel={listForm.mode === "new" ? "Create list" : "Save"}
+          initial={listForm.mode === "rename" ? { name: listForm.list.name, description: listForm.list.description } : undefined}
+          onClose={() => setListForm(null)}
+          onSubmit={async (fields) => {
+            const result =
+              listForm.mode === "new"
+                ? await client.createNpcList(fields, csrfToken())
+                : await client.updateNpcList(listForm.list.id, fields, csrfToken());
+            if (!result.ok) return describeNpcError(result);
+            await refreshLists();
+            selectList(result.data.list.id);
+            return "";
+          }}
+        />
+      ) : null}
+
       {listError && <p className="npc-error">{listError}</p>}
       {loading && items.length === 0 && <p className="muted">Loading…</p>}
       {!loading && !listError && filtered.length === 0 && (
         <p className="muted">
           {items.length === 0
-            ? effectiveScope === "official" || (effectiveScope === "default" && !user)
+            ? activeListId
+              ? "This list is empty. Open an NPC and use Lists to add it, or make a New NPC while the list is selected."
+              : effectiveScope === "official" || (effectiveScope === "default" && !user)
               ? "No official NPCs have been published yet."
               : "No NPCs here yet."
             : "No NPCs match these filters."}
