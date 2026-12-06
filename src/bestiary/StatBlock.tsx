@@ -38,6 +38,9 @@ export function NpcStatBlock({ npc, gear }: { npc: NpcRecordV1; gear: NpcGearDat
   const typeLine = [NPC_TYPE_LABELS[npc.type], npc.faction].filter(Boolean).join(", ");
 
   return (
+    // The wrapper is a size container: the portrait goes beside the text only when the stat
+    // block itself is wide enough (not in the editor's preview column).
+    <div className="npc-statblock-wrap">
     <article className={`npc-statblock${npc.images?.portrait ? " has-portrait" : ""}`}>
       {npc.images?.portrait && (
         <button type="button" className="npc-portrait-thumb" onClick={() => setPortraitOpen(true)} title="View full size">
@@ -159,5 +162,6 @@ export function NpcStatBlock({ npc, gear }: { npc: NpcRecordV1; gear: NpcGearDat
       )}
     </div>
     </article>
+    </div>
   );
 }

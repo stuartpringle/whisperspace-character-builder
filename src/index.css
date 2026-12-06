@@ -1979,18 +1979,25 @@ input:checked + .slider:before {
   gap: 12px;
   min-width: 0;
 }
+.npc-statblock-wrap {
+  container-type: inline-size;
+  min-width: 0;
+}
+/* Narrow (editor preview, phones): the portrait on top. */
 .npc-statblock.has-portrait {
-  grid-template-columns: minmax(0, 1fr) 200px;
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   column-gap: 18px;
 }
 .npc-statblock.has-portrait .npc-statblock-main {
   grid-column: 1;
-  grid-row: 1;
+  grid-row: 2;
 }
 .npc-portrait-thumb {
-  grid-column: 2;
+  grid-column: 1;
   grid-row: 1;
+  width: 160px;
+  justify-self: center;
   display: block;
   padding: 0;
   border: 1px solid rgba(122, 163, 234, 0.35);
@@ -2017,17 +2024,18 @@ input:checked + .slider:before {
   height: auto;
   border-radius: 10px;
 }
-@media (max-width: 640px) {
+/* Wide enough: the portrait beside the text. */
+@container (min-width: 620px) {
   .npc-statblock.has-portrait {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 200px;
   }
   .npc-statblock.has-portrait .npc-statblock-main {
-    grid-row: 2;
+    grid-row: 1;
   }
   .npc-portrait-thumb {
-    grid-column: 1;
-    width: 160px;
-    justify-self: center;
+    grid-column: 2;
+    width: auto;
+    justify-self: stretch;
   }
 }
 
