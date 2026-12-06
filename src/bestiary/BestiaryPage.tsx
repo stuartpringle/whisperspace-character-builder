@@ -24,6 +24,7 @@ import { NpcEditor } from "./NpcEditor";
 import { NpcStatBlock } from "./StatBlock";
 import { AiGenerateDialog } from "./AiGenerate";
 import { ListFormDialog, ListPickerDialog } from "./NpcLists";
+import { BulkActionBar } from "./BulkActions";
 
 type BestiaryUser = { id: string; email: string; isAdmin?: boolean } | null;
 
@@ -194,6 +195,21 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
         (!q || item.name.toLowerCase().includes(q) || (item.faction ?? "").toLowerCase().includes(q))
     );
   }, [items, typeFilter, tierFilter, whisperOnly, search]);
+
+  // ---- selection (bulk actions) ------------------------------------------------
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const selectedItems = useMemo(() => items.filter((i) => selected.has(i.id)), [items, selected]);
+  const toggleSelected = (id: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  const stopSelecting = () => {
+    setSelecting(false);
+    setSelected(new Set());
+  };
 
   const [aiOpen, setAiOpen] = useState(false);
   const familySizes = useMemo(() => {
@@ -404,6 +420,11 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
           <p className="muted">Enemies, creatures and other NPCs, built with the rules' NPC stat blocks.</p>
         </div>
         <div className="inline wrap">
+          {user ? (
+            <button type="button" className={selecting ? "primary" : "ghost"} aria-pressed={selecting} onClick={() => (selecting ? stopSelecting() : setSelecting(true))}>
+              {selecting ? "Done selecting" : "Select"}
+            </button>
+          ) : null}
           {user?.isAdmin ? (
             <button type="button" className="ghost" onClick={() => setAiOpen(true)}>Generate with AI</button>
           ) : null}
@@ -520,10 +541,36 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
             : "No NPCs match these filters."}
         </p>
       )}
+      {selecting ? (
+        <div className="inline wrap bulk-select-row">
+          <span className="muted">Click NPCs to select them.</span>
+          <button type="button" className="ghost" onClick={() => setSelected(new Set(filtered.map((i) => i.id)))}>
+            Select all shown ({filtered.length})
+          </button>
+          {selected.size ? <button type="button" className="ghost" onClick={() => setSelected(new Set())}>Select none</button> : null}
+        </div>
+      ) : null}
+      {selecting && selectedItems.length ? (
+        <BulkActionBar
+          client={client}
+          selected={selectedItems}
+          isAdmin={Boolean(user?.isAdmin)}
+          lists={lists}
+          activeList={activeList}
+          onChanged={() => { void refreshList(); void refreshLists(); }}
+          onClear={() => setSelected(new Set())}
+        />
+      ) : null}
       <ul className="npc-card-grid">
         {filtered.map((item) => (
           <li key={item.id}>
-            <button type="button" className="npc-card" onClick={() => go(`${BESTIARY_PATH}/${encodeURIComponent(item.id)}`)}>
+            <button
+              type="button"
+              className={`npc-card${selecting ? " selectable" : ""}${selected.has(item.id) ? " selected" : ""}`}
+              aria-pressed={selecting ? selected.has(item.id) : undefined}
+              onClick={() => (selecting ? toggleSelected(item.id) : go(`${BESTIARY_PATH}/${encodeURIComponent(item.id)}`))}
+            >
+              {selecting ? <span className="npc-card-check" aria-hidden="true">{selected.has(item.id) ? "✓" : ""}</span> : null}
               {item.images.token || item.images.portrait ? (
                 <img src={item.images.token || item.images.portrait} alt="" className="npc-card-image" />
               ) : (

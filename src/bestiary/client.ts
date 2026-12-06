@@ -20,8 +20,6 @@ const ERROR_MESSAGES: Record<string, string> = {
   prompt_too_long: "That image description is too long (max 2000 characters).",
   style_too_long: "That art style is too long (max 1000 characters).",
   setting_too_long: "That setting text is too long (max 1500 characters).",
-  too_many_lists: "You have 100 lists already: delete one you no longer use.",
-  list_full: "That list is full (1000 NPCs).",
   list_not_found: "That list no longer exists.",
 };
 

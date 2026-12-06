@@ -6,6 +6,8 @@ import {
   type NpcGearData,
   type NpcGenerateInput,
   type NpcGenerateJob,
+  type NpcImageJob,
+  type NpcImageKind,
   type NpcTier,
   type NpcType,
 } from "@whisperspace/sdk";
@@ -18,6 +20,24 @@ import { NpcStatBlock } from "./StatBlock";
 // Delete.
 
 const POLL_MS = 3000;
+const PICTURE_POLL_MS = 5000;
+
+type Pictures = Partial<Record<NpcImageKind, NpcImageJob>>;
+const KINDS: NpcImageKind[] = ["portrait", "token"];
+const isDrawing = (job?: NpcImageJob) => job?.status === "queued" || job?.status === "running";
+/** Unknown yet, or a picture still being drawn. */
+const picturesPending = (p?: Pictures) => !p || KINDS.some((k) => isDrawing(p[k]));
+
+function pictureNote(p?: Pictures): string | null {
+  if (!p) return null;
+  const parts = KINDS.flatMap((k) => {
+    const job = p[k];
+    if (isDrawing(job)) return [`drawing the ${k}…`];
+    if (job?.status === "failed") return [`the ${k} failed (${job.error ?? "no reason given"})`];
+    return [];
+  });
+  return parts.length ? `Pictures: ${parts.join("; ")}` : null;
+}
 
 export type AiResultSummary = { id: string; name: string; tier: NpcTier; type: NpcType; notes: string[] };
 
@@ -46,6 +66,10 @@ export function AiResults({ client, gear, npcs, input, onSaved, onOpen }: Props)
   const [rows, setRows] = useState<Row[]>(npcs);
   const [open, setOpen] = useState<Set<string>>(() => new Set(npcs[0] ? [npcs[0].id] : []));
   const finished = useRef(new Set<string>());
+  // Picture jobs per NPC (when the request asked for pictures).
+  const [pictures, setPictures] = useState<Record<string, Pictures>>({});
+  const picturesRef = useRef(pictures);
+  picturesRef.current = pictures;
   const patchRow = (id: string, next: Partial<Row>) => setRows((prev) => prev.map((r) => (r.id === id ? { ...r, ...next } : r)));
 
   // Load each draft's full record (new rows included).
@@ -93,6 +117,31 @@ export function AiResults({ client, gear, npcs, input, onSaved, onOpen }: Props)
     // `rows` is read fresh on each run of this effect, which restarts when the pending set changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, pendingIds, onSaved]);
+
+  // Watch the pictures being drawn; reload a stat block when one of its pictures lands.
+  const watchIds = input.autoImages
+    ? rows.filter((r) => !isPending(r.regen) && picturesPending(pictures[r.id])).map((r) => r.id).join(",")
+    : "";
+  useEffect(() => {
+    if (!watchIds) return;
+    let active = true;
+    const check = async () => {
+      for (const id of watchIds.split(",")) {
+        const result = await client.getNpcImageJobs(id);
+        if (!active || !result.ok) continue;
+        const before = picturesRef.current[id];
+        const jobs = result.data.jobs;
+        if (KINDS.some((k) => isDrawing(before?.[k]) && jobs[k] && !isDrawing(jobs[k]))) patchRow(id, { envelope: undefined });
+        setPictures((prev) => ({ ...prev, [id]: jobs }));
+      }
+    };
+    void check();
+    const timer = window.setInterval(() => void check(), PICTURE_POLL_MS);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [client, watchIds]);
 
   const toggle = (id: string) =>
     setOpen((prev) => {
@@ -157,6 +206,9 @@ export function AiResults({ client, gear, npcs, input, onSaved, onOpen }: Props)
             </div>
             {busy ? <p className="muted ai-gen-row-note" aria-live="polite">Writing a new take at Tier {row.tier}; it replaces this one when it's ready.</p> : null}
             {row.error ? <p className="npc-error ai-gen-row-note">{row.error}</p> : null}
+            {!busy && pictureNote(pictures[row.id]) ? (
+              <p className="muted ai-gen-row-note" aria-live="polite">{pictureNote(pictures[row.id])}</p>
+            ) : null}
             {row.notes.length ? (
               <ul className="muted ai-gen-row-note">{row.notes.map((n) => <li key={n}>Adjusted: {n}</li>)}</ul>
             ) : null}
