@@ -1,6 +1,7 @@
 import { useDocumentTitle } from "../../ui/useDocumentTitle";
 import { PageShell } from "../chrome/PageShell";
 import { PageHeader } from "../../ui/PageHeader";
+import { Section } from "../../ui/Section";
 import { ConnectionsSection } from "./ConnectionsSection";
 
 import type { BuilderApp } from "../useBuilderApp";
@@ -22,46 +23,48 @@ export function SettingsPage({ app }: { app: BuilderApp }) {
   return (
     <PageShell app={app}>
       <PageHeader title="Settings" />
-      <section className="card cut-corner-padded">
-        <div className="grid two">
-          <div className="stack">
-            <h3>Account</h3>
-            <p className="muted">Email: {user?.email || "Not signed in"}</p>
-            <p className="muted">Character limit: {characterLimit}</p>
+      <Section title="Account">
+        <dl className="settings-facts">
+          <dt>Email</dt>
+          <dd>{user?.email || "Not signed in"}</dd>
+          <dt>Characters</dt>
+          <dd>Up to {characterLimit} saved to your account</dd>
+        </dl>
+      </Section>
+      <Section
+        title="Builder preferences"
+        actions={
+          <>
+            {settingsStatus ? <span className="success" role="status">Saved</span> : null}
+            <button className="primary" onClick={saveSettings}>Save preferences</button>
+          </>
+        }
+      >
+        <div className="settings-fields">
+          <div>
+            <label htmlFor="settings-visibility">New characters are</label>
+            <select
+              id="settings-visibility"
+              value={settingsVisibilityDefault}
+              onChange={(e) => setSettingsVisibilityDefault(e.target.value as "private" | "public")}
+            >
+              <option value="private">Private (only you can open them)</option>
+              <option value="public">Public (anyone with the link)</option>
+            </select>
           </div>
-          <div className="stack">
-            <h3>Builder Preferences</h3>
-            <div>
-              <label>Default Save Visibility</label>
-              <select aria-label="Default Save Visibility"
-                value={settingsVisibilityDefault}
-                onChange={(e) =>
-                  setSettingsVisibilityDefault(e.target.value as "private" | "public")
-                }
-              >
-                <option value="private">Private</option>
-                <option value="public">Public</option>
-              </select>
-            </div>
-            <div>
-              <label>Default Landing Page</label>
-              <select aria-label="Default Landing Page"
-                value={settingsLandingPage}
-                onChange={(e) =>
-                  setSettingsLandingPage(e.target.value as "builder" | "characters")
-                }
-              >
-                <option value="builder">Builder</option>
-                <option value="characters">My Characters</option>
-              </select>
-            </div>
-            <button className="primary" onClick={saveSettings}>
-              Save Settings
-            </button>
-            {settingsStatus ? <span className="success">Settings saved.</span> : null}
+          <div>
+            <label htmlFor="settings-landing">After logging in, open</label>
+            <select
+              id="settings-landing"
+              value={settingsLandingPage}
+              onChange={(e) => setSettingsLandingPage(e.target.value as "builder" | "characters")}
+            >
+              <option value="builder">The builder</option>
+              <option value="characters">My Characters</option>
+            </select>
           </div>
         </div>
-      </section>
+      </Section>
       {user ? <ConnectionsSection client={platformClient} /> : null}
     </PageShell>
   );

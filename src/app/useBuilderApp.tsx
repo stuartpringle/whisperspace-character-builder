@@ -16,7 +16,7 @@ import type { AttributeKey, BuilderStep, CharacterSheet } from "../model/charact
 import { createBlankCharacter, startingCreditsFor, updateTimestamp } from "../model/character";
 import { MAX_RANK_INHERENT, MAX_RANK_OFF_FOCUS, MAX_RANK_ON_FOCUS, type LearningFocus, type SkillEntry } from "../model/skills";
 import { clearDraft, loadDraft, loadLocalSaves, rememberCloudRevision, saveDraft } from "../storage/local";
-import { readCharacterFile } from "../storage/transfer";
+import { exportCharacterPdf, readCharacterFile } from "../storage/transfer";
 import { CHARACTER_API_URL, authenticate, fetchCharacter, getAuthSession, listCharacters, logout, requestPasswordReset, resetPassword as resetAccountPassword, type AuthUser } from "../platform/characterApi";
 import { buildDerivedCalcPayloads, deriveCharacterStats } from "../platform/derive";
 import { createMathRollProvider, ModularDiceRoller, type DiceRollRequest, type DiceRollResult } from "../ui/dice";
@@ -75,6 +75,8 @@ export function useBuilderApp() {
     speed: 0,
     capacity: 0,
   });
+  /** Speed and capacity come from the rules API; false until they have for this character. */
+  const [derivedReady, setDerivedReady] = useState(false);
   const [openSkillInfoId, setOpenSkillInfoId] = useState<string | null>(null);
   const [featPick, setFeatPick] = useState("");
   const [backgroundPick, setBackgroundPick] = useState<string>("");
@@ -253,6 +255,21 @@ export function useBuilderApp() {
       }
     },
     [diceBusy, diceRoller]
+  );
+
+  /** Downloads a character's printable PDF with its speed worked out now (not a stale value). */
+  const downloadCharacterPdf = useCallback(
+    async (targetSheet: CharacterSheet) => {
+      if (!skillsData) return;
+      let speed = derivedStats.speed;
+      try {
+        speed = (await deriveCharacterStats(platformClient, targetSheet, skillsData, derivedStats)).speed;
+      } catch {
+        // keep the last known speed
+      }
+      await exportCharacterPdf(targetSheet, skillsData, { speed });
+    },
+    [platformClient, skillsData, derivedStats]
   );
 
   const openPrintPreview = useCallback(
@@ -513,6 +530,7 @@ export function useBuilderApp() {
           speed: speedApplied,
           capacity: capacityApplied,
         });
+        setDerivedReady(true);
         const appliedAttrs = derived.attributes;
         const appliedCuf = derived.cuf;
         const attrsChanged =
@@ -548,6 +566,7 @@ export function useBuilderApp() {
     platformClient,
     skillsData,
     step,
+    sheet.id,
     sheet.skills,
     gameplayFieldSignature,
     deriveManualTick,
@@ -998,6 +1017,12 @@ export function useBuilderApp() {
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gearData, sheet.id]);
+
+  // Another character: its speed and capacity aren't known until the rules API answers again.
+  useEffect(() => {
+    setDerivedReady(false);
+    deriveLastKey.current = "";
+  }, [sheet.id]);
   const shownViewSheet = useMemo(
     () => (viewSheet && gearData ? repairResetGear(viewSheet, gearData).sheet : viewSheet),
     [viewSheet, gearData]
@@ -1466,6 +1491,8 @@ export function useBuilderApp() {
     diceBusy,
     syncCharacterViewModeQuery,
     openPrintPreview,
+    downloadCharacterPdf,
+    derivedReady,
     visibleSteps,
     currentStepIndex,
     inherentSkillGroups,

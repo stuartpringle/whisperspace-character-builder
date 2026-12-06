@@ -8,7 +8,7 @@ import { type LearningFocus } from "../../model/skills";
 import { EMPATH_CHANCE, NANOMANCER_CHANCE, SKILL_STYLES, spentOn, type EmpathChoice, type NanomancerChoice, type SkillStyle } from "../../model/randomCharacter";
 import { findNanomancyEffect, nanomancyFieldLabel } from "@whisperspace/sdk";
 import { hasNanomancyFeat } from "../../model/nanomancy";
-import { downloadCharacter, exportCharacterPdf } from "../../storage/transfer";
+import { downloadCharacter } from "../../storage/transfer";
 import type { BuilderApp } from "../useBuilderApp";
 import { OriginStep } from "../steps/OriginStep";
 import { ArchetypeStep } from "../steps/ArchetypeStep";
@@ -90,6 +90,7 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
     handleImportDrop,
     stepIssues,
     openRandomWizard,
+    downloadCharacterPdf,
     openSaveMenu,
     resetToLastSaved,
   } = app;
@@ -405,7 +406,7 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
               disabled={!skillsData}
               onClick={() => {
                 if (!skillsData) return;
-                void exportCharacterPdf(sheet, skillsData, { speed: derivedStats.speed });
+                void downloadCharacterPdf(sheet);
               }}
             >
               Download printable PDF

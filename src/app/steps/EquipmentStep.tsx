@@ -1,3 +1,4 @@
+import { Menu } from "../../ui/Menu";
 import { CatalogBrowser } from "../../ui/CatalogBrowser";
 import { useDragReorder } from "../../ui/useDragReorder";
 import { GameplayEffectEditor } from "../../ui/GameplayEffectEditor";
@@ -135,7 +136,7 @@ export function EquipmentStep({ app }: { app: BuilderApp }) {
                     const equipped = isWeaponEquipped(weapon);
                     return (
                       <div
-                        className={`gear-card cut-corner-padded ${expanded ? "expanded" : "collapsed"}${weaponDrag.cardClass(weaponIndex)}`}
+                        className={`gear-card ${expanded ? "expanded" : "collapsed"}${weaponDrag.cardClass(weaponIndex)}`}
                         key={key}
                         {...weaponDrag.cardProps(weaponIndex)}
                       >
@@ -148,14 +149,14 @@ export function EquipmentStep({ app }: { app: BuilderApp }) {
                             setWeaponExpanded((prev) => ({ ...prev, [key]: !expanded }));
                           }}
                         >
-                          <span>{weapon.name || "Unnamed"}</span>
-                          <span>{skillLabelById[weapon.skillId ?? ""] ?? weapon.skillId ?? "-"}</span>
-                          <span>{weapon.useDC ?? 0}</span>
-                          <span>{weapon.damage ?? 0}</span>
-                          <span>{weapon.range ?? "-"}</span>
-                          <span>{weapon.damageType || "-"}</span>
+                          <span className="gear-name">{weapon.name || "Unnamed"}</span>
+                          <span data-label="Skill">{skillLabelById[weapon.skillId ?? ""] ?? weapon.skillId ?? "-"}</span>
+                          <span data-label="DC">{weapon.useDC ?? 0}</span>
+                          <span data-label="Dmg">{weapon.damage ?? 0}</span>
+                          <span data-label="Range">{weapon.range ?? "-"}</span>
+                          <span data-label="Type">{weapon.damageType || "-"}</span>
                           {ammoEditable ? (
-                            <div className="inline row-controls" data-no-expand="true">
+                            <div className="inline row-controls" data-no-expand="true" data-label="Ammo">
                               <button className="ghost" onClick={() => nudgeWeaponAmmo(weaponIndex, -1)}>
                                 -
                               </button>
@@ -179,7 +180,7 @@ export function EquipmentStep({ app }: { app: BuilderApp }) {
                               </button>
                             </div>
                           ) : (
-                            <span>-</span>
+                            <span data-label="Ammo">-</span>
                           )}
                           <div className="weapon-keywords-inline" data-no-expand="true">
                             {(weapon.keywords ?? []).length ? (weapon.keywords ?? []).map((keyword) => (
@@ -196,28 +197,22 @@ export function EquipmentStep({ app }: { app: BuilderApp }) {
                               <span>-</span>
                             )}
                           </div>
-                          <div className="inline row-controls" data-no-expand="true">
+                          <div className="inline row-controls gear-actions-cell" data-no-expand="true">
                             <button
                               className={`${equipped ? "primary" : "ghost"} weapon-action-btn`}
+                              aria-pressed={equipped}
+                              title={equipped ? "Equipped: click to unequip" : "Equip"}
                               onClick={() => toggleWeaponEquip(weaponIndex)}
                             >
-                              {equipped ? "Unequip" : "Equip"}
+                              {equipped ? "Equipped" : "Equip"}
                             </button>
-                            <button
-                              className="ghost danger weapon-action-btn"
-                              title={
-                                gearAcquisitionMode === "buy"
-                                  ? `Sell (${unitCost(weapon.cost)} credits)`
-                                  : "Remove"
-                              }
-                              onClick={() =>
-                                removeWeapon(weaponIndex, { sell: gearAcquisitionMode === "buy" })
-                              }
-                            >
-                              {gearAcquisitionMode === "buy"
-                                ? `Sell (${unitCost(weapon.cost)} credits)`
-                                : "Remove"}
-                            </button>
+                            <GearMenu
+                              name={weapon.name || "Unnamed"}
+                              expanded={expanded}
+                              onToggleDetails={() => setWeaponExpanded((prev) => ({ ...prev, [key]: !expanded }))}
+                              sellFor={gearAcquisitionMode === "buy" ? unitCost(weapon.cost) : null}
+                              onRemove={() => removeWeapon(weaponIndex, { sell: gearAcquisitionMode === "buy" })}
+                            />
                           </div>
                         </div>
                         {expanded ? (
@@ -373,7 +368,7 @@ export function EquipmentStep({ app }: { app: BuilderApp }) {
                     return (
                       <div
                         key={key}
-                        className={`gear-card cut-corner-padded ${expanded ? "expanded" : "collapsed"}${
+                        className={`gear-card ${expanded ? "expanded" : "collapsed"}${
                           isEquipped ? " equipped" : ""
                         }`}
                         onClick={() =>
@@ -381,11 +376,11 @@ export function EquipmentStep({ app }: { app: BuilderApp }) {
                         }
                       >
                         <div className="gear-row armour-row gear-row-interactive">
-                          <span>{armor.name || "Armour"}</span>
-                          <span>{armor.protection ?? 0}</span>
-                          <span>{armor.bulk ?? 0}</span>
-                          <span>{armor.cost ?? 0}</span>
-                          <div className="row-controls" data-no-expand="true">
+                          <span className="gear-name">{armor.name || "Armour"}</span>
+                          <span data-label="Protection">{armor.protection ?? 0}</span>
+                          <span data-label="Bulk">{armor.bulk ?? 0}</span>
+                          <span data-label="Cost">{armor.cost ?? 0}</span>
+                          <div className="inline row-controls gear-actions-cell" data-no-expand="true" onClick={(event) => event.stopPropagation()}>
                             <button
                               className={`${isEquipped ? "primary" : "ghost"} armour-action-btn`}
                               onClick={(event) => {
@@ -395,22 +390,13 @@ export function EquipmentStep({ app }: { app: BuilderApp }) {
                             >
                               {isEquipped ? "Equipped" : "Equip"}
                             </button>
-                            <button
-                              className="ghost danger armour-action-btn"
-                              title={
-                                gearAcquisitionMode === "buy"
-                                  ? `Sell (${unitCost(armor.cost)} credits)`
-                                  : "Remove"
-                              }
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                removeArmourById(armor.id, { sell: gearAcquisitionMode === "buy" });
-                              }}
-                            >
-                              {gearAcquisitionMode === "buy"
-                                ? `Sell (${unitCost(armor.cost)} credits)`
-                                : "Remove"}
-                            </button>
+                            <GearMenu
+                              name={armor.name || "Armour"}
+                              expanded={expanded}
+                              onToggleDetails={() => setArmourExpanded((prev) => ({ ...prev, [key]: !expanded }))}
+                              sellFor={gearAcquisitionMode === "buy" ? unitCost(armor.cost) : null}
+                              onRemove={() => removeArmourById(armor.id, { sell: gearAcquisitionMode === "buy" })}
+                            />
                           </div>
                         </div>
                         {expanded ? (
@@ -579,7 +565,7 @@ export function EquipmentStep({ app }: { app: BuilderApp }) {
                     const expanded = Boolean(inventoryExpanded[key]);
                     return (
                       <div
-                        className={`gear-card cut-corner-padded ${expanded ? "expanded" : "collapsed"}${inventoryDrag.cardClass(inventoryIndex)}`}
+                        className={`gear-card ${expanded ? "expanded" : "collapsed"}${inventoryDrag.cardClass(inventoryIndex)}`}
                         key={key}
                         {...inventoryDrag.cardProps(inventoryIndex)}
                       >
@@ -592,10 +578,10 @@ export function EquipmentStep({ app }: { app: BuilderApp }) {
                             setInventoryExpanded((prev) => ({ ...prev, [key]: !expanded }));
                           }}
                         >
-                          <span>{gear.name || "Unnamed"}</span>
-                          <span>{gear.type}</span>
-                          <span>{gear.bulk ?? 0}</span>
-                          <div className="inline row-controls" data-no-expand="true">
+                          <span className="gear-name">{gear.name || "Unnamed"}</span>
+                          <span data-label="Type">{gear.type}</span>
+                          <span data-label="Bulk">{gear.bulk ?? 0}</span>
+                          <div className="inline row-controls" data-no-expand="true" data-label="Qty">
                             <button
                               className="ghost"
                               title={
@@ -623,24 +609,18 @@ export function EquipmentStep({ app }: { app: BuilderApp }) {
                               +
                             </button>
                           </div>
-                          <span>{"uses" in gear ? gear.uses ?? "-" : "-"}</span>
-                          <span>{gear.cost ?? 0}</span>
-                          <button
-                            data-no-expand="true"
-                            className="ghost danger"
-                            title={
-                              gearAcquisitionMode === "buy"
-                                ? `Sell (${unitCost(gear.cost) * Math.max(1, gear.quantity ?? 1)} credits)`
-                                : "Remove"
-                            }
-                            onClick={() =>
-                              removeInventoryItem(inventoryIndex, { sell: gearAcquisitionMode === "buy" })
-                            }
-                          >
-                            {gearAcquisitionMode === "buy"
-                              ? `Sell (${unitCost(gear.cost) * Math.max(1, gear.quantity ?? 1)} credits)`
-                              : "Remove"}
-                          </button>
+                          <span data-label="Uses">{"uses" in gear ? gear.uses ?? "-" : "-"}</span>
+                          <span data-label="Cost">{gear.cost ?? 0}</span>
+                          <div className="inline row-controls gear-actions-cell" data-no-expand="true">
+                            <GearMenu
+                              name={gear.name || "Unnamed"}
+                              expanded={expanded}
+                              onToggleDetails={() => setInventoryExpanded((prev) => ({ ...prev, [key]: !expanded }))}
+                              sellFor={gearAcquisitionMode === "buy" ? unitCost(gear.cost) * Math.max(1, gear.quantity ?? 1) : null}
+                              sellLabel={(gear.quantity ?? 1) > 1 ? "Sell all" : "Sell"}
+                              onRemove={() => removeInventoryItem(inventoryIndex, { sell: gearAcquisitionMode === "buy" })}
+                            />
+                          </div>
                         </div>
                         {expanded ? (
                           <div className="gear-expand">
@@ -891,5 +871,38 @@ export function EquipmentStep({ app }: { app: BuilderApp }) {
         </>
       ) : null}
     </div>
+  );
+}
+
+/** An owned item's "⋯": show/hide its details, and sell it (buy mode) or remove it. */
+function GearMenu({
+  name,
+  expanded,
+  onToggleDetails,
+  sellFor,
+  sellLabel = "Sell",
+  onRemove,
+}: {
+  name: string;
+  expanded: boolean;
+  onToggleDetails: () => void;
+  /** Credits it sells for, or null when gear is acquired without buying (then it's "Remove"). */
+  sellFor: number | null;
+  sellLabel?: string;
+  onRemove: () => void;
+}) {
+  return (
+    <Menu
+      label="⋯"
+      ariaLabel={`More for ${name}`}
+      buttonClassName="ghost icon-button"
+      align="end"
+      items={[
+        { label: expanded ? "Hide details" : "Edit details", onSelect: onToggleDetails },
+        sellFor !== null
+          ? { label: `${sellLabel} for ${sellFor} credits`, hint: "The credits come back", danger: true, onSelect: onRemove }
+          : { label: "Remove", danger: true, onSelect: onRemove },
+      ]}
+    />
   );
 }

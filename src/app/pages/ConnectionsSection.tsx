@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { IntegrationToken, PlatformClient } from "@whisperspace/sdk/platform-client";
 import { csrfToken, describeNpcError } from "../../bestiary/client";
 import { confirmDialog } from "../../ui/dialogs";
+import { Section } from "../../ui/Section";
 
 // Settings → Connections: keys that let another app (The Transcribinator, a Discord
 // session-notes bot) read your bestiary and add NPCs to it. A key is shown once, when it's made.
@@ -64,14 +65,11 @@ export function ConnectionsSection({ client }: { client: PlatformClient }) {
   };
 
   return (
-    <section className="card cut-corner-padded stack connections">
-      <h3>Connections</h3>
-      <p className="muted">
-        Let The Transcribinator (the Discord session-notes bot) read your bestiary and add NPCs to it: it spells
-        your NPCs' names right in transcripts, links them in session notes, and can start a stat block for a new
-        NPC. Make a key here and paste it into your campaign's settings there. Revoke it any time.
-      </p>
-
+    <Section
+      className="stack connections"
+      title="Connections"
+      description="Let The Transcribinator (the Discord session-notes bot) read your bestiary and add NPCs to it: it spells your NPCs' names right in transcripts, links them in session notes, and can start a stat block for a new NPC. Make a key here and paste it into your campaign's settings there. Revoke it any time."
+    >
       {created ? (
         <div className="connection-new" role="status">
           <p>
@@ -112,6 +110,6 @@ export function ConnectionsSection({ client }: { client: PlatformClient }) {
       ) : (
         <p className="muted">No connections yet.</p>
       )}
-    </section>
+    </Section>
   );
 }

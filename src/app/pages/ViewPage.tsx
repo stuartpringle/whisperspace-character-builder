@@ -3,8 +3,7 @@ import { PageShell } from "../chrome/PageShell";
 import { PageHeader } from "../../ui/PageHeader";
 import { Modal } from "../../ui/Modal";
 import type { AttributeKey } from "../../model/character";
-import { downloadCharacter, exportCharacterPdf } from "../../storage/transfer";
-import { deriveCharacterStats } from "../../platform/derive";
+import { downloadCharacter } from "../../storage/transfer";
 import { fieldLabel, hasNanomancyFeat, type NanomancyField } from "../../model/nanomancy";
 import { ATTRIBUTE_FULL_LABELS } from "../../model/labels";
 import { activeArmour, armourList } from "../../model/armour";
@@ -13,7 +12,6 @@ import type { BuilderApp } from "../useBuilderApp";
 /** The public/owner view of one saved character (/character/:id). */
 export function ViewPage({ app }: { app: BuilderApp }) {
   const {
-    platformClient,
     skillsData,
     derivedStats,
     viewSheet,
@@ -26,6 +24,7 @@ export function ViewPage({ app }: { app: BuilderApp }) {
     viewId,
     viewOwnedByUser,
     beginEditorAction,
+    downloadCharacterPdf,
   } = app;
   const viewName = viewSheet?.name || "Character View";
   useDocumentTitle(viewName);
@@ -254,14 +253,7 @@ export function ViewPage({ app }: { app: BuilderApp }) {
               disabled={!skillsData}
               onClick={async () => {
                 if (!skillsData) return;
-                let speed = 0;
-                try {
-                  const derived = await deriveCharacterStats(platformClient, viewSheet, skillsData, derivedStats);
-                  speed = derived.speed;
-                } catch {
-                  speed = derivedStats.speed;
-                }
-                void exportCharacterPdf(viewSheet, skillsData, { speed });
+                await downloadCharacterPdf(viewSheet);
                 setViewExportOpen(false);
               }}
             >

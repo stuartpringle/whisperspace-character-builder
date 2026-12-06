@@ -9,6 +9,7 @@ export function ReviewStep({ app }: { app: BuilderApp }) {
     sheet,
     nanomancyUnlocked,
     derivedStats,
+    derivedReady,
     skillLabelById,
     updateSheet,
     learningFocusLabel,
@@ -47,11 +48,11 @@ export function ReviewStep({ app }: { app: BuilderApp }) {
         </div>
         <div className="review-pill">
           <span>Speed</span>
-          <strong>{derivedStats.speed}</strong>
+          <strong>{derivedReady ? derivedStats.speed : "…"}</strong>
         </div>
         <div className="review-pill">
           <span>Capacity</span>
-          <strong>{derivedStats.capacity}</strong>
+          <strong>{derivedReady ? derivedStats.capacity : "…"}</strong>
         </div>
         <div className="review-pill">
           <span>Skill Remaining</span>

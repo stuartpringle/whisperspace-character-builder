@@ -15,6 +15,7 @@ export function SkillsStep({ app }: { app: BuilderApp }) {
     skillSearch,
     setSkillSearch,
     derivedStats,
+    derivedReady,
     setSkillPointsModalOpen,
     setSkillPointsAdjustError,
     skillGroupsCollapsed,
@@ -42,11 +43,11 @@ export function SkillsStep({ app }: { app: BuilderApp }) {
         </div>
         <div className="metric-card">
           <span className="metric-label">Speed</span>
-          <strong className="metric-value">{derivedStats.speed}</strong>
+          <strong className="metric-value">{derivedReady ? derivedStats.speed : "…"}</strong>
         </div>
         <div className="metric-card">
           <span className="metric-label">Carrying Capacity</span>
-          <strong className="metric-value">{derivedStats.capacity}</strong>
+          <strong className="metric-value">{derivedReady ? derivedStats.capacity : "…"}</strong>
         </div>
       </div>
       <h3>Skills</h3>

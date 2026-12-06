@@ -378,24 +378,28 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
         <div className="npc-editor-head">
           <button type="button" className="ghost" onClick={() => go(BESTIARY_PATH)}>← Bestiary</button>
           {current && (
-            <div className="inline wrap">
+            <div className="npc-view-actions">
               <span className="tag-chip">{VISIBILITY_BADGE[current.meta.visibility]}</span>
-              {current.meta.editable && (
+              {current.meta.editable ? (
                 <button type="button" className="primary" onClick={() => go(`${BESTIARY_PATH}/${encodeURIComponent(current.record.id)}/edit`)}>
                   Edit
                 </button>
-              )}
-              {user && (
-                <button type="button" className="ghost" onClick={() => setPickerOpen(true)}>Lists</button>
-              )}
-              {!current.meta.owned && (
-                <button type="button" className="ghost" onClick={() => void copyNpc(current.record.id)}>
+              ) : !current.meta.owned ? (
+                <button type="button" className="primary" onClick={() => void copyNpc(current.record.id)}>
                   Copy to my NPCs
                 </button>
-              )}
-              {current.meta.editable && (
-                <button type="button" className="ghost danger" onClick={() => void deleteNpc(current)}>Delete</button>
-              )}
+              ) : null}
+              <Menu
+                label="⋯"
+                ariaLabel={`More for ${current.record.name || "this NPC"}`}
+                buttonClassName="ghost icon-button"
+                align="end"
+                items={[
+                  user && { label: "Lists…", hint: "Add it to or remove it from your lists", onSelect: () => setPickerOpen(true) },
+                  current.meta.editable && !current.meta.owned && user && { label: "Copy to my NPCs", onSelect: () => void copyNpc(current.record.id) },
+                  current.meta.editable && { label: "Delete", danger: true, onSelect: () => void deleteNpc(current) },
+                ]}
+              />
             </div>
           )}
         </div>

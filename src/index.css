@@ -837,6 +837,8 @@ button:disabled {
   padding: 14px;
   display: grid;
   gap: 10px;
+  /* Cards in a row share its height; keep their contents at the top rather than spread out. */
+  align-content: start;
   transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
 }
 
@@ -856,6 +858,7 @@ button:disabled {
   padding: 0;
   display: grid;
   gap: 8px;
+  align-content: start;
 }
 
 .review-list li {
@@ -1308,7 +1311,7 @@ button:disabled {
 
 .gear-list {
   display: grid;
-  gap: 16px;
+  gap: 6px;
 }
 
 .cut-corner-padded {
@@ -1316,13 +1319,14 @@ button:disabled {
   padding-bottom: 25px !important;
 }
 
+/* An owned weapon, armour or item: a slim row that opens into its details. */
 .gear-card {
-  border-radius: 16px;
+  border-radius: 12px;
   border: 1px solid rgba(89, 113, 161, 0.34);
   background: rgba(9, 19, 39, 0.8);
-  padding: 25px 41px;
+  padding: 0;
   display: grid;
-  gap: 12px;
+  gap: 0;
   transition: border-color 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease, transform 0.16s ease;
 }
 
@@ -1520,23 +1524,54 @@ button:disabled {
 }
 
 .card,
-.modal-card,
-.gear-card {
+.modal-card {
   border-start-start-radius: 50px;
   border-end-end-radius: 50px;
   corner-shape: bevel;
 }
 
 .card,
-.modal-card,
-.gear-card {
+.modal-card {
   padding-top: 25px;
   padding-bottom: 25px;
 }
 
+/* Narrow screens: each owned thing is a small card: its name, labelled values, then actions. */
 @media (max-width: 880px) {
+  .gear-row.gear-row-header {
+    display: none;
+  }
+
   .gear-row {
-    grid-template-columns: 1fr;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 14px;
+    text-align: left;
+  }
+
+  .gear-row > * {
+    justify-self: auto;
+  }
+
+  .gear-row > .gear-name {
+    flex: 1 1 100%;
+  }
+
+  .gear-row > [data-label]::before {
+    content: attr(data-label) " ";
+    color: #8ea4cc;
+    font-size: 0.75rem;
+  }
+
+  .gear-row > .row-controls[data-label] {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .gear-row > .gear-actions-cell {
+    margin-left: auto;
   }
 }
 
@@ -2996,4 +3031,100 @@ button.bulk-list-choice {
   display: flex;
   justify-content: space-between;
   gap: 10px;
+}
+
+/* Section (ui/Section.tsx): a titled card. */
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-bottom: 14px;
+}
+
+.section-head-text {
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.section-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.section-head p {
+  margin: 6px 0 0;
+  max-width: 70ch;
+}
+
+.section-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.connections .section-head {
+  margin-bottom: 0;
+}
+
+/* Settings */
+.settings-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 20px;
+  margin: 0;
+}
+
+.settings-facts dt {
+  color: #8ea4cc;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.settings-facts dd {
+  margin: 0;
+}
+
+.settings-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px 20px;
+}
+
+.gear-row-interactive {
+  padding: 8px 10px;
+}
+
+.gear-row-header {
+  padding: 0 11px;
+}
+
+.gear-row > .gear-name,
+.gear-row-header > span:first-child {
+  justify-self: start;
+  text-align: left;
+}
+
+.gear-row > .gear-name {
+  font-weight: 600;
+}
+
+.gear-card .gear-expand {
+  padding: 4px 12px 14px;
+}
+
+.gear-actions-cell {
+  gap: 6px;
+}
+
+/* Bestiary NPC page: back link left; badge, main action and ⋯ right, on one line even on phones. */
+.npc-view-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
 }
