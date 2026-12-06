@@ -1315,8 +1315,8 @@ button:disabled {
 }
 
 .cut-corner-padded {
-  padding-top: 25px !important;
-  padding-bottom: 25px !important;
+  padding-top: var(--cut-pad-y) !important;
+  padding-bottom: var(--cut-pad-y) !important;
 }
 
 /* An owned weapon, armour or item: a slim row that opens into its details. */
@@ -1525,15 +1525,30 @@ button:disabled {
 
 .card,
 .modal-card {
-  border-start-start-radius: 50px;
-  border-end-end-radius: 50px;
   corner-shape: bevel;
+}
+
+/* Padding sized to the 50px angled corners: content in a corner (a heading top-left, a button
+   bottom-right) stays ~10px clear of the angle rather than touching it. Phones use a smaller
+   angle so the sides can stay narrow. */
+:root {
+  --cut-corner: 50px;
+  --cut-pad-y: 32px;
+  --cut-pad-x: 32px;
+}
+
+@media (max-width: 640px) {
+  :root {
+    --cut-corner: 36px;
+    --cut-pad-x: 22px;
+  }
 }
 
 .card,
 .modal-card {
-  padding-top: 25px;
-  padding-bottom: 25px;
+  border-start-start-radius: var(--cut-corner);
+  border-end-end-radius: var(--cut-corner);
+  padding: var(--cut-pad-y) var(--cut-pad-x);
 }
 
 /* Narrow screens: each owned thing is a small card: its name, labelled values, then actions. */
@@ -3127,4 +3142,54 @@ button.bulk-list-choice {
   align-items: center;
   gap: 8px;
   margin-left: auto;
+}
+
+/* The site's angled-corner theme, scaled down for what sits inside a card (cards and dialogs use
+   50px). Panels: sections, tables, stat blocks, menus. Rows: list, gear and skill rows. Pills,
+   inputs and pictures keep their round corners. */
+.site-bar,
+.conflict,
+.validation,
+.character-group-section,
+.reset-block,
+.review-hero,
+.review-card,
+.metric-card,
+.derive-debug,
+.gear-summary,
+.dropzone,
+.gear-section,
+.skill-points-panel,
+.print-preview-shell,
+.npc-statblock,
+.npc-card,
+.catalog-browser-list,
+.bestiary-results,
+.connection-new,
+.npc-ai-banner,
+.menu-list {
+  border-radius: 6px;
+  border-start-start-radius: 16px;
+  border-end-end-radius: 16px;
+  corner-shape: bevel;
+}
+
+.character-row,
+.character-group-manager-row,
+.review-list li,
+.cloud-list li,
+.skill-row,
+.skill-group-header,
+.gear-card,
+.gear-row-interactive,
+.npc-row-card,
+.npc-vitals div,
+.preview-row,
+.ai-gen-row,
+.connection-list li,
+.npc-ok {
+  border-radius: 3px;
+  border-start-start-radius: 10px;
+  border-end-end-radius: 10px;
+  corner-shape: bevel;
 }
