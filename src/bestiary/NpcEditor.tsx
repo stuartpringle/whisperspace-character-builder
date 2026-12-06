@@ -46,7 +46,7 @@ import {
   type NanomancyField,
 } from "@whisperspace/sdk";
 import { csrfToken, describeNpcError, type PlatformClient } from "./client";
-import { canBeWhisperTouched, cleanNpc, npcFingerprint } from "./draft";
+import { canBeWhisperTouched, cleanNpc, isUntouchedIntegrationDraft, npcFingerprint } from "./draft";
 import { NpcStatBlock } from "./StatBlock";
 import { HouseStyleEditor, describeImageJob, useNpcAiImages } from "./AiImages";
 import { confirmLeave, setLeaveGuard } from "../ui/leaveGuard";
@@ -85,6 +85,8 @@ type Props = {
   isAdmin: boolean;
   onSaved: (envelope: NpcEnvelope) => void;
   onClose: () => void;
+  /** Delete the NPC (a draft another app made); resolves false when the user changed their mind. */
+  onDiscard?: () => Promise<boolean>;
 };
 
 function splitList(value: string): string[] {
@@ -113,7 +115,7 @@ function Field({ label, children, hint }: { label: string; children: ReactNode; 
   );
 }
 
-export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin, onSaved, onClose }: Props) {
+export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin, onSaved, onClose, onDiscard }: Props) {
   const [npc, setNpc] = useState<NpcRecordV1>(initial);
   const [meta, setMeta] = useState<NpcMeta | null>(initialMeta);
   const [visibility, setVisibility] = useState<NpcVisibility>(initialMeta?.visibility ?? "private");
@@ -214,6 +216,15 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
   const close = async () => {
     if (!(await confirmLeave())) return;
     onClose();
+  };
+
+  // A blank draft made from The Transcribinator is already saved; until it's saved here it can be thrown away.
+  const discardable = Boolean(meta && onDiscard && isUntouchedIntegrationDraft(npc));
+  const discard = async () => {
+    if (!onDiscard) return;
+    setBusy(true);
+    const done = await onDiscard();
+    if (!done) setBusy(false);
   };
 
   // ---- step bodies ----------------------------------------------------------
@@ -832,8 +843,13 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
           <button type="button" className="primary" disabled={busy} onClick={() => void save()}>
             {busy ? "Saving…" : "Save"}
           </button>
+          {discardable && (
+            <button type="button" className="ghost danger" disabled={busy} onClick={() => void discard()}>
+              Discard draft
+            </button>
+          )}
           <button type="button" className="ghost" onClick={close}>
-            {dirty ? "Cancel" : "Done"}
+            {dirty ? "Cancel" : discardable ? "Keep for later" : "Done"}
           </button>
         </div>
       </div>

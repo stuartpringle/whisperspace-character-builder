@@ -25,6 +25,14 @@ export function blankNpc(type: NpcType = "human"): NpcRecordV1 {
   };
 }
 
+/** Tag on NPCs another app made through the integration API (rules-api integrations.php). */
+export const INTEGRATION_DRAFT_TAG = "transcribinator";
+
+/** An integration's blank draft that its owner hasn't saved yet: the editor offers to discard it. */
+export function isUntouchedIntegrationDraft(npc: NpcRecordV1): boolean {
+  return Boolean(npc.tags?.includes(INTEGRATION_DRAFT_TAG)) && Boolean(npc.createdAt) && npc.createdAt === npc.updatedAt;
+}
+
 export function canBeWhisperTouched(type: NpcType): boolean {
   return NPC_WHISPER_TOUCHED_TYPES.includes(type);
 }

@@ -890,6 +890,9 @@ export function useBuilderApp() {
   const navigate = async (path: string) => {
     if (!(await confirmLeave())) return;
     window.history.pushState({}, "", path);
+    // Pages with their own sub-routes (the bestiary's list / NPC / editor) follow the URL through
+    // popstate, so header links work from inside them too (e.g. Bestiary from an NPC's editor).
+    window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
     setPage(detectPage());
     if (path.startsWith("/character/")) {
       setViewId(path.replace("/character/", ""));

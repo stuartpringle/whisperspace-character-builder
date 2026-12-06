@@ -1,4 +1,4 @@
-import { confirmLeave } from "../ui/leaveGuard";
+import { clearLeaveGuard, confirmLeave } from "../ui/leaveGuard";
 import { alertDialog, confirmDialog } from "../ui/dialogs";
 import { useDocumentTitle } from "../ui/useDocumentTitle";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -264,18 +264,30 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
     setCurrent(result.data);
   };
 
-  const deleteNpc = async (envelope: NpcEnvelope) => {
-    const ok = await confirmDialog({
+  /** True when it was deleted. draft: an integration's unsaved draft (the editor's Discard draft). */
+  const deleteNpc = async (envelope: NpcEnvelope, draft = false): Promise<boolean> => {
+    const ok = await confirmDialog(draft ? {
+      title: `Discard the draft "${envelope.record.name}"?`,
+      message: "It was made from The Transcribinator and hasn't been saved here. It's deleted, along with any changes you made.",
+      confirmLabel: "Discard draft",
+      danger: true,
+    } : {
       title: `Delete "${envelope.record.name}"?`,
       message: "This can't be undone.",
       confirmLabel: "Delete",
       danger: true,
     });
-    if (!ok) return;
+    if (!ok) return false;
     const result = await client.deleteNpc(envelope.record.id, csrfToken());
-    if (!result.ok) return alertDialog({ title: "Something went wrong", message: describeNpcError(result) });
+    if (!result.ok) {
+      await alertDialog({ title: "Something went wrong", message: describeNpcError(result) });
+      return false;
+    }
+    clearLeaveGuard();  // the unsaved changes went with it
     setCurrent(null);
+    void refreshList();
     go(BESTIARY_PATH);
+    return true;
   };
 
   // ---- views ------------------------------------------------------------------
@@ -321,6 +333,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
             window.history.replaceState({}, "", `${BESTIARY_PATH}/${encodeURIComponent(envelope.record.id)}/edit${window.location.search}`);
           }
         }}
+        onDiscard={editing ? () => deleteNpc(editing, true) : undefined}
         onClose={() => go(editing || current ? `${BESTIARY_PATH}/${encodeURIComponent((editing ?? current)!.record.id)}` : BESTIARY_PATH)}
       />
     );

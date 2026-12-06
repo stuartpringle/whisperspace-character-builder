@@ -68,3 +68,8 @@ export async function confirmLeave(): Promise<boolean> {
   if (guard === mine) guard = null;
   return true;
 }
+
+/** Drop the guard without asking (the unsaved work is gone anyway, e.g. its NPC was deleted). */
+export function clearLeaveGuard(): void {
+  guard = null;
+}
