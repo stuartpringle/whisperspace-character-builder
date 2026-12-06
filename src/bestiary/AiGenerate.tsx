@@ -36,6 +36,7 @@ type Form = {
   name: string;
   /** "" = no list. */
   listId: string;
+  autoImages: boolean;
 };
 
 const EMPTY_FORM: Form = {
@@ -49,6 +50,7 @@ const EMPTY_FORM: Form = {
   faction: "",
   name: "",
   listId: "",
+  autoImages: false,
 };
 
 function inputFromForm(form: Form): NpcGenerateInput {
@@ -63,6 +65,7 @@ function inputFromForm(form: Form): NpcGenerateInput {
     faction: form.faction.trim() || undefined,
     name: form.tiers.length <= 1 ? form.name.trim() || undefined : undefined,
     listId: form.listId || undefined,
+    autoImages: form.autoImages || undefined,
   };
 }
 
@@ -200,7 +203,7 @@ export function AiGenerateDialog({ client, gear, onClose, onSaved, onOpen, lists
           <button type="button" className="ghost" onClick={() => void submit({ ...lastInput, allowQuestions: false })}>
             Regenerate all
           </button>
-          <button type="button" className="ghost" onClick={() => { setJob(null); setForm({ ...EMPTY_FORM, listId: form.listId }); }}>New request</button>
+          <button type="button" className="ghost" onClick={() => { setJob(null); setForm({ ...EMPTY_FORM, listId: form.listId, autoImages: form.autoImages }); }}>New request</button>
           <button type="button" className="primary" onClick={onClose}>Done</button>
         </div>
       </div>
@@ -258,6 +261,10 @@ export function AiGenerateDialog({ client, gear, onClose, onSaved, onOpen, lists
         <label className="npc-check">
           <input type="checkbox" checked={form.allowQuestions} onChange={(e) => patch({ allowQuestions: e.target.checked })} />
           Let the AI ask questions (optional to answer)
+        </label>
+        <label className="npc-check">
+          <input type="checkbox" checked={form.autoImages} onChange={(e) => patch({ autoImages: e.target.checked })} />
+          Also draw a portrait and token for each (about 2 minutes more per NPC)
         </label>
         <details>
           <summary>More options</summary>
