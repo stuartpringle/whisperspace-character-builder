@@ -119,7 +119,7 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
   const [npc, setNpc] = useState<NpcRecordV1>(initial);
   const [meta, setMeta] = useState<NpcMeta | null>(initialMeta);
   const [visibility, setVisibility] = useState<NpcVisibility>(initialMeta?.visibility ?? "private");
-  const [savedFingerprint, setSavedFingerprint] = useState(() => (initialMeta ? npcFingerprint(initial) : ""));
+  const [savedFingerprint, setSavedFingerprint] = useState(() => npcFingerprint(initial));
   const [savedVisibility, setSavedVisibility] = useState(initialMeta?.visibility ?? "private");
   const [step, setStep] = useState(stepFromUrl);
   useEffect(() => {
@@ -134,7 +134,8 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
 
   const cleaned = useMemo(() => cleanNpc(npc), [npc]);
   const validation = useMemo(() => validateNpcRecordV1(cleaned), [cleaned]);
-  const dirty = !meta || npcFingerprint(npc) !== savedFingerprint || visibility !== savedVisibility;
+  // A new NPC nobody has touched yet leaves without asking.
+  const dirty = npcFingerprint(npc) !== savedFingerprint || visibility !== savedVisibility;
   const rules = NPC_TIER_RULES[npc.tier];
 
   const patch = (changes: Partial<NpcRecordV1>) => setNpc((prev) => ({ ...prev, ...changes }));
@@ -849,7 +850,7 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
             </button>
           )}
           <button type="button" className="ghost" onClick={close}>
-            {dirty ? "Cancel" : discardable ? "Keep for later" : "Done"}
+            {dirty || !meta ? "Cancel" : discardable ? "Keep for later" : "Done"}
           </button>
         </div>
       </div>
