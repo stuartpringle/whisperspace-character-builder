@@ -1,7 +1,6 @@
 import { useDocumentTitle } from "../../ui/useDocumentTitle";
-import { PrintPreviewModal } from "../chrome/PrintPreviewModal";
-import { AppHeader } from "../chrome/AppHeader";
-import { AppFooter } from "../chrome/AppFooter";
+import { PageShell } from "../chrome/PageShell";
+import { PageHeader } from "../../ui/PageHeader";
 import { Modal } from "../../ui/Modal";
 import type { AttributeKey } from "../../model/character";
 import { downloadCharacter, exportCharacterPdf } from "../../storage/transfer";
@@ -24,6 +23,9 @@ export function ViewPage({ app }: { app: BuilderApp }) {
     openPrintPreview,
     skillLabelById,
     isWeaponEquipped,
+    viewId,
+    viewOwnedByUser,
+    beginEditorAction,
   } = app;
   const viewName = viewSheet?.name || "Character View";
   useDocumentTitle(viewName);
@@ -42,33 +44,30 @@ export function ViewPage({ app }: { app: BuilderApp }) {
       : Number(viewEquippedArmour?.protection ?? 0) || 0;
 
   return (
-    <div className="app">
-      {<AppHeader app={app} title={viewName} subtitle={viewSubtitle} />}
+    <PageShell app={app}>
+      <PageHeader
+        title={viewName}
+        subtitle={viewSubtitle}
+        actions={
+          viewSheet ? (
+            <>
+              <button className="ghost" onClick={() => setViewExportOpen(true)}>Export…</button>
+              {viewOwnedByUser && viewId ? (
+                <button
+                  className="primary"
+                  onClick={() => beginEditorAction({ type: "edit", id: viewId, name: viewSheet.name || "Unnamed Character" })}
+                >
+                  Edit
+                </button>
+              ) : null}
+            </>
+          ) : null
+        }
+      />
       {viewError ? <p className="error">{viewError}</p> : null}
       <section className="card cut-corner-padded">
         {viewSheet ? (
           <div className="stack review-layout">
-            <div className="review-hero">
-              <h2>{viewSheet.name || "Unnamed Character"}</h2>
-              <p className="muted">{viewSheet.motivation || "Motivation missing"}</p>
-              <div className="review-hero-meta">
-                <span className="review-tag">
-                  Focus: {(() => {
-                    const focus = viewSheet.learningFocus ?? "combat";
-                    return focus.charAt(0).toUpperCase() + focus.slice(1);
-                  })()}
-                </span>
-                <span className="review-tag">
-                  Updated: {viewSheet.updatedAt ? new Date(viewSheet.updatedAt).toLocaleString() : "Unknown"}
-                </span>
-              </div>
-              <div className="row" style={{ gap: "0.75rem", marginTop: "0.75rem", flexWrap: "wrap" }}>
-                <button className="ghost" onClick={() => setViewExportOpen(true)}>
-                  Export Character
-                </button>
-              </div>
-            </div>
-
             <div className="review-metrics">
               <div className="review-pill">
                 <span>Credits</span>
@@ -271,8 +270,6 @@ export function ViewPage({ app }: { app: BuilderApp }) {
           </div>
         </Modal>
       ) : null}
-      {<PrintPreviewModal app={app} />}
-      {<AppFooter app={app} />}
-    </div>
+    </PageShell>
   );
 }

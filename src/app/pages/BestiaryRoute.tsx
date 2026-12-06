@@ -1,20 +1,12 @@
-import { AppHeader } from "../chrome/AppHeader";
-import { AuthDialog } from "../chrome/AuthDialog";
+import { PageShell } from "../chrome/PageShell";
 import { BestiaryPage } from "../../bestiary/BestiaryPage";
 import type { BuilderApp } from "../useBuilderApp";
 
-/** The bestiary (NPC list, view and editor) inside the builder chrome. */
+/** The bestiary (NPC list, view and editor) inside the site frame; its views title themselves. */
 export function BestiaryRoute({ app }: { app: BuilderApp }) {
-  const {
-    platformClient,
-    user,
-    setAuthDialogOpen,
-    setAuthPostLoginAction,
-    gearData,
-  } = app;
+  const { platformClient, user, setAuthDialogOpen, setAuthPostLoginAction, gearData } = app;
   return (
-    <div className="app">
-      {<AppHeader app={app} title={"Bestiary"} />}
+    <PageShell app={app}>
       <BestiaryPage
         client={platformClient}
         user={user}
@@ -24,7 +16,6 @@ export function BestiaryRoute({ app }: { app: BuilderApp }) {
           setAuthDialogOpen(true);
         }}
       />
-      {<AuthDialog app={app} />}
-    </div>
+    </PageShell>
   );
 }

@@ -7,12 +7,22 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 
 export type MenuItem = {
   label: ReactNode;
-  onSelect: () => void;
+  /** An action; or give `href` for a link. */
+  onSelect?: () => void;
+  href?: string;
+  /** Marks the item as the current page (links). */
+  current?: boolean;
   danger?: boolean;
   disabled?: boolean;
   /** Shown under the label, smaller. */
   hint?: ReactNode;
 };
+
+/** A small heading that groups the items after it. */
+export type MenuHeading = { heading: string };
+
+type Entry = MenuItem | MenuHeading;
+const isHeading = (e: Entry): e is MenuHeading => "heading" in e;
 
 type Props = {
   /** The button's content, e.g. "More" or "⋯". */
@@ -20,7 +30,7 @@ type Props = {
   /** Accessible name when the label is only a symbol. */
   ariaLabel?: string;
   /** Items; false/null entries are skipped, so callers can write `cond && {...}`. */
-  items: Array<MenuItem | false | null | undefined>;
+  items: Array<Entry | false | null | undefined>;
   buttonClassName?: string;
   /** Which edge of the button the menu lines up with. */
   align?: "start" | "end";
@@ -28,7 +38,7 @@ type Props = {
 };
 
 export function Menu({ label, ariaLabel, items, buttonClassName = "ghost", align = "start", disabled }: Props) {
-  const shown = items.filter((i): i is MenuItem => Boolean(i));
+  const shown = items.filter((i): i is Entry => Boolean(i));
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
@@ -54,7 +64,7 @@ export function Menu({ label, ariaLabel, items, buttonClassName = "ghost", align
     if (rect.bottom > window.innerHeight - edge && above > rect.height + 16) setUp(true);
   }, [open]);
 
-  const itemEls = () => Array.from(rootRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not([disabled])') ?? []);
+  const itemEls = () => Array.from(rootRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') ?? []);
   const close = (refocus: boolean) => {
     setOpen(false);
     if (refocus) buttonRef.current?.focus();
@@ -83,7 +93,7 @@ export function Menu({ label, ariaLabel, items, buttonClassName = "ghost", align
 
   const onMenuKey = (event: React.KeyboardEvent) => {
     const els = itemEls();
-    const at = els.indexOf(document.activeElement as HTMLButtonElement);
+    const at = els.indexOf(document.activeElement as HTMLElement);
     const move = (to: number) => {
       event.preventDefault();
       els[(to + els.length) % els.length]?.focus();
@@ -122,22 +132,44 @@ export function Menu({ label, ariaLabel, items, buttonClassName = "ghost", align
           style={nudge ? { transform: `translateX(${nudge}px)` } : undefined}
           onKeyDown={onMenuKey}
         >
-          {shown.map((item, i) => (
-            <button
-              key={i}
-              type="button"
-              role="menuitem"
-              className={`menu-item${item.danger ? " danger" : ""}`}
-              disabled={item.disabled}
-              onClick={() => {
-                close(true);
-                item.onSelect();
-              }}
-            >
-              <span>{item.label}</span>
-              {item.hint ? <small className="muted">{item.hint}</small> : null}
-            </button>
-          ))}
+          {shown.map((item, i) =>
+            isHeading(item) ? (
+              <p key={i} className="menu-heading" role="presentation">{item.heading}</p>
+            ) : item.href ? (
+              <a
+                key={i}
+                role="menuitem"
+                href={item.href}
+                className={`menu-item${item.current ? " current" : ""}`}
+                aria-current={item.current ? "page" : undefined}
+                onClick={(event) => {
+                  setOpen(false);
+                  if (item.onSelect && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) {
+                    event.preventDefault();
+                    item.onSelect();
+                  }
+                }}
+              >
+                <span>{item.label}</span>
+                {item.hint ? <small className="muted">{item.hint}</small> : null}
+              </a>
+            ) : (
+              <button
+                key={i}
+                type="button"
+                role="menuitem"
+                className={`menu-item${item.danger ? " danger" : ""}`}
+                disabled={item.disabled}
+                onClick={() => {
+                  close(true);
+                  item.onSelect?.();
+                }}
+              >
+                <span>{item.label}</span>
+                {item.hint ? <small className="muted">{item.hint}</small> : null}
+              </button>
+            )
+          )}
         </div>
       ) : null}
     </div>

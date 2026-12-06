@@ -1,6 +1,6 @@
 import { useDocumentTitle } from "../../ui/useDocumentTitle";
-import { AppHeader } from "../chrome/AppHeader";
-import { AppFooter } from "../chrome/AppFooter";
+import { PageShell } from "../chrome/PageShell";
+import { PageHeader } from "../../ui/PageHeader";
 import { ConnectionsSection } from "./ConnectionsSection";
 
 import type { BuilderApp } from "../useBuilderApp";
@@ -20,8 +20,8 @@ export function SettingsPage({ app }: { app: BuilderApp }) {
   } = app;
   useDocumentTitle("Settings");
   return (
-    <div className="app">
-      {<AppHeader app={app} title={"Settings"} />}
+    <PageShell app={app}>
+      <PageHeader title="Settings" />
       <section className="card cut-corner-padded">
         <div className="grid two">
           <div className="stack">
@@ -63,7 +63,6 @@ export function SettingsPage({ app }: { app: BuilderApp }) {
         </div>
       </section>
       {user ? <ConnectionsSection client={platformClient} /> : null}
-      {<AppFooter app={app} />}
-    </div>
+    </PageShell>
   );
 }

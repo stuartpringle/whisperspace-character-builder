@@ -1,8 +1,6 @@
 import { useDocumentTitle } from "../../ui/useDocumentTitle";
-import { AppHeader } from "../chrome/AppHeader";
-import { AppFooter } from "../chrome/AppFooter";
-import { UnsavedPrompt } from "../chrome/UnsavedPrompt";
-import { AuthDialog } from "../chrome/AuthDialog";
+import { PageShell } from "../chrome/PageShell";
+import { PageHeader } from "../../ui/PageHeader";
 import { Modal } from "../../ui/Modal";
 import { deleteCharacter } from "../../platform/characterApi";
 import { type CharacterSortKey, type CharacterSummaryEntry } from "../../app/constants";
@@ -247,8 +245,8 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
   ) : null;
   if (!user) {
     return (
-      <div className="app">
-        {<AppHeader app={app} title={"My Characters"} subtitle={"Saved on this device"} />}
+      <PageShell app={app}>
+        <PageHeader title="My Characters" subtitle="Saved on this device" />
         {localSavesCard ?? (
           <section className="card cut-corner-padded">
             <p className="muted">No characters saved on this device yet.</p>
@@ -268,10 +266,7 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
             </button>
           </div>
         </section>
-        {<AppFooter app={app} />}
-        {<UnsavedPrompt app={app} />}
-        {<AuthDialog app={app} />}
-      </div>
+      </PageShell>
     );
   }
   const hasCustomGroups = availableCharacterGroups.length > 0;
@@ -289,8 +284,8 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
     return acc;
   }, {});
   return (
-    <div className="app">
-      {<AppHeader app={app} title={"My Characters"} subtitle={`${characterSummaries.length} / ${characterLimit} slots used`} />}
+    <PageShell app={app}>
+      <PageHeader title="My Characters" subtitle={`${characterSummaries.length} / ${characterLimit} slots used`} />
       <section className="card cut-corner-padded">
         <div className="character-list-toolbar">
           <button
@@ -413,7 +408,6 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
         ) : null}
       </section>
       {localSavesCard}
-      {<AppFooter app={app} />}
     {groupsManagerOpen ? (
         <Modal title="Groups" onClose={() => setGroupsManagerOpen(false)}>
           <div className="character-group-modal-add">
@@ -500,7 +494,6 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
           </div>
         </Modal>
       ) : null}
-    {<UnsavedPrompt app={app} />}
-    </div>
+    </PageShell>
   );
 }

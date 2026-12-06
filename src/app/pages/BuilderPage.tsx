@@ -1,9 +1,8 @@
 import { useDocumentTitle } from "../../ui/useDocumentTitle";
-import { PrintPreviewModal } from "../chrome/PrintPreviewModal";
-import { AppHeader } from "../chrome/AppHeader";
-import { AppFooter } from "../chrome/AppFooter";
-import { UnsavedPrompt } from "../chrome/UnsavedPrompt";
-import { AuthDialog } from "../chrome/AuthDialog";
+import { PageShell } from "../chrome/PageShell";
+import { BuilderStatus } from "../chrome/BuilderStatus";
+import { PageHeader } from "../../ui/PageHeader";
+import { Menu } from "../../ui/Menu";
 import { Modal } from "../../ui/Modal";
 import { type LearningFocus } from "../../model/skills";
 import { EMPATH_CHANCE, NANOMANCER_CHANCE, SKILL_STYLES, spentOn, type EmpathChoice, type NanomancerChoice, type SkillStyle } from "../../model/randomCharacter";
@@ -90,11 +89,43 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
     executeSave,
     handleImportDrop,
     stepIssues,
+    openRandomWizard,
+    openSaveMenu,
+    resetToLastSaved,
   } = app;
   useDocumentTitle(sheet.name?.trim() || "New character");
   return (
-    <div className="app">
-      {<AppHeader app={app} title={"Character Builder"} builderControls={true} />}
+    <PageShell app={app}>
+      <PageHeader
+        hero={step === "origin"}
+        title={step === "origin" ? "Character Builder" : sheet.name?.trim() || "New character"}
+        subtitle={
+          step === "origin"
+            ? sheet.name?.trim()
+              ? `Editing ${sheet.name.trim()}`
+              : "Make a Whisperspace character, one step at a time."
+            : `Step ${currentStepIndex + 1} of ${visibleSteps.length}: ${visibleSteps[currentStepIndex]?.label ?? ""}`
+        }
+        actions={
+          <>
+            <Menu
+              label="More ▾"
+              align="end"
+              items={[
+                { label: "Save options…", hint: "Your account or this device; visibility", onSelect: () => void openSaveMenu() },
+                { label: "Export…", hint: "JSON file or print PDF", onSelect: () => setExportMenuOpen(true) },
+                { label: "Import…", hint: "Open a character file", onSelect: () => setImportDialogOpen(true) },
+                { label: "Random character…", hint: "Roll a whole character", onSelect: openRandomWizard },
+                { label: "Revert to saved", hint: "Discard unsaved changes", danger: true, onSelect: () => void resetToLastSaved() },
+              ]}
+            />
+            <button className="primary" onClick={() => void quickSave()} title={user ? "Save to your account" : "Save on this device or log in"}>
+              Save
+            </button>
+          </>
+        }
+      />
+      <BuilderStatus app={app} />
 
       <nav className="steps">
         {visibleSteps.map((s, index) => (
@@ -158,8 +189,6 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
         </div>
       </section>
 
-
-      {<AppFooter app={app} />}
 
       {randomWizardOpen ? (
         <Modal title="Random Character" onClose={() => setRandomWizardOpen(false)}>
@@ -372,9 +401,6 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
         </Modal>
       ) : null}
 
-      {<PrintPreviewModal app={app} />}
-
-      {<AuthDialog app={app} />}
 
       {saveOptionsOpen ? (
         <Modal title={saveTarget === "cloud" ? "Save to your account" : "Save on this device"} onClose={() => setSaveOptionsOpen(false)}>
@@ -497,8 +523,6 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
         </Modal>
       ) : null}
 
-
-      {<UnsavedPrompt app={app} />}
-    </div>
+    </PageShell>
   );
 }

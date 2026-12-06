@@ -31,71 +31,195 @@ body {
   position: relative;
   max-width: 1100px;
   margin: 0 auto;
-  padding: 64px 24px 88px;
+  padding: 16px 24px 48px;
   display: grid;
-  gap: 32px;
+  gap: 24px;
 }
 
-.header {
+.page-main {
   display: grid;
-  gap: 12px;
-  position: relative;
-  overflow: visible;
-  border-radius: 0;
-  border-start-end-radius: 50px;
-  border-end-start-radius: 50px;
-  corner-shape: bevel;
-  border: 1px solid rgba(106, 141, 208, 0.32);
-  background: linear-gradient(160deg, rgba(10, 20, 42, 0.95), rgba(7, 15, 31, 0.86));
-  padding: 25px 24px;
-  box-shadow: 0 28px 70px rgba(2, 5, 14, 0.55);
-}
-
-.header::before,
-.footer::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background-image:
-    radial-gradient(2px 2px at 12% 14%, rgba(255, 255, 255, 0.7), transparent 60%),
-    radial-gradient(1px 1px at 76% 30%, rgba(180, 214, 255, 0.75), transparent 60%),
-    radial-gradient(1px 1px at 54% 76%, rgba(255, 255, 255, 0.55), transparent 60%),
-    radial-gradient(2px 2px at 88% 66%, rgba(168, 198, 255, 0.65), transparent 60%);
-  opacity: 0.65;
-  animation: star-drift 34s linear infinite;
-}
-
-.header > *,
-.footer > * {
-  position: relative;
-  z-index: 1;
-}
-
-.header-row {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.header-title-stack {
-  display: grid;
-  gap: 8px;
+  gap: 24px;
   min-width: 0;
-  flex: 1;
 }
 
-header h1 {
-  margin: 8px 0 10px;
-  font-size: clamp(2.5rem, 5vw, 3.6rem);
+/* Site bar (chrome/SiteHeader.tsx): brand, builder sections, whisperspace.com and account menus. */
+.site-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px 20px;
+  padding: 10px 14px 10px 20px;
+  border: 1px solid rgba(106, 141, 208, 0.32);
+  border-radius: 16px;
+  background: linear-gradient(160deg, rgba(10, 20, 42, 0.95), rgba(7, 15, 31, 0.86));
+  box-shadow: 0 16px 40px rgba(2, 5, 14, 0.45);
+  /* Its menus open over the page, including sticky bars. */
+  z-index: 30;
+}
+
+.site-brand {
   font-family: "Unbounded", "Space Grotesk", sans-serif;
+  font-size: 0.8rem;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: #9ec4ff;
+  text-decoration: none;
+  white-space: nowrap;
 }
 
-header p {
+.site-sections {
+  display: flex;
+  gap: 4px;
+}
+
+.site-section {
+  padding: 7px 12px;
+  border-radius: 999px;
+  color: #b7c9e8;
+  text-decoration: none;
+  font-size: 0.92rem;
+  white-space: nowrap;
+}
+
+.site-section:hover {
+  color: #eef4ff;
+  background: rgba(37, 60, 110, 0.45);
+}
+
+.site-section[aria-current="page"] {
+  color: #f4f8ff;
+  background: rgba(37, 99, 235, 0.32);
+  box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.55);
+}
+
+.site-bar-end {
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+}
+
+button.site-bar-button {
+  padding: 7px 12px;
+  font-size: 0.88rem;
+}
+
+button.site-bar-button.current {
+  border-color: rgba(96, 165, 250, 0.7);
+}
+
+.site-bar-phone {
+  display: none;
+  margin-left: auto;
+}
+
+@media (max-width: 760px) {
+  .site-sections,
+  .site-bar-end {
+    display: none;
+  }
+
+  .site-bar-phone {
+    display: block;
+  }
+
+  .app {
+    padding: 12px 14px 40px;
+    gap: 18px;
+  }
+}
+
+/* Page header (ui/PageHeader.tsx): title, a line under it, the page's actions. */
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding: 4px 4px 0;
+}
+
+.page-header-text {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.page-header h1 {
   margin: 0;
-  font-size: 1rem;
+  font-family: "Unbounded", "Space Grotesk", sans-serif;
+  font-size: clamp(1.4rem, 3vw, 1.9rem);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.page-header-subtitle {
+  margin: 0;
+  color: #a6b8d8;
+}
+
+.page-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-left: auto;
+}
+
+.page-header.hero {
+  padding: 28px 4px 8px;
+}
+
+.page-header.hero h1 {
+  font-size: clamp(2.2rem, 6vw, 3.6rem);
+}
+
+.page-header .eyebrow {
+  margin: 0;
+}
+
+.menu-heading {
+  margin: 6px 10px 2px;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #8ea4cc;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-heading:first-child {
+  margin-top: 2px;
+}
+
+a.menu-item {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: #d5e4ff;
+  text-decoration: none;
+  font-size: 0.9rem;
+}
+
+a.menu-item:hover,
+a.menu-item:focus-visible {
+  background: rgba(37, 60, 110, 0.6);
+  outline: none;
+}
+
+a.menu-item.current {
+  color: #f4f8ff;
+  background: rgba(37, 99, 235, 0.25);
+}
+
+.builder-status {
+  display: grid;
+  gap: 10px;
+}
+
+.builder-status p {
+  margin: 0;
 }
 
 .eyebrow {
@@ -136,104 +260,6 @@ header p {
 .validation ul {
   margin: 8px 0 0;
   padding-left: 20px;
-}
-
-.header-actions {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.shared-nav-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 12px;
-}
-
-.shared-nav-link {
-  color: #9fb7de;
-  text-decoration: none;
-  font-size: 0.88rem;
-  padding: 6px 10px;
-  border-radius: 999px;
-  border: 1px solid rgba(104, 136, 194, 0.38);
-  background: rgba(10, 20, 40, 0.66);
-  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
-}
-
-.shared-nav-link:hover {
-  color: #e5f0ff;
-  border-color: rgba(150, 184, 247, 0.68);
-  background: rgba(18, 34, 62, 0.88);
-}
-
-.shared-nav-link.active {
-  color: #ffffff;
-  border-color: rgba(164, 200, 255, 0.9);
-  background: rgba(38, 74, 126, 0.94);
-}
-
-.shared-nav-link.cta {
-  color: #ffffff;
-  border-color: rgba(80, 141, 255, 0.85);
-  background: rgba(52, 118, 234, 0.92);
-}
-
-.auth-chip {
-  justify-content: flex-end;
-  position: relative;
-  overflow: visible;
-  align-self: flex-start;
-  margin-left: auto;
-  margin-top: -10px;
-}
-
-.account-block {
-  display: grid;
-  gap: 8px;
-  justify-items: end;
-}
-
-.account-links {
-  min-width: 220px;
-  border: none;
-  border-radius: 0;
-  padding: 0;
-  background: transparent;
-  display: grid;
-  gap: 6px;
-}
-
-.account-links button {
-  width: 100%;
-  justify-content: flex-start;
-  min-height: 40px;
-  padding: 10px 12px;
-}
-
-.account-menu-item {
-  min-height: 36px;
-  font-size: 0.92rem;
-  padding: 8px 10px;
-}
-
-.builder-title-actions {
-  display: inline-flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-top: 10px;
-}
-
-.builder-title-actions button {
-  min-height: 44px;
-  padding: 11px 16px;
-  font-size: 0.98rem;
-}
-
-/* Revert sits apart from Save so it isn't hit by mistake. */
-.builder-title-actions .builder-title-actions-end {
-  margin-left: 24px;
 }
 
 .steps {
@@ -611,17 +637,14 @@ button:disabled {
   cursor: not-allowed;
 }
 
+/* Site footer: one quiet line. */
 .footer {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  position: relative;
-  overflow: hidden;
-  border-radius: 18px;
-  border: 1px solid rgba(103, 131, 185, 0.35);
-  background: linear-gradient(170deg, rgba(6, 14, 28, 0.93), rgba(5, 11, 24, 0.86));
-  padding: 14px 18px;
+  padding: 0 4px;
+  font-size: 0.8rem;
 }
 
 .footer-info {
@@ -1448,7 +1471,6 @@ button:disabled {
   corner-shape: bevel;
 }
 
-.header,
 .card,
 .modal-card,
 .gear-card {
@@ -1624,15 +1646,6 @@ input:checked + .slider:before {
   padding: 7px 12px;
 }
 
-@media (max-width: 960px) {
-  .header-row {
-    flex-wrap: wrap;
-  }
-
-  .auth-chip {
-    margin-left: 0;
-  }
-}
 
 
 .credits-modal-card {
