@@ -1735,23 +1735,10 @@ input:checked + .slider:before {
 }
 
 .npc-steps,
-.npc-filters {
-  display: grid;
-  gap: 10px;
-  margin-bottom: 16px;
-}
-
 .npc-steps {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-
-.npc-filter-row {
-  display: grid;
-  grid-template-columns: minmax(180px, 1fr) 140px auto;
-  gap: 10px;
-  align-items: center;
 }
 
 .npc-editor-body {
@@ -1769,8 +1756,7 @@ input:checked + .slider:before {
 }
 
 @media (max-width: 860px) {
-  .npc-editor-body,
-  .npc-filter-row {
+  .npc-editor-body {
     grid-template-columns: 1fr;
   }
   .npc-editor-preview {
@@ -2092,16 +2078,67 @@ input:checked + .slider:before {
 }
 
 .npc-card {
-  width: 100%;
+  position: relative;
+  display: flex;
+  border-radius: 14px;
+  background: rgba(12, 22, 44, 0.75);
+  border: 1px solid rgba(96, 124, 180, 0.3);
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.npc-card:hover {
+  border-color: rgba(146, 179, 241, 0.7);
+}
+
+.npc-card.selected {
+  border-color: rgba(96, 165, 250, 0.95);
+  background: rgba(37, 99, 235, 0.2);
+}
+
+.npc-card-link {
+  flex: 1;
+  min-width: 0;
   display: flex;
   gap: 12px;
   align-items: center;
-  text-align: left;
-  border-radius: 14px;
   padding: 10px 12px;
-  background: rgba(12, 22, 44, 0.75);
-  border: 1px solid rgba(96, 124, 180, 0.3);
   color: inherit;
+  text-decoration: none;
+  border-radius: inherit;
+}
+
+.npc-card-link:focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: 2px;
+}
+
+/* The select box sits in the card's corner; it shows on hover, focus or once anything is selected. */
+input.npc-card-check {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 1;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  accent-color: #2563eb;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.npc-card:hover input.npc-card-check,
+input.npc-card-check:focus-visible,
+input.npc-card-check:checked,
+.npc-card-grid:has(input.npc-card-check:checked) input.npc-card-check {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  input.npc-card-check {
+    opacity: 1;
+  }
 }
 
 .npc-card-image {
@@ -2124,6 +2161,21 @@ input:checked + .slider:before {
   display: grid;
   gap: 4px;
   min-width: 0;
+  padding-right: 18px;
+}
+
+.npc-card-meta {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 0.9rem;
+}
+
+.npc-card-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 
 .npc-editor > .npc-error,
@@ -2539,28 +2591,6 @@ summary {
 }
 
 /* NPC lists */
-.npc-lists-row {
-  align-items: center;
-}
-.npc-list-count {
-  margin-left: 6px;
-  opacity: 0.7;
-  font-size: 0.85em;
-}
-.npc-list-banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 14px;
-  border: 1px solid rgba(122, 163, 234, 0.35);
-  border-radius: 8px;
-  background: rgba(15, 32, 60, 0.5);
-}
-.npc-list-banner p {
-  margin: 4px 0 0;
-}
 .npc-in-lists {
   align-items: center;
   margin: 8px 0 12px;
@@ -2589,51 +2619,323 @@ button.npc-list-chip:hover {
   flex: 1 1 200px;
 }
 
-/* Bestiary selection and bulk actions */
-.bulk-select-row {
-  align-items: center;
-  margin-bottom: 10px;
-}
-.npc-card.selectable {
-  position: relative;
-}
-.npc-card-check {
-  flex: 0 0 22px;
-  width: 22px;
-  height: 22px;
+/* Bestiary list page: views sidebar, header, one filter row, results/selection bar */
+.bestiary-layout {
   display: grid;
-  place-items: center;
-  border: 1px solid rgba(122, 163, 234, 0.6);
-  border-radius: 6px;
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+
+.bestiary-side {
+  position: sticky;
+  top: 16px;
+  display: grid;
+  gap: 4px;
+}
+
+.side-heading {
+  margin: 10px 0 2px;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #8ea4cc;
+}
+
+.side-heading:first-child {
+  margin-top: 0;
+}
+
+.side-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+
+button.side-item {
+  width: 100%;
+  justify-content: space-between;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border-color: transparent;
+  background: none;
+  color: #c3d3ee;
+  text-align: left;
+}
+
+button.side-item:hover {
+  transform: none;
+  background: rgba(37, 60, 110, 0.45);
+  border-color: transparent;
+}
+
+button.side-item.active {
+  background: rgba(37, 99, 235, 0.28);
+  color: #f4f8ff;
+  border-color: rgba(96, 165, 250, 0.55);
+}
+
+.side-item-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.side-item-count {
+  font-size: 0.8rem;
+  opacity: 0.65;
+}
+
+button.side-add {
+  color: #9ec2ff;
+}
+
+.side-note {
+  margin: 0;
   font-size: 0.85rem;
-  color: #fff;
 }
-.npc-card.selected {
-  border-color: rgba(96, 165, 250, 0.95);
-  background: rgba(37, 99, 235, 0.22);
+
+.bestiary-main {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+  align-content: start;
 }
-.npc-card.selected .npc-card-check {
-  background: #2563eb;
-  border-color: #2563eb;
+
+label.bestiary-picker {
+  display: none;
+  align-items: center;
+  gap: 10px;
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: 0.95rem;
 }
-.bulk-bar {
-  /* Above the cards; stays in view while scrolling a long list. */
+
+.bestiary-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.bestiary-title {
+  min-width: 0;
+}
+
+.bestiary-title h2 {
+  margin: 0;
+}
+
+.bestiary-title p {
+  margin: 4px 0 0;
+}
+
+.bestiary-head-actions {
+  gap: 8px;
+  align-items: center;
+  margin-left: auto;
+}
+
+.bestiary-filters {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) 170px 120px auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.bestiary-filters input,
+.bestiary-filters select {
+  padding: 8px 12px;
+  font-size: 0.95rem;
+}
+
+.bestiary-filters .npc-check {
+  white-space: nowrap;
+}
+
+.bestiary-filters .npc-check input {
+  width: auto;
+}
+
+.bestiary-results {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-height: 44px;
+  padding: 4px 4px 4px 12px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+}
+
+.bestiary-results input.select-all {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  accent-color: #2563eb;
+  cursor: pointer;
+}
+
+/* With a selection, the results line becomes the action bar and stays in view. */
+.bestiary-results.selecting {
   position: sticky;
   top: 8px;
   z-index: 5;
-  margin-bottom: 12px;
-  padding: 10px 14px;
-  border: 1px solid rgba(122, 163, 234, 0.55);
-  border-radius: 12px;
-  background: rgba(8, 16, 34, 0.96);
+  border-color: rgba(122, 163, 234, 0.55);
+  background: rgba(8, 16, 34, 0.97);
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
 }
-.bulk-bar-row {
-  align-items: center;
+
+.bestiary-results button {
+  padding: 7px 14px;
 }
-.bulk-bar p {
-  margin: 6px 0 0;
+
+.bulk-count {
+  font-weight: 600;
+  margin-right: 4px;
 }
+
+button.icon-button {
+  padding: 7px 11px;
+  line-height: 1;
+}
+
+.bestiary-results .bulk-clear {
+  margin-left: auto;
+}
+
+.bulk-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: -4px 0 0 12px;
+}
+
+.bestiary-empty {
+  margin: 8px 0;
+}
+
+/* Dropdown menu (ui/Menu.tsx) */
+.menu {
+  position: relative;
+  display: inline-flex;
+}
+
+.menu-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  z-index: 20;
+  min-width: 220px;
+  max-width: min(320px, 90vw);
+  display: grid;
+  gap: 2px;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid rgba(122, 163, 234, 0.5);
+  background: rgba(8, 16, 34, 0.98);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+
+.menu-start {
+  left: 0;
+}
+
+.menu-end {
+  right: 0;
+}
+
+.menu-up {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
+button.menu-item {
+  width: 100%;
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border-color: transparent;
+  background: none;
+  text-align: left;
+}
+
+button.menu-item:hover,
+button.menu-item:focus-visible {
+  transform: none;
+  background: rgba(37, 60, 110, 0.6);
+  border-color: transparent;
+  outline: none;
+}
+
+button.menu-item.danger {
+  color: #ffb4b4;
+}
+
+button.menu-item small {
+  font-size: 0.78rem;
+}
+
+@media (max-width: 860px) {
+  .bestiary-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bestiary-side {
+    display: none;
+  }
+
+  label.bestiary-picker {
+    display: flex;
+  }
+
+  .bestiary-filters {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .bestiary-filters input[type="search"],
+  .bestiary-filters .npc-check {
+    grid-column: 1 / -1;
+  }
+
+  /* On a phone the selection bar sits at the bottom of the screen, in thumb reach. */
+  .bestiary-results.selecting {
+    position: fixed;
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    top: auto;
+    padding: 8px;
+  }
+
+  /* Its menus open upwards, into the screen. */
+  .bestiary-results.selecting .menu {
+    position: static;
+  }
+
+  .bestiary-results.selecting .menu-list {
+    top: auto;
+    bottom: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    max-width: none;
+  }
+
+  .bestiary-results.selecting .bulk-count {
+    flex-basis: calc(100% - 60px);
+  }
+
+  .npc-list-page:has(.bestiary-results.selecting) {
+    padding-bottom: 120px;
+  }
+}
+
 .bulk-failures {
   margin: 0;
   padding-left: 18px;

@@ -24,7 +24,8 @@ import { NpcEditor } from "./NpcEditor";
 import { NpcStatBlock } from "./StatBlock";
 import { AiGenerateDialog } from "./AiGenerate";
 import { ListFormDialog, ListPickerDialog } from "./NpcLists";
-import { BulkActionBar } from "./BulkActions";
+import { BulkActions } from "./BulkActions";
+import { Menu } from "../ui/Menu";
 
 type BestiaryUser = { id: string; email: string; isAdmin?: boolean } | null;
 
@@ -51,12 +52,12 @@ function parseRoute(pathname: string): Route {
   return action === "edit" ? { kind: "edit", id: decodeURIComponent(id) } : { kind: "view", id: decodeURIComponent(id) };
 }
 
-const SCOPES: Array<{ id: NpcListScope; label: string; needsUser?: boolean; needsAdmin?: boolean }> = [
-  { id: "default", label: "Official + mine" },
-  { id: "official", label: "Official" },
-  { id: "public", label: "Community" },
-  { id: "mine", label: "Mine", needsUser: true },
-  { id: "all", label: "Everything (admin)", needsAdmin: true },
+const SCOPES: Array<{ id: NpcListScope; label: string; title: string; about: string; needsUser?: boolean; needsAdmin?: boolean }> = [
+  { id: "default", label: "Official + mine", title: "Bestiary", about: "Official NPCs and your own." },
+  { id: "official", label: "Official", title: "Official NPCs", about: "Published with the rules." },
+  { id: "public", label: "Community", title: "Community NPCs", about: "Shared by other players and GMs." },
+  { id: "mine", label: "Mine", title: "My NPCs", about: "Everything you've made or copied.", needsUser: true },
+  { id: "all", label: "Everything", title: "Every NPC", about: "Including other people's private NPCs (admin only).", needsAdmin: true },
 ];
 
 const VISIBILITY_BADGE: Record<string, string> = { official: "Official", public: "Public", private: "Private" };
@@ -128,6 +129,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
   }, [refreshLists]);
 
   const selectList = (id: string | null) => {
+    setSelected(new Set());
     setListId(id);
     const url = new URL(window.location.href);
     if (id) url.searchParams.set("list", id);
@@ -197,19 +199,34 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
   }, [items, typeFilter, tierFilter, whisperOnly, search]);
 
   // ---- selection (bulk actions) ------------------------------------------------
-  const [selecting, setSelecting] = useState(false);
+  // Only NPCs that are shown count as selected, so a filter can't hide what an action touches.
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const selectedItems = useMemo(() => items.filter((i) => selected.has(i.id)), [items, selected]);
-  const toggleSelected = (id: string) =>
+  const [bulkStatus, setBulkStatus] = useState("");
+  const selectedItems = useMemo(() => filtered.filter((i) => selected.has(i.id)), [filtered, selected]);
+  const lastToggled = useRef<number | null>(null);
+  /** Click a card's box; Shift+click selects (or clears) the whole run from the last one clicked. */
+  const toggleSelected = (index: number, shift: boolean) => {
+    const id = filtered[index]?.id;
+    if (!id) return;
+    const last = shift ? lastToggled.current : null;
+    const from = last === null ? index : Math.min(last, index);
+    const to = last === null ? index : Math.max(last, index);
     setSelected((prev) => {
       const next = new Set(prev);
-      if (!next.delete(id)) next.add(id);
+      const on = !prev.has(id);
+      for (const item of filtered.slice(from, to + 1)) {
+        if (on) next.add(item.id);
+        else next.delete(item.id);
+      }
       return next;
     });
-  const stopSelecting = () => {
-    setSelecting(false);
-    setSelected(new Set());
+    lastToggled.current = index;
   };
+  const clearSelection = () => {
+    setSelected(new Set());
+    lastToggled.current = null;
+  };
+  const allShownSelected = filtered.length > 0 && selectedItems.length === filtered.length;
 
   const [aiOpen, setAiOpen] = useState(false);
   const familySizes = useMemo(() => {
@@ -412,35 +429,240 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
     );
   }
 
+  const scopes = SCOPES.filter((sc) => (!sc.needsUser || user) && (!sc.needsAdmin || user?.isAdmin));
+  const scopeInfo = SCOPES.find((sc) => sc.id === effectiveScope) ?? SCOPES[0];
+  const showScope = (id: NpcListScope) => {
+    selectList(null);
+    setScope(id);
+  };
+  const newNpc = () => {
+    if (!user) return onRequestLogin();
+    newNpcList.current = activeListId;
+    void go(`${BESTIARY_PATH}/new`);
+  };
+  const filtersOn = typeFilter !== "all" || tierFilter !== "all" || whisperOnly || search.trim() !== "";
+  const clearFilters = () => {
+    setTypeFilter("all");
+    setTierFilter("all");
+    setWhisperOnly(false);
+    setSearch("");
+  };
+  const total = activeList ? activeList.count : items.length;
+  const countText = filtersOn ? `${filtered.length} of ${plural(total, "NPC")}` : plural(filtered.length, "NPC");
+
   return (
     <section className="card cut-corner-padded npc-list-page">
-      <div className="npc-editor-head">
-        <div>
-          <h2>Bestiary</h2>
-          <p className="muted">Enemies, creatures and other NPCs, built with the rules' NPC stat blocks.</p>
-        </div>
-        <div className="inline wrap">
+      <div className="bestiary-layout">
+        <nav className="bestiary-side" aria-label="Bestiary views">
+          <p className="side-heading">Browse</p>
+          <ul className="side-list">
+            {scopes.map((sc) => (
+              <li key={sc.id}>
+                <button type="button" className={`side-item${!activeListId && effectiveScope === sc.id ? " active" : ""}`}
+                  aria-current={!activeListId && effectiveScope === sc.id ? "page" : undefined} onClick={() => showScope(sc.id)}>
+                  {sc.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="side-heading">My lists</p>
           {user ? (
-            <button type="button" className={selecting ? "primary" : "ghost"} aria-pressed={selecting} onClick={() => (selecting ? stopSelecting() : setSelecting(true))}>
-              {selecting ? "Done selecting" : "Select"}
-            </button>
+            <ul className="side-list">
+              {lists.map((l) => (
+                <li key={l.id}>
+                  <button type="button" className={`side-item${activeListId === l.id ? " active" : ""}`}
+                    aria-current={activeListId === l.id ? "page" : undefined} onClick={() => selectList(l.id)}>
+                    <span className="side-item-name">{l.name}</span>
+                    <span className="side-item-count">{l.count}</span>
+                  </button>
+                </li>
+              ))}
+              <li>
+                <button type="button" className="side-item side-add" onClick={() => setListForm({ mode: "new" })}>+ New list</button>
+              </li>
+            </ul>
+          ) : (
+            <p className="muted side-note">Log in to group NPCs into lists, one per campaign or location, say.</p>
+          )}
+        </nav>
+
+        <div className="bestiary-main">
+          <label className="bestiary-picker">
+            <span className="muted">Showing</span>
+            <select
+              value={activeListId ? `list:${activeListId}` : `scope:${effectiveScope}`}
+              onChange={(e) => {
+                const [kind, id] = e.target.value.split(/:(.*)/s);
+                if (kind === "new") setListForm({ mode: "new" });
+                else if (kind === "list") selectList(id);
+                else showScope(id as NpcListScope);
+              }}
+            >
+              <optgroup label="Browse">
+                {scopes.map((sc) => <option key={sc.id} value={`scope:${sc.id}`}>{sc.label}</option>)}
+              </optgroup>
+              {user ? (
+                <optgroup label="My lists">
+                  {lists.map((l) => <option key={l.id} value={`list:${l.id}`}>{l.name} ({l.count})</option>)}
+                  <option value="new:">+ New list…</option>
+                </optgroup>
+              ) : null}
+            </select>
+          </label>
+
+          <div className="bestiary-head">
+            <div className="bestiary-title">
+              <h2>{activeList ? activeList.name : scopeInfo.title}</h2>
+              {activeList ? (
+                activeList.description ? <p className="muted">{activeList.description}</p> : null
+              ) : (
+                <p className="muted">{scopeInfo.about}</p>
+              )}
+            </div>
+            <div className="inline bestiary-head-actions">
+              {activeList ? (
+                <Menu
+                  label="⋯"
+                  ariaLabel="List options"
+                  buttonClassName="ghost icon-button"
+                  align="end"
+                  items={[
+                    { label: "Rename list", onSelect: () => setListForm({ mode: "rename", list: activeList }) },
+                    { label: "Delete list", hint: "Its NPCs stay in your bestiary", danger: true, onSelect: () => void deleteList(activeList) },
+                  ]}
+                />
+              ) : null}
+              {user?.isAdmin ? (
+                <Menu
+                  label="New NPC ▾"
+                  buttonClassName="primary"
+                  align="end"
+                  items={[
+                    { label: "Blank NPC", hint: activeList ? `Joins ${activeList.name}` : "Fill in the stat block yourself", onSelect: newNpc },
+                    { label: "Generate with AI…", hint: "Describe NPCs; the AI drafts them", onSelect: () => setAiOpen(true) },
+                  ]}
+                />
+              ) : (
+                <button type="button" className="primary" onClick={newNpc}>New NPC</button>
+              )}
+            </div>
+          </div>
+
+          <div className="bestiary-filters">
+            <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name or faction" aria-label="Search by name or faction" />
+            <select aria-label="Type" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as NpcType | "all")}>
+              <option value="all">All types</option>
+              {NPC_TYPES.map((t) => <option key={t} value={t}>{NPC_TYPE_LABELS[t]}</option>)}
+            </select>
+            <select aria-label="Tier" value={tierFilter} onChange={(e) => setTierFilter(e.target.value === "all" ? "all" : Number(e.target.value))}>
+              <option value="all">All tiers</option>
+              {NPC_TIERS.map((t) => <option key={t} value={t}>Tier {t}</option>)}
+            </select>
+            <label className="npc-check">
+              <input type="checkbox" checked={whisperOnly} onChange={(e) => setWhisperOnly(e.target.checked)} />
+              Whisper-Touched
+            </label>
+          </div>
+
+          <div className={`bestiary-results${selectedItems.length ? " selecting" : ""}`} role="region" aria-label={selectedItems.length ? "Selected NPCs" : "Results"}>
+            {user && filtered.length ? (
+              <input
+                type="checkbox"
+                className="select-all"
+                aria-label={allShownSelected ? "Clear selection" : `Select all ${filtered.length} shown`}
+                title={allShownSelected ? "Clear selection" : "Select all shown"}
+                checked={allShownSelected}
+                ref={(el) => {
+                  if (el) el.indeterminate = selectedItems.length > 0 && !allShownSelected;
+                }}
+                onChange={() => (allShownSelected ? clearSelection() : setSelected(new Set(filtered.map((i) => i.id))))}
+              />
+            ) : null}
+            {selectedItems.length && user ? (
+              <BulkActions
+                client={client}
+                selected={selectedItems}
+                isAdmin={Boolean(user.isAdmin)}
+                lists={lists}
+                activeList={activeList}
+                onChanged={() => { void refreshList(); void refreshLists(); }}
+                onClear={clearSelection}
+                onStatus={setBulkStatus}
+              />
+            ) : (
+              <>
+                <span className="muted">{loading && !items.length ? "Loading…" : countText}</span>
+                {filtersOn ? <button type="button" className="link-button" onClick={clearFilters}>Clear filters</button> : null}
+              </>
+            )}
+          </div>
+          {bulkStatus ? (
+            <p className="bulk-status muted" aria-live="polite">
+              {bulkStatus}
+              <button type="button" className="link-button" onClick={() => setBulkStatus("")}>Dismiss</button>
+            </p>
           ) : null}
-          {user?.isAdmin ? (
-            <button type="button" className="ghost" onClick={() => setAiOpen(true)}>Generate with AI</button>
-          ) : null}
-          <button
-            type="button"
-            className="primary"
-            onClick={() => {
-              if (!user) return onRequestLogin();
-              newNpcList.current = activeListId;
-              void go(`${BESTIARY_PATH}/new`);
-            }}
-          >
-            New NPC
-          </button>
+
+          {listError && <p className="npc-error">{listError}</p>}
+          {!loading && !listError && filtered.length === 0 && (
+            <p className="muted bestiary-empty">
+              {items.length === 0
+                ? activeListId
+                  ? "This list is empty. Tick NPCs in another view and use Add to list, or make a New NPC while this list is open."
+                  : effectiveScope === "official" || (effectiveScope === "default" && !user)
+                  ? "No official NPCs have been published yet."
+                  : "No NPCs here yet."
+                : "No NPCs match these filters."}
+            </p>
+          )}
+          <ul className="npc-card-grid">
+            {filtered.map((item, index) => {
+              const isSelected = selected.has(item.id);
+              const family = familyOf(item.tags);
+              const familySize = family ? familySizes.get(family) ?? 0 : 0;
+              const href = `${BESTIARY_PATH}/${encodeURIComponent(item.id)}`;
+              return (
+                <li key={item.id} className={`npc-card${isSelected ? " selected" : ""}`}>
+                  {user ? (
+                    <input
+                      type="checkbox"
+                      className="npc-card-check"
+                      aria-label={`Select ${item.name}`}
+                      checked={isSelected}
+                      onChange={() => undefined}
+                      onClick={(e) => toggleSelected(index, e.shiftKey)}
+                    />
+                  ) : null}
+                  <a
+                    className="npc-card-link"
+                    href={href}
+                    onClick={(e) => {
+                      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                      e.preventDefault();
+                      void go(href);
+                    }}
+                  >
+                    {item.images.token || item.images.portrait ? (
+                      <img src={item.images.token || item.images.portrait} alt="" className="npc-card-image" />
+                    ) : (
+                      <span className="npc-card-image placeholder" aria-hidden="true">{item.name.slice(0, 1).toUpperCase() || "?"}</span>
+                    )}
+                    <span className="npc-card-text">
+                      <strong>{item.name}</strong>
+                      <span className="muted npc-card-meta">
+                        Tier {item.tier} · {NPC_TYPE_LABELS[item.type]}
+                        {item.faction ? ` · ${item.faction}` : ""}
+                      </span>
+                      <CardChips item={item} familySize={familySize} />
+                    </span>
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
         </div>
       </div>
+
       {aiOpen ? (
         <AiGenerateDialog
           client={client}
@@ -452,63 +674,6 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
           onOpen={(id) => { setAiOpen(false); go(`${BESTIARY_PATH}/${encodeURIComponent(id)}`); }}
         />
       ) : null}
-
-      <div className="npc-filters">
-        <div className="inline wrap">
-          {SCOPES.filter((s) => (!s.needsUser || user) && (!s.needsAdmin || user?.isAdmin)).map((s) => (
-            <button key={s.id} type="button" className={!activeListId && effectiveScope === s.id ? "primary" : "ghost"} onClick={() => { selectList(null); setScope(s.id); }}>
-              {s.label}
-            </button>
-          ))}
-        </div>
-        {user ? (
-          <div className="inline wrap npc-lists-row">
-            <span className="muted">Lists:</span>
-            {lists.map((l) => (
-              <button key={l.id} type="button" className={activeListId === l.id ? "primary" : "ghost"} aria-pressed={activeListId === l.id}
-                onClick={() => selectList(activeListId === l.id ? null : l.id)}>
-                {l.name} <span className="npc-list-count">{l.count}</span>
-              </button>
-            ))}
-            <button type="button" className="ghost" onClick={() => setListForm({ mode: "new" })}>+ New list</button>
-          </div>
-        ) : null}
-        {activeList ? (
-          <div className="npc-list-banner">
-            <div>
-              <strong>{activeList.name}</strong>
-              <span className="muted"> · {activeList.count} NPC{activeList.count === 1 ? "" : "s"}</span>
-              {activeList.description ? <p className="muted">{activeList.description}</p> : null}
-            </div>
-            <div className="inline wrap">
-              <button type="button" className="ghost" onClick={() => setListForm({ mode: "rename", list: activeList })}>Rename</button>
-              <button type="button" className="ghost danger" onClick={() => void deleteList(activeList)}>Delete list</button>
-            </div>
-          </div>
-        ) : null}
-        <div className="inline wrap">
-          <button type="button" className={typeFilter === "all" ? "primary" : "ghost"} onClick={() => setTypeFilter("all")}>
-            All types
-          </button>
-          {NPC_TYPES.map((t) => (
-            <button key={t} type="button" className={typeFilter === t ? "primary" : "ghost"} onClick={() => setTypeFilter(t)}>
-              {NPC_TYPE_LABELS[t]}
-            </button>
-          ))}
-        </div>
-        <div className="npc-filter-row">
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name or faction" />
-          <select value={tierFilter} onChange={(e) => setTierFilter(e.target.value === "all" ? "all" : Number(e.target.value))}>
-            <option value="all">All tiers</option>
-            {NPC_TIERS.map((t) => <option key={t} value={t}>Tier {t}</option>)}
-          </select>
-          <label className="npc-check">
-            <input type="checkbox" checked={whisperOnly} onChange={(e) => setWhisperOnly(e.target.checked)} />
-            Whisper-Touched only
-          </label>
-        </div>
-      </div>
-
       {listForm ? (
         <ListFormDialog
           title={listForm.mode === "new" ? "New list" : "Rename list"}
@@ -527,74 +692,27 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
           }}
         />
       ) : null}
-
-      {listError && <p className="npc-error">{listError}</p>}
-      {loading && items.length === 0 && <p className="muted">Loading…</p>}
-      {!loading && !listError && filtered.length === 0 && (
-        <p className="muted">
-          {items.length === 0
-            ? activeListId
-              ? "This list is empty. Open an NPC and use Lists to add it, or make a New NPC while the list is selected."
-              : effectiveScope === "official" || (effectiveScope === "default" && !user)
-              ? "No official NPCs have been published yet."
-              : "No NPCs here yet."
-            : "No NPCs match these filters."}
-        </p>
-      )}
-      {selecting ? (
-        <div className="inline wrap bulk-select-row">
-          <span className="muted">Click NPCs to select them.</span>
-          <button type="button" className="ghost" onClick={() => setSelected(new Set(filtered.map((i) => i.id)))}>
-            Select all shown ({filtered.length})
-          </button>
-          {selected.size ? <button type="button" className="ghost" onClick={() => setSelected(new Set())}>Select none</button> : null}
-        </div>
-      ) : null}
-      {selecting && selectedItems.length ? (
-        <BulkActionBar
-          client={client}
-          selected={selectedItems}
-          isAdmin={Boolean(user?.isAdmin)}
-          lists={lists}
-          activeList={activeList}
-          onChanged={() => { void refreshList(); void refreshLists(); }}
-          onClear={() => setSelected(new Set())}
-        />
-      ) : null}
-      <ul className="npc-card-grid">
-        {filtered.map((item) => (
-          <li key={item.id}>
-            <button
-              type="button"
-              className={`npc-card${selecting ? " selectable" : ""}${selected.has(item.id) ? " selected" : ""}`}
-              aria-pressed={selecting ? selected.has(item.id) : undefined}
-              onClick={() => (selecting ? toggleSelected(item.id) : go(`${BESTIARY_PATH}/${encodeURIComponent(item.id)}`))}
-            >
-              {selecting ? <span className="npc-card-check" aria-hidden="true">{selected.has(item.id) ? "✓" : ""}</span> : null}
-              {item.images.token || item.images.portrait ? (
-                <img src={item.images.token || item.images.portrait} alt="" className="npc-card-image" />
-              ) : (
-                <span className="npc-card-image placeholder">{item.name.slice(0, 1).toUpperCase() || "?"}</span>
-              )}
-              <span className="npc-card-text">
-                <strong>{item.name}</strong>
-                <span className="muted">
-                  Tier {item.tier} · {NPC_TYPE_LABELS[item.type]}
-                  {item.faction ? ` · ${item.faction}` : ""}
-                </span>
-                <span className="inline wrap">
-                  <span className="tag-chip">{item.owned && item.visibility !== "official" ? `Mine · ${VISIBILITY_BADGE[item.visibility]}` : VISIBILITY_BADGE[item.visibility]}</span>
-                  {item.whisperTouched && <span className="tag-chip npc-whisper-chip">Whisper-Touched</span>}
-                  {item.tags?.includes(NPC_AI_DRAFT_TAG) && <span className="tag-chip npc-ai-chip">AI draft</span>}
-                  {familyOf(item.tags) && (familySizes.get(familyOf(item.tags)!) ?? 0) > 1 && (
-                    <span className="tag-chip">Family of {familySizes.get(familyOf(item.tags)!)}</span>
-                  )}
-                </span>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
     </section>
   );
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** The few labels worth a glance: who it belongs to (when not simply yours and private), and flags. */
+function CardChips({ item, familySize }: { item: NpcSummary; familySize: number }) {
+  const owner =
+    item.visibility === "official"
+      ? { label: "Official", title: "Published with the rules" }
+      : !item.owned
+        ? { label: "Community", title: "Shared by someone else" }
+        : item.visibility === "public"
+          ? { label: "Public", title: "Yours, shared in Community" }
+          : null;
+  const chips = [
+    owner && <span key="o" className="tag-chip" title={owner.title}>{owner.label}</span>,
+    item.whisperTouched && <span key="w" className="tag-chip npc-whisper-chip">Whisper-Touched</span>,
+    item.tags?.includes(NPC_AI_DRAFT_TAG) && <span key="a" className="tag-chip npc-ai-chip" title="AI-written; not yet checked">AI draft</span>,
+    familySize > 1 && <span key="f" className="tag-chip" title="Generated together as tiers of one NPC">Family of {familySize}</span>,
+  ].filter(Boolean);
+  return chips.length ? <span className="npc-card-chips">{chips}</span> : null;
 }

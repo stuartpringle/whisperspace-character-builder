@@ -2,6 +2,7 @@ import { useState } from "react";
 import { NPC_AI_DRAFT_TAG, buildNpcImagePrompt, type NpcSummary } from "@whisperspace/sdk";
 import type { NpcList } from "@whisperspace/sdk/platform-client";
 import { alertDialog, confirmDialog } from "../ui/dialogs";
+import { Menu } from "../ui/Menu";
 import { Modal } from "../ui/Modal";
 import { csrfToken, describeNpcError, type PlatformClient } from "./client";
 import { NPC_LIST_NAME_MAX } from "./NpcLists";
@@ -20,6 +21,8 @@ type Props = {
   /** After an action: refresh the bestiary (and lists). */
   onChanged: () => void;
   onClear: () => void;
+  /** What the last action did, shown by the page (it outlives the selection). */
+  onStatus: (message: string) => void;
 };
 
 type Failure = { name: string; error: string };
@@ -44,9 +47,8 @@ async function eachNpc(
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-export function BulkActionBar({ client, selected, isAdmin, lists, activeList, onChanged, onClear }: Props) {
+export function BulkActions({ client, selected, isAdmin, lists, activeList, onChanged, onClear, onStatus }: Props) {
   const [busy, setBusy] = useState("");
-  const [status, setStatus] = useState("");
   const [listPicker, setListPicker] = useState(false);
 
   const deletable = selected.filter((n) => n.editable && (n.visibility !== "official" || isAdmin));
@@ -58,10 +60,10 @@ export function BulkActionBar({ client, selected, isAdmin, lists, activeList, on
   /** Runs an action, then reports: a short line when all went well, a dialog listing failures. */
   const act = async (label: string, work: () => Promise<{ message: string; failures?: Failure[] }>) => {
     setBusy(label);
-    setStatus("");
+    onStatus("");
     try {
       const { message, failures = [] } = await work();
-      setStatus(message);
+      onStatus(message);
       if (failures.length) {
         await alertDialog({
           title: `${plural(failures.length, "NPC")} not changed`,
@@ -162,39 +164,38 @@ export function BulkActionBar({ client, selected, isAdmin, lists, activeList, on
   };
 
   const disabled = Boolean(busy);
+  /** "(n)" only when the action touches fewer than all the selected NPCs. */
+  const of = (n: number) => (n === selected.length ? "" : ` (${n})`);
   return (
-    <div className="bulk-bar" role="region" aria-label="Bulk actions">
-      <div className="inline wrap bulk-bar-row">
-        <strong>{selected.length} selected</strong>
-        <button type="button" className="ghost" disabled={disabled} onClick={() => setListPicker(true)}>Add to list…</button>
-        {activeList ? (
-          <button type="button" className="ghost" disabled={disabled} onClick={() => void removeFromList(activeList)}>
-            Remove from {activeList.name}
-          </button>
-        ) : null}
-        {notOwned.length ? (
-          <button type="button" className="ghost" disabled={disabled} onClick={() => void copy()}>Copy to my NPCs ({notOwned.length})</button>
-        ) : null}
-        {ownedShared.some((n) => n.visibility !== "public") ? (
-          <button type="button" className="ghost" disabled={disabled} onClick={() => void setVisibility("public")}>Make public</button>
-        ) : null}
-        {ownedShared.some((n) => n.visibility !== "private") ? (
-          <button type="button" className="ghost" disabled={disabled} onClick={() => void setVisibility("private")}>Make private</button>
-        ) : null}
-        {drafts.length ? (
-          <button type="button" className="ghost" disabled={disabled} onClick={() => void markChecked()}>Mark checked ({drafts.length})</button>
-        ) : null}
-        {isAdmin && missingPictures.length ? (
-          <button type="button" className="ghost" disabled={disabled} onClick={() => void drawMissing()}>
-            Draw missing pictures ({missingPictures.length})
-          </button>
-        ) : null}
-        {deletable.length ? (
-          <button type="button" className="ghost danger" disabled={disabled} onClick={() => void remove()}>Delete ({deletable.length})</button>
-        ) : null}
-        <button type="button" className="ghost" disabled={disabled} onClick={onClear}>Clear selection</button>
-      </div>
-      {busy ? <p className="muted" aria-live="polite">Working…</p> : status ? <p className="muted" aria-live="polite">{status}</p> : null}
+    <>
+      <span className="bulk-count">{busy ? "Working…" : `${selected.length} selected`}</span>
+      <button type="button" className="ghost" disabled={disabled} onClick={() => setListPicker(true)}>Add to list…</button>
+      {activeList ? (
+        <button type="button" className="ghost" disabled={disabled} onClick={() => void removeFromList(activeList)}>
+          Remove from list
+        </button>
+      ) : null}
+      {deletable.length ? (
+        <button type="button" className="ghost danger" disabled={disabled} onClick={() => void remove()}>Delete{of(deletable.length)}</button>
+      ) : null}
+      <Menu
+        label="More ▾"
+        disabled={disabled}
+        items={[
+          notOwned.length > 0 && { label: `Copy to my NPCs${of(notOwned.length)}`, hint: "Your own editable copies", onSelect: () => void copy() },
+          ownedShared.some((n) => n.visibility !== "public") && { label: "Make public", hint: "Share in Community", onSelect: () => void setVisibility("public") },
+          ownedShared.some((n) => n.visibility !== "private") && { label: "Make private", hint: "Only you can see them", onSelect: () => void setVisibility("private") },
+          drafts.length > 0 && { label: `Mark checked${of(drafts.length)}`, hint: "Clears the AI draft label", onSelect: () => void markChecked() },
+          isAdmin && missingPictures.length > 0 && {
+            label: `Draw missing pictures${of(missingPictures.length)}`,
+            hint: "About a minute per picture",
+            onSelect: () => void drawMissing(),
+          },
+        ]}
+      />
+      <button type="button" className="ghost icon-button bulk-clear" disabled={disabled} onClick={onClear} aria-label="Clear selection" title="Clear selection">
+        ✕
+      </button>
       {listPicker ? (
         <BulkListDialog
           client={client}
@@ -207,7 +208,7 @@ export function BulkActionBar({ client, selected, isAdmin, lists, activeList, on
           }}
         />
       ) : null}
-    </div>
+    </>
   );
 }
 
