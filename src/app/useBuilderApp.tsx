@@ -174,6 +174,12 @@ export function useBuilderApp() {
   const deriveHandledManualTick = useRef<number>(0);
   const previousUserRef = useRef<AuthUser | null>(null);
   const activeSessionUserIdRef = useRef<string | null>(null);
+  // Before useCharacterList: its effects read this ref, and effects run in declaration order, so
+  // updating it in a later effect made the first list load after login see no user and skip.
+  useEffect(() => {
+    activeSessionUserIdRef.current = user?.id ?? null;
+  }, [user?.id]);
+
   const {
     addCharacterGroup,
     availableCharacterGroups,
@@ -1144,10 +1150,6 @@ export function useBuilderApp() {
       active = false;
     };
   }, [page, user, viewId]);
-
-  useEffect(() => {
-    activeSessionUserIdRef.current = user?.id ?? null;
-  }, [user]);
 
   useEffect(() => {
     const previousUser = previousUserRef.current;

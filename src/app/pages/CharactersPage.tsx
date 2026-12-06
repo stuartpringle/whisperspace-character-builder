@@ -7,6 +7,7 @@ import { type CharacterSortKey, type CharacterSummaryEntry } from "../../app/con
 import { activeArmour } from "../../model/armour";
 import type { BuilderApp } from "../useBuilderApp";
 import { confirmDialog } from "../../ui/dialogs";
+import { Menu, type MenuHeading, type MenuItem } from "../../ui/Menu";
 
 /** My Characters: cloud characters (table or groups) and characters saved on this device. */
 export function CharactersPage({ app }: { app: BuilderApp }) {
@@ -67,27 +68,34 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
 
 
 
-  const CHARACTER_COLUMNS: Array<[string, CharacterSortKey]> = [
+  const CHARACTER_COLUMNS: Array<[string, CharacterSortKey, string?]> = [
     ["Name", "name"],
-    ["Last Saved", "updatedAt"],
-    ["Skill Points", "skillPoints"],
-    ["Phys", "phys"],
-    ["Ref", "ref"],
-    ["Soc", "soc"],
-    ["Ment", "ment"],
+    ["Last saved", "updatedAt"],
+    ["Pts", "skillPoints", "Skill points"],
+    ["Phy", "phys", "Physique"],
+    ["Ref", "ref", "Reflex"],
+    ["Soc", "soc", "Social"],
+    ["Men", "ment", "Mental"],
     ["Weapon", "weapon"],
     ["Armour", "armour"],
   ];
   const renderCharacterTableHead = () => (
     <div className="character-table-head">
-      {CHARACTER_COLUMNS.map(([label, key]) => (
-        <button key={key} className="ghost" onClick={() => toggleSort(key)}>
+      {CHARACTER_COLUMNS.map(([label, key, full]) => (
+        <button key={key} type="button" className="sort-button" title={full ? `Sort by ${full.toLowerCase()}` : `Sort by ${label.toLowerCase()}`} onClick={() => toggleSort(key)}>
           {sortHeaderLabel(label, key)}
         </button>
       ))}
-      <span>Actions</span>
+      <span aria-hidden="true" />
     </div>
   );
+  /** "Dec 5, 11:15 PM"; the year only when it isn't this year. */
+  const savedAt = (iso?: string) => {
+    if (!iso) return "-";
+    const date = new Date(iso);
+    const thisYear = date.getFullYear() === new Date().getFullYear();
+    return date.toLocaleString(undefined, { month: "short", day: "numeric", ...(thisYear ? {} : { year: "numeric" }), hour: "numeric", minute: "2-digit" });
+  };
 
   const renderCharacterRow = (entry: CharacterSummaryEntry) => {
     const full = characterSheetsById[entry.id];
@@ -107,111 +115,91 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
         }}
         onDragEnd={() => setDraggedCharacterId(null)}
       >
-        <a className="character-name-link" href={shareUrl}>
-          {entry.name || "Unnamed Character"}
-        </a>
-        <span data-label="Last saved">{entry.updatedAt ? new Date(entry.updatedAt).toLocaleString() : "-"}</span>
-        <span className="num" data-label="Skill points">{full?.skillPoints ?? 0}</span>
-        <span className="num" data-label="Phys">{full?.attributes?.phys ?? 0}</span>
-        <span className="num" data-label="Ref">{full?.attributes?.ref ?? 0}</span>
-        <span className="num" data-label="Soc">{full?.attributes?.soc ?? 0}</span>
-        <span className="num" data-label="Ment">{full?.attributes?.ment ?? 0}</span>
-        <span data-label="Weapon">{full?.weapons?.[0]?.name ?? "-"}</span>
-        <span data-label="Armour">{(full ? activeArmour(full)?.name : undefined) ?? "-"}</span>
-        <div className="inline character-row-actions">
-          <div className="character-row-groups">
-            {availableCharacterGroups.length > 0 ? (
-              <select
-                aria-label={`Group for ${entry.name || "Unnamed Character"}`}
-                value={rowTags[0] ?? ""}
-                onChange={(e) => setCharacterGroup(entry.id, e.target.value)}
-              >
-                <option value="">Ungrouped</option>
-                {availableCharacterGroups.map((group) => (
-                  <option key={group} value={group}>
-                    {group}
-                  </option>
-                ))}
-              </select>
-            ) : null}
-          </div>
-          <div className="switch-wrap visibility-toggle" aria-label="Character visibility">
-            <label className="switch">
-              <input
-                type="checkbox"
-                checked={rowVisibility === "public"}
-                onChange={() =>
-                  void toggleCharacterVisibility({
-                    id: entry.id,
-                    visibility: rowVisibility,
-                    name: entry.name || "Unnamed Character",
-                  })
-                }
-                disabled={visibilitySaving}
-              />
-              <span className="slider round" />
-            </label>
-            <span className="mode-active visibility-state">
-              {visibilitySaving ? "Saving..." : rowVisibility === "public" ? "Public" : "Private"}
-            </span>
-          </div>
-          <span className="copy-link-wrap">
-            <button
-              className="ghost"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard?.writeText(shareUrl);
-                  setCopiedCharacterId(entry.id);
-                  window.setTimeout(() => setCopiedCharacterId((current) => (current === entry.id ? null : current)), 1400);
-                } catch {
-                  setCharacterListError("Failed to copy link");
-                }
-              }}
-            >
-              {"Copy\u00A0Link"}
-            </button>
-            {copiedCharacterId === entry.id ? <span className="copy-link-tooltip">Copied</span> : null}
-          </span>
+        <span className="character-name-cell">
+          <a className="character-name-link" href={shareUrl} title="Open the character sheet">
+            {entry.name || "Unnamed Character"}
+          </a>
+          {visibilitySaving ? <span className="tag-chip">Saving…</span> : rowVisibility === "public" ? <span className="tag-chip" title="Anyone with the link can view it">Public</span> : null}
+          {rowTags[0] && effectiveListViewMode !== "grouped" ? <span className="tag-chip" title="Group">{rowTags[0]}</span> : null}
+          {copiedCharacterId === entry.id ? <span className="muted character-copied" role="status">Link copied</span> : null}
+        </span>
+        <span className="character-row-stats">
+          <span data-label="Saved" title={entry.updatedAt ? new Date(entry.updatedAt).toLocaleString() : undefined}>{savedAt(entry.updatedAt)}</span>
+          <span className="num" data-label="Pts">{full?.skillPoints ?? 0}</span>
+          <span className="num" data-label="Phy">{full?.attributes?.phys ?? 0}</span>
+          <span className="num" data-label="Ref">{full?.attributes?.ref ?? 0}</span>
+          <span className="num" data-label="Soc">{full?.attributes?.soc ?? 0}</span>
+          <span className="num" data-label="Men">{full?.attributes?.ment ?? 0}</span>
+          <span data-label="Weapon">{full?.weapons?.[0]?.name ?? "-"}</span>
+          <span data-label="Armour">{(full ? activeArmour(full)?.name : undefined) ?? "-"}</span>
+        </span>
+        <span className="character-row-actions">
           <button
+            type="button"
             className="ghost"
-            onClick={() =>
-              beginEditorAction({
-                type: "edit",
-                id: entry.id,
-                name: entry.name || "Unnamed Character",
-              })
-            }
+            onClick={() => beginEditorAction({ type: "edit", id: entry.id, name: entry.name || "Unnamed Character" })}
           >
             Edit
           </button>
-          <button
-            className="ghost"
+          <Menu
+            label="⋯"
+            ariaLabel={`More for ${entry.name || "Unnamed Character"}`}
+            buttonClassName="ghost icon-button"
+            align="end"
             disabled={duplicatingCharacterId === entry.id}
-            onClick={() => void duplicateCharacter(entry.id)}
-          >
-            {duplicatingCharacterId === entry.id ? "Copying…" : "Duplicate"}
-          </button>
-          <button
-            className="ghost danger"
-            onClick={async () => {
-              const ok = await confirmDialog({
-                title: `Delete ${entry.name || "this character"}?`,
-                message: "This can't be undone.",
-                confirmLabel: "Delete",
+            items={[
+              { label: "Open sheet", href: shareUrl },
+              {
+                label: "Copy link",
+                hint: rowVisibility === "public" ? "Anyone with the link can view it" : "Private: only you can open it",
+                onSelect: async () => {
+                  try {
+                    await navigator.clipboard?.writeText(shareUrl);
+                    setCopiedCharacterId(entry.id);
+                    window.setTimeout(() => setCopiedCharacterId((current) => (current === entry.id ? null : current)), 1800);
+                  } catch {
+                    setCharacterListError("Failed to copy link");
+                  }
+                },
+              },
+              { label: "Duplicate", onSelect: () => void duplicateCharacter(entry.id) },
+              {
+                label: rowVisibility === "public" ? "Make private" : "Make public",
+                hint: rowVisibility === "public" ? "Only you can open it" : "Anyone with the link can view it",
+                disabled: visibilitySaving,
+                onSelect: () => void toggleCharacterVisibility({ id: entry.id, visibility: rowVisibility, name: entry.name || "Unnamed Character" }),
+              },
+              ...(availableCharacterGroups.length
+                ? ([
+                    { heading: "Group" },
+                    ...["", ...availableCharacterGroups].map((group) => ({
+                      label: `${(rowTags[0] ?? "") === group ? "✓ " : ""}${group || "Ungrouped"}`,
+                      onSelect: () => setCharacterGroup(entry.id, group),
+                    })),
+                  ] as Array<MenuItem | MenuHeading>)
+                : []),
+              {
+                label: "Delete",
                 danger: true,
-              });
-              if (!ok) return;
-              try {
-                await deleteCharacter(entry.id);
-                await refreshCharacterList();
-              } catch {
-                setCharacterListError("Failed to delete character");
-              }
-            }}
-          >
-            Delete
-          </button>
-        </div>
+                onSelect: async () => {
+                  const ok = await confirmDialog({
+                    title: `Delete ${entry.name || "this character"}?`,
+                    message: "This can't be undone.",
+                    confirmLabel: "Delete",
+                    danger: true,
+                  });
+                  if (!ok) return;
+                  try {
+                    await deleteCharacter(entry.id);
+                    await refreshCharacterList();
+                  } catch {
+                    setCharacterListError("Failed to delete character");
+                  }
+                },
+              },
+            ]}
+          />
+        </span>
       </div>
     );
   };
@@ -285,20 +273,23 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
   }, {});
   return (
     <PageShell app={app}>
-      <PageHeader title="My Characters" subtitle={`${characterSummaries.length} / ${characterLimit} slots used`} />
+      <PageHeader
+        title="My Characters"
+        subtitle={`${characterSummaries.length} of ${characterLimit} slots used`}
+        actions={
+          <button className="primary" onClick={() => beginEditorAction({ type: "add" })} disabled={characterSummaries.length >= characterLimit}>
+            New character
+          </button>
+        }
+      />
       <section className="card cut-corner-padded">
         <div className="character-list-toolbar">
-          <button
-            className="primary"
-            onClick={() => beginEditorAction({ type: "add" })}
-            disabled={!user}
-          >
-            New Character
-          </button>
           <input
+            type="search"
             value={characterSearch}
             onChange={(e) => setCharacterSearch(e.target.value)}
             placeholder="Search by name or group"
+            aria-label="Search by name or group"
           />
           {hasCustomGroups ? (
             <select
@@ -306,22 +297,34 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
               onChange={(e) => setCharacterGroupFilter(e.target.value)}
               aria-label="Filter by group"
             >
-              <option value="all">All Groups</option>
+              <option value="all">All groups</option>
               {availableCharacterGroups.map((group) => (
                 <option key={group} value={group}>
                   {group}
                 </option>
               ))}
             </select>
-          ) : (
-            <div />
-          )}
-          <button className="ghost" onClick={() => setGroupsManagerOpen(true)}>
-            Groups
+          ) : null}
+          {hasCustomGroups ? (
+            <button
+              type="button"
+              className="ghost"
+              aria-pressed={effectiveListViewMode === "grouped"}
+              onClick={() =>
+                setCharacterListViewMode((current) => {
+                  const next = current === "grouped" ? "all" : "grouped";
+                  syncCharacterViewModeQuery(next);
+                  return next;
+                })
+              }
+            >
+              {effectiveListViewMode === "grouped" ? "Show as one list" : "Show by group"}
+            </button>
+          ) : null}
+          <button type="button" className="ghost" onClick={() => setGroupsManagerOpen(true)}>
+            Groups…
           </button>
         </div>
-      </section>
-      <section className="card cut-corner-padded">
         {characterListError ? <p className="error">{characterListError}</p> : null}
         {characterListLoading ? <p className="muted">Loading characters...</p> : null}
         {effectiveListViewMode === "all" ? (
@@ -390,22 +393,6 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
             ) : null}
           </div>
         )}
-        {hasCustomGroups ? (
-          <div className="character-view-toggle-wrap">
-            <button
-              className="ghost"
-              onClick={() =>
-                setCharacterListViewMode((current) => {
-                  const next = current === "grouped" ? "all" : "grouped";
-                  syncCharacterViewModeQuery(next);
-                  return next;
-                })
-              }
-            >
-              {effectiveListViewMode === "grouped" ? "View All" : "View Grouped"}
-            </button>
-          </div>
-        ) : null}
       </section>
       {localSavesCard}
     {groupsManagerOpen ? (

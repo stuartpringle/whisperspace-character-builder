@@ -529,11 +529,13 @@ export function useCharacterList(deps: {
     setCharacterListLoading(false);
   }, [user]);
 
+  // Keyed on the user's id: the session can hand back a new user object for the same person.
   useEffect(() => {
     if (page === "characters" && user) {
       void refreshCharacterList();
     }
-  }, [page, user]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, user?.id]);
 
   return { addCharacterGroup, availableCharacterGroups, characterGroupDraft, characterGroupFilter, characterGroupMembers, characterListError, characterListLoading, characterListViewMode, characterSearch, characterSheetsById, characterSummaries, characterTagsById, characterVisibilitySavingId, confirmRemoveGroup, copiedCharacterId, draggingGroupName, duplicateCharacter, duplicatingCharacterId, groupDragOverName, groupRemovalBusy, groupRemovalTarget, groupsManagerOpen, handleGroupDrop, handleUngroupedDrop, readCharacterVisibilityPreferences, refreshCharacterList, reorderCharacterGroups, setCharacterGroup, setCharacterGroupDraft, setCharacterGroupFilter, setCharacterListError, setCharacterListViewMode, setCharacterSearch, setCharacterSheetsById, setCharacterSummaries, setCharacterTagsById, setCopiedCharacterId, setDraggedCharacterId, setDraggingGroupName, setGroupDragOverName, setGroupRemovalTarget, setGroupsManagerOpen, sortHeaderLabel, sortedFilteredCharacters, sortedSearchedCharacters, syncCharacterViewModeQuery, toggleCharacterVisibility, toggleSort, writeCharacterVisibilityPreference };
 }
