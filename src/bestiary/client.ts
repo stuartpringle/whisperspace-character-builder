@@ -1,5 +1,6 @@
 import type { NpcResult, PlatformClient } from "@whisperspace/sdk/platform-client";
 import { readCsrfCookie } from "../platform/characterApi";
+import { chooseDisplayName } from "../ui/displayName";
 
 export type { PlatformClient };
 
@@ -20,7 +21,9 @@ const ERROR_MESSAGES: Record<string, string> = {
   prompt_too_long: "That image description is too long (max 2000 characters).",
   style_too_long: "That art style is too long (max 1000 characters).",
   setting_too_long: "That setting text is too long (max 1500 characters).",
-  list_not_found: "That list no longer exists.",
+  list_not_found: "That list no longer exists, or isn't shared.",
+  display_name_required: "Choose a display name before sharing (Settings → Account).",
+  own_list: "That's your own list.",
 };
 
 /** A readable message for a failed NPC request. */
@@ -30,4 +33,15 @@ export function describeNpcError(result: Extract<NpcResult<unknown>, { ok: false
   }
   const detail = (result.details as { message?: unknown } | undefined)?.message;
   return ERROR_MESSAGES[result.error] ?? (typeof detail === "string" ? detail : `Request failed (${result.status}: ${result.error}).`);
+}
+
+/**
+ * Runs a request that may share something; when the server says a display name is needed first,
+ * asks for one (explaining `reason`) and tries once more.
+ */
+export async function withDisplayName<T>(run: () => Promise<NpcResult<T>>, reason: string): Promise<NpcResult<T>> {
+  const first = await run();
+  if (first.ok || first.error !== "display_name_required") return first;
+  const name = await chooseDisplayName({ reason });
+  return name ? run() : first;
 }

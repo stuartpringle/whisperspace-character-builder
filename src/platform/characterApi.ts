@@ -25,12 +25,21 @@ export function readCsrfCookie(): string | undefined {
 
 // ---- accounts -----------------------------------------------------------------
 
-export type AuthUser = { id: string; email: string; isAdmin?: boolean };
+/** displayName: the public name shared content is credited to (null until chosen). */
+export type AuthUser = { id: string; email: string; isAdmin?: boolean; displayName?: string | null };
 type ErrorPayload = { ok?: boolean; error?: string };
 
 export async function getAuthSession(): Promise<{ user: AuthUser | null; csrfToken?: string }> {
   const payload = (await client.getAuthSession()) as { user?: AuthUser | null; csrfToken?: string };
   return { user: payload?.user ?? null, csrfToken: payload?.csrfToken };
+}
+
+/** Sets the account's public display name; resolves to the saved name or an error code/message. */
+export async function setDisplayName(name: string): Promise<{ displayName: string } | { error: string; message?: string }> {
+  const result = await client.setDisplayName(name, readCsrfCookie());
+  if (result.ok) return { displayName: result.data.displayName };
+  const message = (result.details as { message?: unknown } | undefined)?.message;
+  return { error: result.error, message: typeof message === "string" ? message : undefined };
 }
 
 export async function authenticate(

@@ -17,6 +17,7 @@ import { createBlankCharacter, startingCreditsFor, updateTimestamp } from "../mo
 import { MAX_RANK_INHERENT, MAX_RANK_OFF_FOCUS, MAX_RANK_ON_FOCUS, type LearningFocus, type SkillEntry } from "../model/skills";
 import { clearDraft, loadDraft, loadLocalSaves, rememberCloudRevision, saveDraft } from "../storage/local";
 import { exportCharacterPdf, readCharacterFile } from "../storage/transfer";
+import { onDisplayNameChanged } from "../ui/displayName";
 import { CHARACTER_API_URL, authenticate, fetchCharacter, getAuthSession, listCharacters, logout, requestPasswordReset, resetPassword as resetAccountPassword, type AuthUser } from "../platform/characterApi";
 import { buildDerivedCalcPayloads, deriveCharacterStats } from "../platform/derive";
 import { createMathRollProvider, ModularDiceRoller, type DiceRollRequest, type DiceRollResult } from "../ui/dice";
@@ -388,6 +389,9 @@ export function useBuilderApp() {
       active = false;
     };
   }, []);
+
+  // A display name chosen anywhere (Settings, or when sharing asks for one) updates the user.
+  useEffect(() => onDisplayNameChanged((displayName) => setUser((u) => (u ? { ...u, displayName } : u))), []);
 
   /** Who is logged in (the session cookie decides). */
   const fetchSession = async () => {

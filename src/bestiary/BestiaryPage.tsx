@@ -2,7 +2,7 @@ import { clearLeaveGuard, confirmLeave } from "../ui/leaveGuard";
 import { alertDialog, confirmDialog } from "../ui/dialogs";
 import { useDocumentTitle } from "../ui/useDocumentTitle";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { NpcList } from "@whisperspace/sdk/platform-client";
+import type { CommunityNpcList, NpcList } from "@whisperspace/sdk/platform-client";
 import {
   NPC_AI_DRAFT_TAG,
   NPC_FAMILY_TAG_PREFIX,
@@ -18,7 +18,8 @@ import {
   type NpcType,
   type NpcGearData,
 } from "@whisperspace/sdk";
-import { csrfToken, describeNpcError, type PlatformClient } from "./client";
+import { csrfToken, describeNpcError, withDisplayName, type PlatformClient } from "./client";
+import { CommunityListsView, listByline, toggleFollow } from "./CommunityLists";
 import { blankNpc } from "./draft";
 import { NpcEditor } from "./NpcEditor";
 import { NpcStatBlock } from "./StatBlock";
@@ -27,7 +28,7 @@ import { ListFormDialog, ListPickerDialog } from "./NpcLists";
 import { BulkActions } from "./BulkActions";
 import { Menu } from "../ui/Menu";
 
-type BestiaryUser = { id: string; email: string; isAdmin?: boolean } | null;
+type BestiaryUser = { id: string; email: string; isAdmin?: boolean; displayName?: string | null } | null;
 
 type Props = {
   client: PlatformClient;
@@ -63,6 +64,7 @@ const SCOPES: Array<{ id: NpcListScope; label: string; title: string; about: str
 const VISIBILITY_BADGE: Record<string, string> = { official: "Official", public: "Public", private: "Private" };
 
 const listFromUrl = () => new URLSearchParams(window.location.search).get("list");
+const listLink = (id: string) => `${window.location.origin}${BESTIARY_PATH}?list=${encodeURIComponent(id)}`;
 
 const familyOf = (tags: string[] | undefined) => tags?.find((t) => t.startsWith(NPC_FAMILY_TAG_PREFIX));
 
@@ -114,22 +116,50 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
   const [lists, setLists] = useState<NpcList[]>([]);
   const [listId, setListId] = useState<string | null>(listFromUrl);
   const [listForm, setListForm] = useState<null | { mode: "new" } | { mode: "rename"; list: NpcList }>(null);
-  const activeListId = user ? listId : null;
+  /** Public lists you follow, and the one open that isn't yours (followed or opened from a link). */
+  const [following, setFollowing] = useState<CommunityNpcList[]>([]);
+  const [otherList, setOtherList] = useState<CommunityNpcList | null>(null);
+  /** The "Community lists" view (browse public lists) instead of NPCs. */
+  const [browseLists, setBrowseLists] = useState(false);
+  const activeListId = listId;
+  /** Your own list, when the open list is yours (null for someone else's). */
   const activeList = lists.find((l) => l.id === activeListId) ?? null;
   /** "New NPC" from inside a list: the NPC joins it when first saved. */
   const newNpcList = useRef<string | null>(null);
 
   const refreshLists = useCallback(async () => {
-    if (!user) return setLists([]);
+    if (!user) {
+      setLists([]);
+      setFollowing([]);
+      return;
+    }
     const result = await client.listNpcLists();
-    if (result.ok) setLists(result.data.items);
+    if (result.ok) {
+      setLists(result.data.items);
+      setFollowing(result.data.following ?? []);
+    }
   }, [client, user]);
+
+  // Someone else's list: its name, author and follow state (lists you own come from `lists`).
+  const ownsActive = Boolean(activeList);
+  useEffect(() => {
+    if (!activeListId || ownsActive) return setOtherList(null);
+    let active = true;
+    client.getCommunityList(activeListId).then((result) => {
+      if (!active) return;
+      if (result.ok) setOtherList(result.data.list.owned ? null : result.data.list);
+    });
+    return () => {
+      active = false;
+    };
+  }, [client, activeListId, ownsActive, user?.id]);
   useEffect(() => {
     void refreshLists();
   }, [refreshLists]);
 
   const selectList = (id: string | null) => {
     setSelected(new Set());
+    setBrowseLists(false);
     setListId(id);
     const url = new URL(window.location.href);
     if (id) url.searchParams.set("list", id);
@@ -148,6 +178,45 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
     const result = await client.deleteNpcList(list.id, csrfToken());
     if (!result.ok) return alertDialog({ title: "Something went wrong", message: describeNpcError(result) });
     selectList(null);
+    void refreshLists();
+  };
+
+  const [listNote, setListNote] = useState("");
+  const shareList = async (list: NpcList, share: boolean) => {
+    if (share) {
+      const ok = await confirmDialog({
+        title: `Share "${list.name}" publicly?`,
+        message: (
+          <>
+            Anyone can see it in Community lists and follow it, credited to your display name. They see its public and
+            official NPCs; your private NPCs in it stay hidden.{list.hiddenCount ? ` (${list.hiddenCount} of them are private now.)` : ""}
+          </>
+        ),
+        confirmLabel: "Share publicly",
+      });
+      if (!ok) return;
+    }
+    const result = await withDisplayName(
+      () => client.updateNpcList(list.id, { visibility: share ? "public" : "private" }, csrfToken()),
+      "Shared lists are credited to your display name. Choose one to share this list."
+    );
+    if (!result.ok) return alertDialog({ title: "Something went wrong", message: describeNpcError(result) });
+    setListNote(share ? "Shared. Anyone can find it in Community lists." : "This list is private again. Followers no longer see it.");
+    void refreshLists();
+  };
+  const copyListLink = async (id: string) => {
+    try {
+      await navigator.clipboard.writeText(listLink(id));
+      setListNote("Link copied.");
+    } catch {
+      await alertDialog({ title: "Link to this list", message: listLink(id) });
+    }
+  };
+  const followOther = async (list: CommunityNpcList) => {
+    if (!user) return onRequestLogin();
+    const updated = await toggleFollow(client, list);
+    if (!updated) return;
+    setOtherList(updated);
     void refreshLists();
   };
 
@@ -173,6 +242,9 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
       setListError("");
     } else if (result.error === "list_not_found") {
       selectList(null);
+    } else if (result.error === "unauthenticated" && activeListId) {
+      setItems([]);
+      setListError("This list is private. Log in to see it if it's yours.");
     } else {
       setListError(describeNpcError(result));
     }
@@ -379,7 +451,8 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
           <button type="button" className="ghost" onClick={() => go(BESTIARY_PATH)}>← Bestiary</button>
           {current && (
             <div className="npc-view-actions">
-              <span className="tag-chip">{VISIBILITY_BADGE[current.meta.visibility]}</span>
+              <span className="tag-chip">{current.meta.visibility === "public" && !current.meta.owned ? "Community" : VISIBILITY_BADGE[current.meta.visibility]}</span>
+              {current.meta.author && !current.meta.owned ? <span className="muted">by {current.meta.author}</span> : null}
               {current.meta.editable ? (
                 <button type="button" className="primary" onClick={() => go(`${BESTIARY_PATH}/${encodeURIComponent(current.record.id)}/edit`)}>
                   Edit
@@ -439,9 +512,13 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
     selectList(null);
     setScope(id);
   };
+  const showCommunityLists = () => {
+    selectList(null);
+    setBrowseLists(true);
+  };
   const newNpc = () => {
     if (!user) return onRequestLogin();
-    newNpcList.current = activeListId;
+    newNpcList.current = activeList?.id ?? null;
     void go(`${BESTIARY_PATH}/new`);
   };
   const filtersOn = typeFilter !== "all" || tierFilter !== "all" || whisperOnly || search.trim() !== "";
@@ -462,12 +539,17 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
           <ul className="side-list">
             {scopes.map((sc) => (
               <li key={sc.id}>
-                <button type="button" className={`side-item${!activeListId && effectiveScope === sc.id ? " active" : ""}`}
-                  aria-current={!activeListId && effectiveScope === sc.id ? "page" : undefined} onClick={() => showScope(sc.id)}>
+                <button type="button" className={`side-item${!activeListId && !browseLists && effectiveScope === sc.id ? " active" : ""}`}
+                  aria-current={!activeListId && !browseLists && effectiveScope === sc.id ? "page" : undefined} onClick={() => showScope(sc.id)}>
                   {sc.label}
                 </button>
               </li>
             ))}
+            <li>
+              <button type="button" className={`side-item${browseLists ? " active" : ""}`} aria-current={browseLists ? "page" : undefined} onClick={showCommunityLists}>
+                Community lists
+              </button>
+            </li>
           </ul>
           <p className="side-heading">My lists</p>
           {user ? (
@@ -477,6 +559,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
                   <button type="button" className={`side-item${activeListId === l.id ? " active" : ""}`}
                     aria-current={activeListId === l.id ? "page" : undefined} onClick={() => selectList(l.id)}>
                     <span className="side-item-name">{l.name}</span>
+                    {l.visibility === "public" ? <span className="side-item-flag" title="Shared publicly">Public</span> : null}
                     <span className="side-item-count">{l.count}</span>
                   </button>
                 </li>
@@ -488,22 +571,47 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
           ) : (
             <p className="muted side-note">Log in to group NPCs into lists, one per campaign or location, say.</p>
           )}
+          {user ? (
+            <>
+              <p className="side-heading">Following</p>
+              {following.length ? (
+                <ul className="side-list">
+                  {following.map((l) => (
+                    <li key={l.id}>
+                      <button type="button" className={`side-item${activeListId === l.id ? " active" : ""}`}
+                        aria-current={activeListId === l.id ? "page" : undefined} onClick={() => selectList(l.id)}>
+                        <span className="side-item-name">{l.name}</span>
+                        <span className="side-item-count">{l.count}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="muted side-note">
+                  Follow lists others share to keep their NPCs here.{" "}
+                  <button type="button" className="link-button" onClick={showCommunityLists}>Find lists</button>
+                </p>
+              )}
+            </>
+          ) : null}
         </nav>
 
         <div className="bestiary-main">
           <label className="bestiary-picker">
             <span className="muted">Showing</span>
             <select
-              value={activeListId ? `list:${activeListId}` : `scope:${effectiveScope}`}
+              value={browseLists ? "browse:lists" : activeListId ? `list:${activeListId}` : `scope:${effectiveScope}`}
               onChange={(e) => {
                 const [kind, id] = e.target.value.split(/:(.*)/s);
                 if (kind === "new") setListForm({ mode: "new" });
+                else if (kind === "browse") showCommunityLists();
                 else if (kind === "list") selectList(id);
                 else showScope(id as NpcListScope);
               }}
             >
               <optgroup label="Browse">
                 {scopes.map((sc) => <option key={sc.id} value={`scope:${sc.id}`}>{sc.label}</option>)}
+                <option value="browse:lists">Community lists</option>
               </optgroup>
               {user ? (
                 <optgroup label="My lists">
@@ -511,19 +619,55 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
                   <option value="new:">+ New list…</option>
                 </optgroup>
               ) : null}
+              {following.length ? (
+                <optgroup label="Following">
+                  {following.map((l) => <option key={l.id} value={`list:${l.id}`}>{l.name} ({l.count})</option>)}
+                </optgroup>
+              ) : null}
+              {otherList && !following.some((l) => l.id === otherList.id) ? (
+                <option value={`list:${otherList.id}`}>{otherList.name}</option>
+              ) : null}
             </select>
           </label>
 
           <div className="bestiary-head">
             <div className="bestiary-title">
-              <h2>{activeList ? activeList.name : scopeInfo.title}</h2>
-              {activeList ? (
-                activeList.description ? <p className="muted">{activeList.description}</p> : null
-              ) : (
+              <h2>{browseLists ? "Community lists" : activeList ? activeList.name : otherList ? otherList.name : activeListId ? "List" : scopeInfo.title}</h2>
+              {browseLists ? (
+                <p className="muted">NPC lists other players and GMs share: follow one to keep its NPCs in your bestiary.</p>
+              ) : activeList ? (
+                <>
+                  {activeList.visibility === "public" ? (
+                    <p className="muted">Shared publicly · {activeList.followers ?? 0} follower{activeList.followers === 1 ? "" : "s"}</p>
+                  ) : null}
+                  {activeList.description ? <p className="muted">{activeList.description}</p> : null}
+                  {activeList.visibility === "public" && activeList.hiddenCount ? (
+                    <p className="muted list-hidden-note">
+                      {activeList.hiddenCount} of your NPCs here {activeList.hiddenCount === 1 ? "is" : "are"} private, so only you see{" "}
+                      {activeList.hiddenCount === 1 ? "it" : "them"}. Make an NPC public to share it too.
+                    </p>
+                  ) : null}
+                </>
+              ) : otherList ? (
+                <>
+                  <p className="muted">{listByline(otherList)}</p>
+                  {otherList.description ? <p className="muted">{otherList.description}</p> : null}
+                </>
+              ) : activeListId ? null : (
                 <p className="muted">{scopeInfo.about}</p>
               )}
+              {listNote ? (
+                <p className="bulk-status muted" aria-live="polite">
+                  {listNote} <button type="button" className="link-button" onClick={() => setListNote("")}>Dismiss</button>
+                </p>
+              ) : null}
             </div>
             <div className="inline bestiary-head-actions">
+              {otherList ? (
+                <button type="button" className={otherList.following ? "ghost" : "primary"} aria-pressed={otherList.following} onClick={() => void followOther(otherList)}>
+                  {otherList.following ? "Following ✓" : "Follow"}
+                </button>
+              ) : null}
               {activeList ? (
                 <Menu
                   label="⋯"
@@ -532,8 +676,20 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
                   align="end"
                   items={[
                     { label: "Rename list", onSelect: () => setListForm({ mode: "rename", list: activeList }) },
+                    activeList.visibility === "public"
+                      ? { label: "Make private", hint: "Followers stop seeing it", onSelect: () => void shareList(activeList, false) }
+                      : { label: "Share publicly…", hint: "Anyone can find and follow it", onSelect: () => void shareList(activeList, true) },
+                    activeList.visibility === "public" && { label: "Copy link", onSelect: () => void copyListLink(activeList.id) },
                     { label: "Delete list", hint: "Its NPCs stay in your bestiary", danger: true, onSelect: () => void deleteList(activeList) },
                   ]}
+                />
+              ) : otherList ? (
+                <Menu
+                  label="⋯"
+                  ariaLabel="List options"
+                  buttonClassName="ghost icon-button"
+                  align="end"
+                  items={[{ label: "Copy link", onSelect: () => void copyListLink(otherList.id) }]}
                 />
               ) : null}
               {user?.isAdmin ? (
@@ -552,6 +708,15 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
             </div>
           </div>
 
+          {browseLists ? (
+            <CommunityListsView
+              client={client}
+              signedIn={Boolean(user)}
+              onOpen={(id) => selectList(id)}
+              onFollowChanged={() => void refreshLists()}
+              onRequestLogin={onRequestLogin}
+            />
+          ) : (<>
           <div className="bestiary-filters">
             <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name or faction" aria-label="Search by name or faction" />
             <select aria-label="Type" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as NpcType | "all")}>
@@ -611,8 +776,10 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
           {!loading && !listError && filtered.length === 0 && (
             <p className="muted bestiary-empty">
               {items.length === 0
-                ? activeListId
+                ? activeList
                   ? "This list is empty. Tick NPCs in another view and use Add to list, or make a New NPC while this list is open."
+                  : activeListId
+                  ? "Nothing here you can see yet."
                   : effectiveScope === "official" || (effectiveScope === "default" && !user)
                   ? "No official NPCs have been published yet."
                   : "No NPCs here yet."
@@ -656,6 +823,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
                       <span className="muted npc-card-meta">
                         Tier {item.tier} · {NPC_TYPE_LABELS[item.type]}
                         {item.faction ? ` · ${item.faction}` : ""}
+                        {!item.owned && item.author ? ` · by ${item.author}` : ""}
                       </span>
                       <CardChips item={item} familySize={familySize} />
                     </span>
@@ -664,6 +832,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
               );
             })}
           </ul>
+          </>)}
         </div>
       </div>
 
@@ -674,7 +843,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
           onClose={() => setAiOpen(false)}
           onSaved={() => { void refreshList(); void refreshLists(); }}
           lists={lists}
-          defaultListId={activeListId}
+          defaultListId={activeList?.id ?? null}
           onOpen={(id) => { setAiOpen(false); go(`${BESTIARY_PATH}/${encodeURIComponent(id)}`); }}
         />
       ) : null}

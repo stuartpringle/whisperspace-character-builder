@@ -1,6 +1,7 @@
 import { useDocumentTitle } from "../../ui/useDocumentTitle";
 import { PageShell } from "../chrome/PageShell";
 import { PageHeader } from "../../ui/PageHeader";
+import { chooseDisplayName } from "../../ui/displayName";
 import { Section } from "../../ui/Section";
 import { ConnectionsSection } from "./ConnectionsSection";
 
@@ -27,6 +28,17 @@ export function SettingsPage({ app }: { app: BuilderApp }) {
         <dl className="settings-facts">
           <dt>Email</dt>
           <dd>{user?.email || "Not signed in"}</dd>
+          {user ? (
+            <>
+              <dt>Display name</dt>
+              <dd className="inline wrap">
+                <span>{user.displayName || <span className="muted">None yet (needed to share NPCs and lists)</span>}</span>
+                <button type="button" className="ghost" onClick={() => void chooseDisplayName({ current: user.displayName })}>
+                  {user.displayName ? "Change…" : "Choose…"}
+                </button>
+              </dd>
+            </>
+          ) : null}
           <dt>Characters</dt>
           <dd>Up to {characterLimit} saved to your account</dd>
         </dl>

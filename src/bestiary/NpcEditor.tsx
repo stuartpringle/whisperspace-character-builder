@@ -45,7 +45,7 @@ import {
   type EmpathPath,
   type NanomancyField,
 } from "@whisperspace/sdk";
-import { csrfToken, describeNpcError, type PlatformClient } from "./client";
+import { csrfToken, describeNpcError, withDisplayName, type PlatformClient } from "./client";
 import { canBeWhisperTouched, cleanNpc, isUntouchedIntegrationDraft, npcFingerprint } from "./draft";
 import { NpcStatBlock } from "./StatBlock";
 import { Menu } from "../ui/Menu";
@@ -160,9 +160,12 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
     setMessage(null);
     setConflict(null);
     const options = { csrfToken: csrfToken(), visibility };
-    const result = meta
-      ? await client.updateNpc(npc.id, cleaned, { ...options, ifUnmodifiedSince: npc.updatedAt })
-      : await client.createNpc(cleaned, options);
+    const result = await withDisplayName(
+      () => (meta
+        ? client.updateNpc(npc.id, cleaned, { ...options, csrfToken: csrfToken(), ifUnmodifiedSince: npc.updatedAt })
+        : client.createNpc(cleaned, { ...options, csrfToken: csrfToken() })),
+      "Public NPCs are credited to your display name. Choose one to share this NPC."
+    );
     setBusy(false);
     if (result.ok) {
       applySaved(result.data);
