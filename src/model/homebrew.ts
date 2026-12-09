@@ -2,6 +2,10 @@
 // rules data's shape, so they merge into GearData and show and buy like official gear.
 import type { HomebrewEntry, HomebrewItem, HomebrewKind } from "@whisperspace/sdk/platform-client";
 import type { GearData, HomebrewMark } from "./gearCatalog";
+import type { FeatOption } from "./rulesTables";
+
+/** A feat in the catalog: a rules feat-table row, or homebrew (with an id, mark and effects). */
+export type FeatEntry = FeatOption & { id?: string; homebrew?: HomebrewMark; gameplayEffects?: string[] };
 
 export type { HomebrewEntry, HomebrewItem, HomebrewKind };
 
@@ -20,7 +24,8 @@ export const homebrewMark = (item: HomebrewItem): HomebrewMark => ({
 export function mergeHomebrew(gear: GearData, items: HomebrewItem[]): GearData {
   if (!items.length) return gear;
   const seen = new Set<string>();
-  const add = { weapon: [], armour: [], item: [], cyberware: [], narcotic: [], rig: [], software: [] } as Record<HomebrewKind, unknown[]>;
+  // Feats merge separately (mergeHomebrewFeats).
+  const add = { weapon: [], armour: [], item: [], cyberware: [], narcotic: [], rig: [], software: [], feat: [] } as Record<HomebrewKind, unknown[]>;
   for (const item of items) {
     if (seen.has(item.id) || !add[item.kind]) continue;
     seen.add(item.id);
@@ -36,6 +41,28 @@ export function mergeHomebrew(gear: GearData, items: HomebrewItem[]): GearData {
     narcotics: { ...gear.narcotics, narcotics: join(gear.narcotics.narcotics, add.narcotic) },
     hacking: { ...gear.hacking, rigs: join(gear.hacking.rigs, add.rig), software: join(gear.hacking.software, add.software) },
   };
+}
+
+/** Rules feats plus homebrew feats (each once, by id). */
+export function mergeHomebrewFeats(feats: FeatOption[], items: HomebrewItem[]): FeatEntry[] {
+  const seen = new Set<string>();
+  const extra: FeatEntry[] = [];
+  for (const item of items) {
+    if (item.kind !== "feat" || seen.has(item.id)) continue;
+    seen.add(item.id);
+    const e = item.entry;
+    const str = (v: unknown) => (typeof v === "string" ? v : "");
+    extra.push({
+      name: e.name || item.name,
+      category: str(e.category),
+      requirement: str(e.requirement),
+      description: str(e.description),
+      gameplayEffects: Array.isArray(e.gameplayEffects) ? e.gameplayEffects : undefined,
+      id: homebrewCatalogId(item),
+      homebrew: homebrewMark(item),
+    });
+  }
+  return extra.length ? [...feats, ...extra] : feats;
 }
 
 /** A short "who made it" label for a homebrew catalog entry. */

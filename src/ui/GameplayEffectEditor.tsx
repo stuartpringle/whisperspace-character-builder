@@ -55,7 +55,7 @@ export function GameplayEffectEditor({ effects, onChange, targets, labelFor }: P
             return (
               <span key={`${effect}-${index}`} className={`gameplay-tag ${tone}`}>
                 {text}
-                <button
+                <button type="button"
                   data-no-expand="true"
                   className="gameplay-tag-remove"
                   onClick={() => onChange(list.filter((_, i) => i !== index))}
@@ -92,15 +92,15 @@ export function GameplayEffectEditor({ effects, onChange, targets, labelFor }: P
             ))}
           </select>
           <div className="skill-rank-controls">
-            <button className="ghost" aria-label="Decrease amount" onClick={() => setAmount((a) => Math.max(-MAX_AMOUNT, a - 1))}>
+            <button type="button" className="ghost" aria-label="Decrease amount" onClick={() => setAmount((a) => Math.max(-MAX_AMOUNT, a - 1))}>
               -
             </button>
             <input type="number" aria-label="Amount" min={-MAX_AMOUNT} max={MAX_AMOUNT} value={amount} readOnly />
-            <button className="ghost" aria-label="Increase amount" onClick={() => setAmount((a) => Math.min(MAX_AMOUNT, a + 1))}>
+            <button type="button" className="ghost" aria-label="Increase amount" onClick={() => setAmount((a) => Math.min(MAX_AMOUNT, a + 1))}>
               +
             </button>
           </div>
-          <button
+          <button type="button"
             className="ghost"
             disabled={!selectedTarget}
             onClick={() => {
@@ -110,12 +110,12 @@ export function GameplayEffectEditor({ effects, onChange, targets, labelFor }: P
           >
             Add
           </button>
-          <button className="ghost" onClick={close}>
+          <button type="button" className="ghost" onClick={close}>
             Cancel
           </button>
         </div>
       ) : null}
-      <button className="ghost" onClick={() => setOpen(true)}>
+      <button type="button" className="ghost" onClick={() => setOpen(true)}>
         Add Gameplay Effect
       </button>
     </div>

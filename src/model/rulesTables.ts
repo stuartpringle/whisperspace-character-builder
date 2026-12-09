@@ -14,13 +14,18 @@ export const RULES_FEAT_EFFECTS: Record<string, string[]> = {
   "military discipline": ["cool_under_fire+1"],
 };
 
-/** A rules feat as a sheet feat (the requirement kept in the description, flat effects applied). */
-export function featFromOption(option: FeatOption): { name: string; description: string; gameplayEffects: string[] } {
+/**
+ * A rules (or homebrew) feat as a sheet feat: the requirement kept in the description, flat effects
+ * applied (a homebrew feat's own effects, else the rules feat's known ones).
+ */
+export function featFromOption(option: FeatOption & { gameplayEffects?: string[] }): { name: string; description: string; gameplayEffects: string[] } {
   const requirement = option.requirement ? `Requires: ${option.requirement}. ` : "";
   return {
     name: option.name,
     description: `${requirement}${option.description}`,
-    gameplayEffects: [...(RULES_FEAT_EFFECTS[option.name.trim().toLowerCase()] ?? [])],
+    gameplayEffects: option.gameplayEffects?.length
+      ? [...option.gameplayEffects]
+      : [...(RULES_FEAT_EFFECTS[option.name.trim().toLowerCase()] ?? [])],
   };
 }
 

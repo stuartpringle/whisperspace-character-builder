@@ -1,4 +1,10 @@
+import { useMemo } from "react";
 import type { BuilderApp } from "../useBuilderApp";
+import { FEATS_PATH } from "../../feats/FeatsPage";
+import { homebrewLabel, type FeatEntry } from "../../model/homebrew";
+
+/** Picker value of a feat: homebrew ids are unique, rules feats go by name. */
+const featKey = (f: FeatEntry) => f.id ?? f.name;
 import { GameplayEffectEditor } from "../../ui/GameplayEffectEditor";
 
 /** Feats: pick from the rules feat table or write your own. */
@@ -7,7 +13,7 @@ export function FeatsStep({ app }: { app: BuilderApp }) {
     sheet,
     nanomancyUnlocked,
     empathPaths,
-    featOptions,
+    pickableFeats,
     featPick,
     setFeatPick,
     addRulesFeat,
@@ -17,37 +23,44 @@ export function FeatsStep({ app }: { app: BuilderApp }) {
     gameplayTargets,
     gameplayLabel,
   } = app;
+  // Rules feats by category, then your homebrew in one group.
+  const groups = useMemo(() => {
+    const byGroup = new Map<string, FeatEntry[]>();
+    for (const f of pickableFeats) {
+      const group = f.homebrew ? homebrewLabel(f.homebrew) ?? "Homebrew" : f.category || "Other";
+      byGroup.set(group, [...(byGroup.get(group) ?? []), f]);
+    }
+    return [...byGroup.entries()];
+  }, [pickableFeats]);
+  const picked = pickableFeats.find((f) => featKey(f) === featPick);
   return (
     <div className="stack">
-      {featOptions.length > 0 ? (
+      {pickableFeats.length > 0 ? (
         <div className="stack">
-          <label htmlFor="feat-pick">Feats from the rules</label>
+          <label htmlFor="feat-pick">Feats from the rules and your homebrew</label>
           <div className="inline wrap">
             <select id="feat-pick" value={featPick} onChange={(e) => setFeatPick(e.target.value)}>
               <option value="">Choose a feat…</option>
-              {Array.from(new Set(featOptions.map((f) => f.category))).map((category) => (
-                <optgroup key={category} label={category}>
-                  {featOptions
-                    .filter((f) => f.category === category)
-                    .map((f) => {
-                      const taken = (sheet.feats ?? []).some((feat) => feat.name?.trim().toLowerCase() === f.name.toLowerCase());
-                      return (
-                        <option key={f.name} value={f.name} disabled={taken}>
-                          {f.name}
-                          {f.requirement ? ` (${f.requirement})` : ""}
-                          {taken ? " ✓" : ""}
-                        </option>
-                      );
-                    })}
+              {groups.map(([group, feats]) => (
+                <optgroup key={group} label={group}>
+                  {feats.map((f) => {
+                    const taken = (sheet.feats ?? []).some((feat) => feat.name?.trim().toLowerCase() === f.name.toLowerCase());
+                    return (
+                      <option key={featKey(f)} value={featKey(f)} disabled={taken}>
+                        {f.name}
+                        {f.requirement ? ` (${f.requirement})` : ""}
+                        {taken ? " ✓" : ""}
+                      </option>
+                    );
+                  })}
                 </optgroup>
               ))}
             </select>
             <button
               className="primary"
-              disabled={!featPick}
+              disabled={!picked}
               onClick={() => {
-                const option = featOptions.find((f) => f.name === featPick);
-                if (option) addRulesFeat(option);
+                if (picked) addRulesFeat(picked);
               }}
             >
               Add feat
@@ -56,9 +69,10 @@ export function FeatsStep({ app }: { app: BuilderApp }) {
               Add custom feat
             </button>
           </div>
-          {featPick ? (
-            <p className="muted">{featOptions.find((f) => f.name === featPick)?.description}</p>
-          ) : null}
+          {picked ? <p className="muted">{picked.description}</p> : null}
+          <p className="muted">
+            Make your own feats, or copy ones others share, on the <a href={FEATS_PATH} target="_blank" rel="noreferrer">Feats page ↗</a>.
+          </p>
         </div>
       ) : (
         <div className="inline wrap">

@@ -1,8 +1,8 @@
-// The homebrew gear editor's fields per kind, and turning form text into an entry and back.
-// Field keys match the rules API's gear data (and the character API's homebrew validation).
+// The homebrew editor's fields per kind (gear and feats), and turning form text into an entry and
+// back. Field keys match the rules data (and the character API's homebrew validation).
 import type { NpcResult } from "@whisperspace/sdk/platform-client";
 import { describeNpcError } from "../bestiary/client";
-import type { GearData } from "../model/gearCatalog";
+import type { CatalogData } from "./catalogTypes";
 import type { HomebrewEntry, HomebrewKind } from "../model/homebrew";
 import { splitKeywords } from "../model/keywords";
 
@@ -12,7 +12,7 @@ export type HomebrewField = {
   label: string;
   type: FieldType;
   /** For selects: where the choices come from (the official gear of that kind). */
-  choicesFrom?: "skillId" | "range" | "damageType";
+  choicesFrom?: "skillId" | "range" | "damageType" | "category";
   placeholder?: string;
 };
 
@@ -67,20 +67,27 @@ export const HOMEBREW_FIELDS: Record<HomebrewKind, HomebrewField[]> = {
   ],
   rig: [name, { key: "systemTierAccess", label: "System tier access", type: "number" }, { key: "maxSoftwareTier", label: "Max software tier", type: "number" }, bulk, cost],
   software: [name, { key: "tier", label: "Tier", type: "number" }, cost, { key: "notes", label: "What it does", type: "textarea" }],
+  feat: [
+    name,
+    { key: "category", label: "Category", type: "select", choicesFrom: "category" },
+    { key: "requirement", label: "Requires", type: "text", placeholder: "e.g. PHYS 2, or another feat" },
+    { key: "description", label: "What it does", type: "textarea" },
+  ],
 };
 
 /** Kinds with gameplay effects (the sheet applies them to the character). */
 export const HOMEBREW_HAS_EFFECTS: Record<HomebrewKind, boolean> = {
-  weapon: true, armour: true, item: true, cyberware: true, narcotic: true, rig: false, software: false,
+  weapon: true, armour: true, item: true, cyberware: true, narcotic: true, rig: false, software: false, feat: true,
 };
 
 export const HOMEBREW_KIND_LABEL: Record<HomebrewKind, string> = {
-  weapon: "Weapon", armour: "Armour", item: "Item", cyberware: "Cyberware", narcotic: "Narcotic", rig: "Hacking rig", software: "Software",
+  weapon: "Weapon", armour: "Armour", item: "Item", cyberware: "Cyberware", narcotic: "Narcotic", rig: "Hacking rig", software: "Software", feat: "Feat",
 };
 
 /** The official entries of a kind, as plain records (homebrew left out). */
-export function officialEntries(gear: GearData | null, kind: HomebrewKind): Array<Record<string, unknown>> {
-  if (!gear) return [];
+export function officialEntries(data: CatalogData | null, kind: HomebrewKind): Array<Record<string, unknown>> {
+  if (!data) return [];
+  const { gear } = data;
   const lists: Record<HomebrewKind, Array<Record<string, unknown> & { homebrew?: unknown }>> = {
     weapon: gear.weapons.weapons,
     armour: gear.armour.armor,
@@ -89,6 +96,7 @@ export function officialEntries(gear: GearData | null, kind: HomebrewKind): Arra
     narcotic: gear.narcotics.narcotics,
     rig: gear.hacking.rigs,
     software: gear.hacking.software,
+    feat: data.feats,
   };
   return lists[kind].filter((e) => !e.homebrew);
 }

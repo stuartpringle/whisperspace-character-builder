@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import type { PlatformClient } from "@whisperspace/sdk/platform-client";
 import { csrfToken, withDisplayName } from "../bestiary/client";
-import type { GearData } from "../model/gearCatalog";
+import type { CatalogData } from "./catalogTypes";
 import type { HomebrewEntry, HomebrewItem, HomebrewKind } from "../model/homebrew";
 import { findKeywordText, splitKeywords, type KeywordTable } from "../model/keywords";
 import { GameplayEffectEditor, type GameplayTargets } from "../ui/GameplayEffectEditor";
@@ -27,11 +27,11 @@ export type EditorStart = {
   template?: { kind: HomebrewKind; entry: Partial<HomebrewEntry> } | null;
 };
 
-/** Make or change a homebrew gear entry: one form per kind, with official stats as a guide. */
+/** Make or change a homebrew entry (gear or feat): one form per kind, with official stats as a guide. */
 export function HomebrewEditor({
   start,
   client,
-  gearData,
+  official: officialData,
   skillLabelById,
   keywordTables,
   gameplayTargets,
@@ -41,8 +41,8 @@ export function HomebrewEditor({
 }: {
   start: EditorStart;
   client: PlatformClient;
-  /** Official gear (for choices and stat ranges). */
-  gearData: GearData | null;
+  /** Official entries (for choices and stat ranges). */
+  official: CatalogData | null;
   skillLabelById: Record<string, string>;
   keywordTables: { weapon: KeywordTable; armour: KeywordTable };
   gameplayTargets: GameplayTargets;
@@ -62,7 +62,7 @@ export function HomebrewEditor({
   // Admins editing official homebrew keep it official.
   const isOfficial = start.existing?.visibility === "official";
 
-  const official = useMemo(() => officialEntries(gearData, kind), [gearData, kind]);
+  const official = useMemo(() => officialEntries(officialData, kind), [officialData, kind]);
   // Weapons compare with official weapons of the same class.
   const compareWith = useMemo(
     () => (kind === "weapon" && values.skillId ? official.filter((e) => e.skillId === values.skillId) : official),
@@ -86,7 +86,7 @@ export function HomebrewEditor({
     const visibility = isOfficial ? ("official" as const) : share ? ("public" as const) : ("private" as const);
     const input = { kind, entry: parsed.entry, description: description.trim() || null, visibility };
     const run = () => (start.existing ? client.updateHomebrew(start.existing.id, input, csrfToken()) : client.createHomebrew(input, csrfToken()));
-    const result = visibility === "public" ? await withDisplayName(run, "Shared gear is credited to your display name.") : await run();
+    const result = visibility === "public" ? await withDisplayName(run, "Shared homebrew is credited to your display name.") : await run();
     setSaving(false);
     if (!result.ok) {
       setErrors([describeHomebrewError(result)]);

@@ -22,7 +22,7 @@ import { CHARACTER_API_URL, authenticate, fetchCharacter, getAuthSession, listCh
 import { buildDerivedCalcPayloads, deriveCharacterStats } from "../platform/derive";
 import { createMathRollProvider, ModularDiceRoller, type DiceRollRequest, type DiceRollResult } from "../ui/dice";
 import { hasNanomancyFeat } from "../model/nanomancy";
-import { mergeHomebrew } from "../model/homebrew";
+import { mergeHomebrew, mergeHomebrewFeats } from "../model/homebrew";
 import { useHomebrew } from "./useHomebrew";
 import { activeArmour as findActiveArmour, armourList } from "../model/armour";
 import { STEPS, STEP_KEY, STEP_PARAM, isBuilderStep, initialBuilderStep, CHARACTER_LIMIT, SHARED_NAV_SRC, SHARED_NAV_FALLBACK, editableSheetKey, type AppPage, type SharedNavItem, type EditorAction } from "./constants";
@@ -40,6 +40,7 @@ export function useBuilderApp() {
     if (path.startsWith("/settings")) return "settings";
     if (path === "/bestiary" || path.startsWith("/bestiary/")) return "bestiary";
     if (path === "/gear" || path.startsWith("/gear/")) return "gear";
+    if (path === "/feats" || path.startsWith("/feats/")) return "feats";
     return "builder";
   };
   const [page, setPage] = useState<AppPage>(() => detectPage());
@@ -891,7 +892,7 @@ export function useBuilderApp() {
     updateSheet((prev) => ({ ...prev, credits }));
   };
 
-  const addRulesFeat = (option: FeatOption) => {
+  const addRulesFeat = (option: FeatOption & { gameplayEffects?: string[] }) => {
     updateSheet((prev) => ({ ...prev, feats: [...(prev.feats ?? []), featFromOption(option)] }));
     setFeatPick("");
   };
@@ -1277,6 +1278,8 @@ export function useBuilderApp() {
   });
   const homebrew = useHomebrew(platformClient, user?.id ?? null);
   const shopGearData = useMemo(() => (gearData ? mergeHomebrew(gearData, homebrew.items) : null), [gearData, homebrew.items]);
+  // The Feats step offers your homebrew feats too (random characters stay official-only).
+  const pickableFeats = useMemo(() => mergeHomebrewFeats(featOptions, homebrew.items), [featOptions, homebrew.items]);
   const {
     addCatalogArmour,
     addCatalogGear,
@@ -1370,6 +1373,7 @@ export function useBuilderApp() {
   });
   return {
     homebrew,
+    pickableFeats,
     empathPaths,
     exportMenuOpen,
     setExportMenuOpen,

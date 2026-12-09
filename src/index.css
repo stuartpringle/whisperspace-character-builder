@@ -3613,8 +3613,21 @@ button.gear-catalog-name:hover {
 }
 
 .homebrew-share {
+  display: flex;
+  justify-content: flex-start;
   align-items: flex-start;
   gap: 8px;
+}
+
+.homebrew-share input {
+  width: auto;
+  flex: none;
+  margin-top: 3px;
+}
+
+.homebrew-share span {
+  flex: 1;
+  text-align: left;
 }
 
 .homebrew-errors {
