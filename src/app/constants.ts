@@ -51,7 +51,7 @@ export const SHARED_NAV_FALLBACK: SharedNavItem[] = [
 
 export type SaveTarget = "cloud" | "local";
 
-export type AppPage = "builder" | "view" | "characters" | "settings" | "bestiary";
+export type AppPage = "builder" | "view" | "characters" | "settings" | "bestiary" | "gear";
 
 export type SharedNavItem = {
   id: string;

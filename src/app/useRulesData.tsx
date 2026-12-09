@@ -1,3 +1,4 @@
+import { findKeywordText, keywordTable, type KeywordTable } from "../model/keywords";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { parseRulesTables, type BackgroundOption, type FeatOption, type MotivationOption } from "../model/rulesTables";
 import { type SkillsData } from "../model/skills";
@@ -21,6 +22,14 @@ export function useRulesData(deps: {
   const [skillsError, setSkillsError] = useState<string>("");
   const [skillTooltips, setSkillTooltips] = useState<SkillTooltips | null>(null);
   const [weaponKeywordTooltips, setWeaponKeywordTooltips] = useState<Record<string, string>>({});
+  /** Armour keyword rules text (armour_keywords.json; empty until the rules API publishes it). */
+  const [armourKeywords, setArmourKeywords] = useState<KeywordTable>(() => {
+    try {
+      return keywordTable(JSON.parse(localStorage.getItem("ws_rules_armour_keywords_json") ?? "null"));
+    } catch {
+      return {};
+    }
+  });
   const [backgroundOptions, setBackgroundOptions] = useState<BackgroundOption[]>([]);
   const [motivationOptions, setMotivationOptions] = useState<MotivationOption[]>([]);
   const [conceptIntro, setConceptIntro] = useState<string>("");
@@ -242,6 +251,15 @@ export function useRulesData(deps: {
       } catch {
         // keep weapons usable even if keyword tooltip file is unavailable
       }
+
+      try {
+        const payload = (await platformClient.getRulesAsset("armour_keywords.json")) as { keywords?: Array<{ name?: string; description?: string }> };
+        if (!active) return;
+        localStorage.setItem("ws_rules_armour_keywords_json", JSON.stringify(payload));
+        setArmourKeywords(keywordTable(payload));
+      } catch {
+        // optional: armour keyword text only adds explanations
+      }
     };
 
     void run();
@@ -346,29 +364,9 @@ export function useRulesData(deps: {
   };
 
   const resolveWeaponKeywordTooltip = useCallback(
-    (keywordRaw: string) => {
-      const keyword = String(keywordRaw ?? "").trim();
-      if (!keyword) return "";
-      const normalize = (value: string) => value.toLowerCase().replace(/\s+/g, " ").trim();
-      const exactByName = Object.entries(weaponKeywordTooltips).find(
-        ([name]) => normalize(name) === normalize(keyword)
-      );
-      if (exactByName?.[1]) return exactByName[1];
-
-      const escapeRegex = (value: string) => value.replace(/[.*+?^()|[\]\\]/g, "\\$&");
-      const entries = Object.entries(weaponKeywordTooltips);
-      for (const [template, description] of entries) {
-        if (!template.includes("X")) continue;
-        const pattern = new RegExp(`^${escapeRegex(template).replace(/X/g, "(.+?)")}$`, "i");
-        const match = keyword.match(pattern);
-        if (!match) continue;
-        const replacementValue = match[1]?.trim();
-        return replacementValue ? description.replace(/X/g, replacementValue) : description;
-      }
-      return keyword;
-    },
+    (keyword: string) => findKeywordText(weaponKeywordTooltips, keyword) ?? String(keyword ?? "").trim(),
     [weaponKeywordTooltips]
   );
 
-  return { archetypeIntro, backgroundOptions, conceptIntro, creditsIntro, featOptions, gearData, gearError, gearStatus, motivationOptions, resolveSkillTooltip, resolveWeaponKeywordTooltip, rulesCacheNote, rulesError, rulesFetchedAt, rulesStatus, rulesVersion, skillLabelById, skillsData, skillsError, skillsStatus };
+  return { armourKeywords, weaponKeywordTooltips, archetypeIntro, backgroundOptions, conceptIntro, creditsIntro, featOptions, gearData, gearError, gearStatus, motivationOptions, resolveSkillTooltip, resolveWeaponKeywordTooltip, rulesCacheNote, rulesError, rulesFetchedAt, rulesStatus, rulesVersion, skillLabelById, skillsData, skillsError, skillsStatus };
 }

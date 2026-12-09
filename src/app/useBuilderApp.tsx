@@ -37,6 +37,7 @@ export function useBuilderApp() {
     if (path.startsWith("/characters")) return "characters";
     if (path.startsWith("/settings")) return "settings";
     if (path === "/bestiary" || path.startsWith("/bestiary/")) return "bestiary";
+    if (path === "/gear" || path.startsWith("/gear/")) return "gear";
     return "builder";
   };
   const [page, setPage] = useState<AppPage>(() => detectPage());
@@ -94,6 +95,8 @@ export function useBuilderApp() {
     motivationOptions,
     resolveSkillTooltip,
     resolveWeaponKeywordTooltip,
+    armourKeywords,
+    weaponKeywordTooltips,
     rulesCacheNote,
     rulesError,
     rulesFetchedAt,
@@ -1594,6 +1597,8 @@ export function useBuilderApp() {
     executeSave,
     handleImportDrop,
     resolveWeaponKeywordTooltip,
+    armourKeywords,
+    weaponKeywordTooltips,
     inventoryRows,
     weaponRows,
     armourRows,
