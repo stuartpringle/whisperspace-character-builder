@@ -105,9 +105,11 @@ Both pages are one catalog page (`src/catalog/CatalogPage.tsx`, configured by `g
 
 
 `/gear` (code in `src/gear/`) browses every official weapon, armour piece, item, cyberware, narcotic and piece of hacking gear from the rules data, merged with homebrew from the character API's `/homebrew` (`model/homebrew.ts` merges entries into `GearData` with an `hb-<id>` id and a `homebrew` mark):
-- Tabs per kind, search, a source filter (Official / My homebrew / Community), a class/tier/type filter, sortable columns; rows open to keyword rules text, notes and actions; `/gear/<kind>/<id>` links to one entry. Official entries link to the rules site (`?search=<name>#<section>`).
+- Tabs per kind, search, a source filter (Official / My homebrew / Community / In my lists), a class/tier/type filter, sortable columns; rows open to keyword rules text, notes and actions; `/gear/<kind>/<id>` links to one entry. Official entries link to the rules site (`?search=<name>#<section>`).
 - `+ New homebrew` / Edit open `HomebrewEditor` (fields per kind in `homebrewForm.ts`, official stat ranges as hints, a keyword check, gameplay effects, Share). Official entries offer "Make a homebrew version"; others' shared entries "Copy to my homebrew".
-- `app/useHomebrew` loads official + your homebrew (refreshes when the tab is shown again); the Equipment shop uses it (tagged rows). Gear repair, random characters and NPC gear stay official-only.
+- Homebrew entries: "Add to list…" (the bestiary's list picker, `ListTarget` NPC or homebrew), "Used by N", Report (admins: Hide from community). A list's gear and feats show under its NPCs in the bestiary (`bestiary/ListHomebrew.tsx`); entry links come from `catalog/catalogLinks.ts`.
+- `app/useHomebrew` loads official + your homebrew + what's in your own and followed lists (refreshes when the tab is shown again); the Equipment shop and Feats step use it (tagged rows, "in <list>").
+- `/moderation` (admins, Account menu): reported entries with hide / restore / make official / dismiss. Gear repair, random characters and NPC gear stay official-only.
 
 ## Notes
 
