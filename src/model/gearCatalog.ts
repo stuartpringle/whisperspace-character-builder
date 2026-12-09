@@ -10,6 +10,8 @@ export type HomebrewMark = {
   owned: boolean;
   /** Hidden from the community by a moderator (only its owner sees it). */
   hidden?: boolean;
+  /** Names of your own and followed lists that hold it. */
+  lists?: string[];
 };
 
 type CatalogExtras = { id?: string; homebrew?: HomebrewMark; gameplayEffects?: string[] };

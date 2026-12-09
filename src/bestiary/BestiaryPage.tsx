@@ -26,6 +26,7 @@ import { NpcEditor } from "./NpcEditor";
 import { NpcStatBlock } from "./StatBlock";
 import { AiGenerateDialog } from "./AiGenerate";
 import { ListFormDialog, ListPickerDialog } from "./NpcLists";
+import { ListHomebrew } from "./ListHomebrew";
 import { BulkActions } from "./BulkActions";
 import { Menu } from "../ui/Menu";
 
@@ -36,6 +37,8 @@ type Props = {
   user: BestiaryUser;
   gear: NpcGearData;
   onRequestLogin: () => void;
+  /** Opens another builder page (a list's gear and feats link to the Gear and Feats pages). */
+  onNavigate?: (path: string) => void;
 };
 
 export const BESTIARY_PATH = "/bestiary";
@@ -84,7 +87,7 @@ function groupFamilies<T extends { tier: number; tags?: string[] }>(items: T[]):
   return out;
 }
 
-export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
+export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate }: Props) {
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.pathname));
   const go = useCallback(async (path: string) => {
     if (!(await confirmLeave())) return;
@@ -498,8 +501,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
         {current && pickerOpen ? (
           <ListPickerDialog
             client={client}
-            npcId={current.record.id}
-            npcName={current.record.name}
+            target={{ kind: "npc", id: current.record.id, name: current.record.name }}
             onClose={() => setPickerOpen(false)}
             onChanged={() => { void refreshNpcLists(); void refreshLists(); }}
           />
@@ -563,7 +565,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
                     aria-current={activeListId === l.id ? "page" : undefined} onClick={() => selectList(l.id)}>
                     <span className="side-item-name">{l.name}</span>
                     {l.visibility === "public" ? <span className="side-item-flag" title="Shared publicly">Public</span> : null}
-                    <span className="side-item-count">{l.count}</span>
+                    <span className="side-item-count">{l.count + (l.homebrewCount ?? 0)}</span>
                   </button>
                 </li>
               ))}
@@ -584,7 +586,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
                       <button type="button" className={`side-item${activeListId === l.id ? " active" : ""}`}
                         aria-current={activeListId === l.id ? "page" : undefined} onClick={() => selectList(l.id)}>
                         <span className="side-item-name">{l.name}</span>
-                        <span className="side-item-count">{l.count}</span>
+                        <span className="side-item-count">{l.count + (l.homebrewCount ?? 0)}</span>
                       </button>
                     </li>
                   ))}
@@ -637,7 +639,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
             <div className="bestiary-title">
               <h2>{browseLists ? "Community lists" : activeList ? activeList.name : otherList ? otherList.name : activeListId ? "List" : scopeInfo.title}</h2>
               {browseLists ? (
-                <p className="muted">NPC lists other players and GMs share: follow one to keep its NPCs in your bestiary.</p>
+                <p className="muted">Lists other players and GMs share: follow one to keep its NPCs in your bestiary and its homebrew gear and feats in your builder.</p>
               ) : activeList ? (
                 <>
                   {activeList.visibility === "public" ? (
@@ -647,8 +649,8 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
                   {activeList.hidden ? <p className="npc-error" role="note">{HIDDEN_NOTE}</p> : null}
                   {activeList.visibility === "public" && activeList.hiddenCount ? (
                     <p className="muted list-hidden-note">
-                      {activeList.hiddenCount} of your NPCs here {activeList.hiddenCount === 1 ? "is" : "are"} private, so only you see{" "}
-                      {activeList.hiddenCount === 1 ? "it" : "them"}. Make an NPC public to share it too.
+                      {activeList.hiddenCount} of the {activeList.hiddenCount === 1 ? "entry" : "entries"} here {activeList.hiddenCount === 1 ? "is" : "are"} private, so only you see{" "}
+                      {activeList.hiddenCount === 1 ? "it" : "them"}. Share an NPC or homebrew entry to show it here too.
                     </p>
                   ) : null}
                 </>
@@ -783,8 +785,10 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
           {!loading && !listError && filtered.length === 0 && (
             <p className="muted bestiary-empty">
               {items.length === 0
-                ? activeList
-                  ? "This list is empty. Tick NPCs in another view and use Add to list, or make a New NPC while this list is open."
+                ? (activeList ?? otherList)?.homebrewCount
+                  ? "No NPCs in this list."
+                  : activeList
+                  ? "This list is empty. Tick NPCs in another view and use Add to list, make a New NPC while this list is open, or add gear and feats from the Gear and Feats pages."
                   : activeListId
                   ? "Nothing here you can see yet."
                   : effectiveScope === "official" || (effectiveScope === "default" && !user)
@@ -839,6 +843,15 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
               );
             })}
           </ul>
+          {activeListId ? (
+            <ListHomebrew
+              client={client}
+              listId={activeListId}
+              owned={Boolean(activeList)}
+              onOpen={(path) => (onNavigate ? onNavigate(path) : window.location.assign(path))}
+              onChanged={() => void refreshLists()}
+            />
+          ) : null}
           </>)}
         </div>
       </div>
@@ -903,6 +916,9 @@ function CardChips({ item, familySize }: { item: NpcSummary; familySize: number 
     item.whisperTouched && <span key="w" className="tag-chip npc-whisper-chip">Whisper-Touched</span>,
     item.tags?.includes(NPC_AI_DRAFT_TAG) && <span key="a" className="tag-chip npc-ai-chip" title="AI-written; not yet checked">AI draft</span>,
     familySize > 1 && <span key="f" className="tag-chip" title="Generated together as tiers of one NPC">Family of {familySize}</span>,
+    item.visibility === "public" && (item.uses ?? 0) > 0 && (
+      <span key="u" className="tag-chip" title="Others who copied it or put it in a list">Used by {item.uses}</span>
+    ),
   ].filter(Boolean);
   return chips.length ? <span className="npc-card-chips">{chips}</span> : null;
 }

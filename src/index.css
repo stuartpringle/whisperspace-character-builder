@@ -2696,6 +2696,26 @@ input.npc-card-check:checked,
 .dialog-actions {
   justify-content: flex-end;
 }
+/* A list's homebrew under its NPCs (bestiary/ListHomebrew.tsx) */
+.list-homebrew {
+  margin-top: 20px;
+}
+.list-homebrew h3 {
+  margin: 0 0 8px;
+}
+.list-homebrew ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.list-homebrew li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
 /* Moderation queue (moderation/ModerationPage.tsx) */
 .moderation-list,
 .moderation-reports {

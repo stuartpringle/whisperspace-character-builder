@@ -2,15 +2,16 @@ import { useEffect, useState } from "react";
 import type { CommunityNpcList } from "@whisperspace/sdk/platform-client";
 import { csrfToken, describeNpcError, type PlatformClient } from "./client";
 import { alertDialog } from "../ui/dialogs";
+import { listContentsText } from "./NpcLists";
 
 // Community lists: public NPC lists shared by other players and GMs (a faction's roster, an
 // encounter set). Following one shows its NPCs under "Following" as the author keeps them.
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-/** "by Sela · 12 NPCs · 3 followers" */
-export function listByline(list: Pick<CommunityNpcList, "author" | "count" | "followers">): string {
-  return [list.author ? `by ${list.author}` : null, plural(list.count, "NPC"), plural(list.followers, "follower")].filter(Boolean).join(" · ");
+/** "by Sela · 12 NPCs · 3 homebrew · 3 followers" */
+export function listByline(list: Pick<CommunityNpcList, "author" | "count" | "homebrewCount" | "followers">): string {
+  return [list.author ? `by ${list.author}` : null, listContentsText(list), plural(list.followers, "follower")].filter(Boolean).join(" · ");
 }
 
 /** Follow or unfollow; returns the updated list, or null after telling the user what went wrong. */

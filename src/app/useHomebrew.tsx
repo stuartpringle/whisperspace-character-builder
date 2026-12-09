@@ -3,18 +3,22 @@ import type { PlatformClient } from "@whisperspace/sdk/platform-client";
 import type { HomebrewItem } from "../model/homebrew";
 
 /**
- * The homebrew gear the builder offers: official homebrew plus the signed-in user's own (the API's
- * default scope). Reloads when the user changes; editors report changes through upsert/remove so
- * the Gear page and the Equipment shop update at once.
+ * The homebrew the builder offers: official homebrew, the signed-in user's own (the API's default
+ * scope), and what's in their own and followed lists (scope "lists"; those items name their
+ * lists). Reloads when the user changes; editors report changes through upsert/remove so the Gear
+ * page and the Equipment shop update at once.
  */
 export function useHomebrew(client: PlatformClient, userId: string | null) {
   const [items, setItems] = useState<HomebrewItem[]>([]);
   const [error, setError] = useState("");
 
   const reload = useCallback(async () => {
-    const result = await client.listHomebrew();
+    const [result, inLists] = await Promise.all([client.listHomebrew(), userId ? client.listHomebrew({ scope: "lists" }) : null]);
     if (result.ok) {
-      setItems(result.data.items);
+      // Each entry once; the copy from "lists" says which lists hold it.
+      const byId = new Map(result.data.items.map((item) => [item.id, item]));
+      if (inLists?.ok) for (const item of inLists.data.items) byId.set(item.id, item);
+      setItems([...byId.values()].sort((a, b) => a.name.localeCompare(b.name)));
       setError("");
     } else {
       setError("Couldn't load your homebrew gear.");

@@ -7,6 +7,7 @@ import { homebrewLabel, mergeHomebrew, mergeHomebrewFeats, homebrewCatalogId, ty
 import { findKeywordText, type KeywordTable } from "../model/keywords";
 import { confirmDialog, alertDialog } from "../ui/dialogs";
 import { hideEntry, reportEntry } from "../ui/reportDialog";
+import { ListPickerDialog, type ListTarget } from "../bestiary/NpcLists";
 import { parseGameplayEffect } from "../ui/GameplayEffectEditor";
 import { PageHeader } from "../ui/PageHeader";
 import { useDocumentTitle } from "../ui/useDocumentTitle";
@@ -40,12 +41,13 @@ const NO_GEAR: GearData = {
 };
 
 type Route = { kind: string; id: string | null };
-type Source = "" | "official" | "mine" | "community";
+type Source = "" | "official" | "mine" | "community" | "lists";
 const SOURCES: Array<{ id: Source; label: string }> = [
   { id: "", label: "All" },
   { id: "official", label: "Official" },
   { id: "mine", label: "My homebrew" },
   { id: "community", label: "Community" },
+  { id: "lists", label: "In my lists" },
 ];
 
 function parseRoute(kinds: CatalogKind[], pathname: string): Route {
@@ -57,8 +59,10 @@ function parseRoute(kinds: CatalogKind[], pathname: string): Route {
 
 const plainClick = (event: MouseEvent) => event.button === 0 && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
 
-const rowSource = (row: CatalogRow): Exclude<Source, ""> =>
+const rowSource = (row: CatalogRow): Exclude<Source, "" | "lists"> =>
   !row.homebrew || row.homebrew.visibility === "official" ? "official" : row.homebrew.owned ? "mine" : "community";
+const matchesSource = (row: CatalogRow, source: Source) =>
+  !source || (source === "lists" ? Boolean(row.homebrew?.lists?.length) : rowSource(row) === source);
 
 export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogConfig }) {
   const { gearData, featOptions, skillLabelById, weaponKeywordTooltips, armourKeywords, homebrew, platformClient, user } = app;
@@ -124,7 +128,7 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
     const list = rows.filter(
       (row) =>
         (!filter || row.filterValue === filter) &&
-        (!source || rowSource(row) === source) &&
+        matchesSource(row, source) &&
         (!q || row.name.toLowerCase().includes(q) || row.searchText.toLowerCase().includes(q) || (row.homebrew?.author ?? "").toLowerCase().includes(q))
     );
     if (!sort) return list;
@@ -190,12 +194,19 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
     go({ kind: kind.id, id: homebrewCatalogId(result.data.item) }, true);
   };
 
+  // Lists hold homebrew too: a campaign's gear, a shop, a faction's kit.
+  const [listPicker, setListPicker] = useState<ListTarget | null>(null);
+  const addToList = (item: HomebrewItem) => (
+    <button type="button" className="ghost" onClick={() => requireLogin() && setListPicker({ kind: "homebrew", id: item.id, name: item.name })}>Add to list…</button>
+  );
+
   const detailActions = (row: CatalogRow): ReactNode => {
     const item = row.homebrew ? itemById.get(row.homebrew.id) : undefined;
     if (item && item.editable && item.visibility !== "official") {
       return (
         <>
           <button type="button" className="ghost" onClick={() => setEditor({ kinds: [item.kind], existing: item })}>Edit</button>
+          {addToList(item)}
           <button type="button" className="ghost danger" onClick={() => void remove(item)}>Delete</button>
         </>
       );
@@ -211,6 +222,7 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
       return (
         <>
           <button type="button" className="ghost" onClick={() => void copy(item)}>Copy to my homebrew</button>
+          {addToList(item)}
           {item.editable ? <button type="button" className="ghost" onClick={() => setEditor({ kinds: [item.kind], existing: item })}>Edit (admin)</button> : null}
           {shared && user?.isAdmin ? (
             <button type="button" className="ghost danger" onClick={() => void hideEntry(target).then((hidden) => hidden && void loadCommunity())}>Hide from community</button>
@@ -288,7 +300,9 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
               ? signedIn ? `You haven't made any homebrew ${kind.label.toLowerCase()} yet.` : "Log in to make your own homebrew gear."
               : source === "community" && !query && !filter
                 ? `No one has shared homebrew ${kind.label.toLowerCase()} yet.`
-                : "Nothing matches that search."}
+                : source === "lists" && !query && !filter
+                  ? `None of your lists (or lists you follow) hold homebrew ${kind.label.toLowerCase()}.`
+                  : "Nothing matches that search."}
           </p>
         ) : (
           <GearTable kind={kind} rows={shown} openId={route.id} sort={sort} onSort={sortBy} onToggle={toggle}>
@@ -305,6 +319,9 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
         )}
         {route.id && status.ready && !open ? <p className="npc-error">That {kind.noun(1)} isn't in the rules, or isn't shared with you.</p> : null}
       </section>
+      {listPicker ? (
+        <ListPickerDialog client={platformClient} target={listPicker} onClose={() => setListPicker(null)} onChanged={() => void homebrew.reload()} />
+      ) : null}
       {editor ? (
         <HomebrewEditor
           start={editor}
@@ -470,6 +487,7 @@ function GearDetail({
       ) : null}
       <div className="inline wrap gear-detail-actions">
         <span className="tag-chip" title={official ? "Part of the game" : "Made by a player"}>{official ? "Official" : homebrewLabel(row.homebrew)}</span>
+        {item?.uses ? <span className="muted" title="Others who copied it or put it in a list">Used by {item.uses}</span> : null}
         {actions}
         <button type="button" className="link-button" onClick={() => void copyLink()}>{copied ? "Link copied" : "Copy link"}</button>
       </div>

@@ -4,10 +4,7 @@ import { PageShell } from "../app/chrome/PageShell";
 import type { BuilderApp } from "../app/useBuilderApp";
 import { BESTIARY_PATH } from "../bestiary/BestiaryPage";
 import { csrfToken, describeNpcError } from "../bestiary/client";
-import { FEATS_PATH } from "../feats/FeatsPage";
-import { GEAR_PATH } from "../gear/GearPage";
-import { GEAR_KINDS } from "../gear/gearKinds";
-import { homebrewCatalogId } from "../model/homebrew";
+import { homebrewEntryPath } from "../catalog/catalogLinks";
 import { alertDialog, confirmDialog } from "../ui/dialogs";
 import { PageHeader } from "../ui/PageHeader";
 import { REPORT_REASONS } from "../ui/reportDialog";
@@ -30,11 +27,7 @@ function entryLink(entry: ModerationEntry): string | null {
   if (entry.type === "npc") return `${BESTIARY_PATH}/${encodeURIComponent(entry.id)}`;
   if (entry.type === "list") return `${BESTIARY_PATH}?list=${encodeURIComponent(entry.id)}`;
   // The catalog lists shared and official homebrew (and the admin's own), not others' private entries.
-  if (target.visibility === "private") return null;
-  const catalogId = encodeURIComponent(homebrewCatalogId({ id: entry.id }));
-  if (target.kind === "feat") return `${FEATS_PATH}/${catalogId}`;
-  const tab = GEAR_KINDS.find((k) => target.kind && k.homebrewKinds.includes(target.kind));
-  return tab ? `${GEAR_PATH}/${tab.id}/${catalogId}` : null;
+  return target.visibility === "private" ? null : homebrewEntryPath(target.kind, entry.id);
 }
 
 function describeTarget(entry: ModerationEntry): string {

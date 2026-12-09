@@ -3,13 +3,25 @@ import type { NpcList } from "@whisperspace/sdk/platform-client";
 import { Modal } from "../ui/Modal";
 import { csrfToken, describeNpcError, type PlatformClient } from "./client";
 
-// NPC lists: your own groupings of NPCs (one per campaign, say). A list can hold any NPC you can
-// see, including official and community ones; The Transcribinator can be pointed at one.
+// Lists: your own groupings of NPCs and homebrew gear and feats (one per campaign, say). A list can
+// hold anything you can see, including official and community entries; The Transcribinator can be
+// pointed at one, and following someone's public list brings its homebrew into your builder.
 
 export const NPC_LIST_NAME_MAX = 80;
 export const NPC_LIST_DESCRIPTION_MAX = 500;
 
 type ListFields = { name: string; description: string | null };
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** "3 NPCs · 2 homebrew" (NPCs left out of a homebrew-only list, homebrew when there is some). */
+export function listContentsText(list: { count: number; homebrewCount?: number }): string {
+  const homebrew = list.homebrewCount ? `${list.homebrewCount} homebrew` : null;
+  return [list.count || !homebrew ? plural(list.count, "NPC") : null, homebrew].filter(Boolean).join(" · ");
+}
+
+/** What a list picker adds: an NPC or a homebrew entry (gear or feat). */
+export type ListTarget = { kind: "npc" | "homebrew"; id: string; name: string };
 
 /** New list / Rename: name and an optional description. Resolves with an error message or "". */
 export function ListFormDialog({
@@ -60,41 +72,44 @@ export function ListFormDialog({
   );
 }
 
-/** Ticks which of your lists hold one NPC; changes save straight away. */
+/** Ticks which of your lists hold one NPC or homebrew entry; changes save straight away. */
 export function ListPickerDialog({
   client,
-  npcId,
-  npcName,
+  target,
   onClose,
   onChanged,
 }: {
   client: PlatformClient;
-  npcId: string;
-  npcName: string;
+  target: ListTarget;
   onClose: () => void;
   onChanged: () => void;
 }) {
+  const { id } = target;
+  const isNpc = target.kind === "npc";
+  const add = (listId: string) => (isNpc ? client.addNpcToList(listId, id, csrfToken()) : client.addHomebrewToList(listId, id, csrfToken()));
   const [lists, setLists] = useState<NpcList[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
   const [error, setError] = useState("");
 
   const load = async () => {
-    const result = await client.listNpcLists(npcId);
+    const result = await client.listNpcLists(isNpc ? id : { homebrew: id });
     if (result.ok) setLists(result.data.items);
     else setError(describeNpcError(result));
   };
   useEffect(() => {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, npcId]);
+  }, [client, id]);
 
   const toggle = async (list: NpcList) => {
     setBusy(list.id);
     setError("");
     const result = list.contains
-      ? await client.removeNpcFromList(list.id, npcId, csrfToken())
-      : await client.addNpcToList(list.id, npcId, csrfToken());
+      ? isNpc
+        ? await client.removeNpcFromList(list.id, id, csrfToken())
+        : await client.removeHomebrewFromList(list.id, id, csrfToken())
+      : await add(list.id);
     setBusy(null);
     if (!result.ok) return setError(describeNpcError(result));
     setLists((prev) => prev?.map((l) => (l.id === list.id ? { ...result.data.list, contains: !list.contains } : l)) ?? null);
@@ -111,7 +126,7 @@ export function ListPickerDialog({
       setBusy(null);
       return setError(describeNpcError(made));
     }
-    const added = await client.addNpcToList(made.data.list.id, npcId, csrfToken());
+    const added = await add(made.data.list.id);
     setBusy(null);
     if (!added.ok) setError(describeNpcError(added));
     setNewName("");
@@ -120,7 +135,7 @@ export function ListPickerDialog({
   };
 
   return (
-    <Modal title={`Lists for ${npcName || "this NPC"}`} onClose={onClose} cardClassName="dialog-card" titleAs="h3">
+    <Modal title={`Lists for ${target.name || (isNpc ? "this NPC" : "this entry")}`} onClose={onClose} cardClassName="dialog-card" titleAs="h3">
       <div className="stack">
         {lists === null ? (
           <p className="muted">{error || "Loading…"}</p>
@@ -131,13 +146,13 @@ export function ListPickerDialog({
                 <label className="npc-check">
                   <input type="checkbox" checked={Boolean(list.contains)} disabled={busy !== null} onChange={() => void toggle(list)} />
                   <span>{list.name}</span>
-                  <span className="muted">{list.count} NPC{list.count === 1 ? "" : "s"}</span>
+                  <span className="muted">{listContentsText(list)}</span>
                 </label>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="muted">You have no lists yet. Make one for a campaign, a location or a faction.</p>
+          <p className="muted">You have no lists yet. Make one for a campaign, a location, a faction or a shop.</p>
         )}
         <form className="inline wrap npc-list-new" onSubmit={(e) => { e.preventDefault(); void createAndAdd(); }}>
           <input aria-label="New list name" value={newName} maxLength={NPC_LIST_NAME_MAX} placeholder="New list" onChange={(e) => setNewName(e.target.value)} />
