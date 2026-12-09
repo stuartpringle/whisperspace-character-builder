@@ -1,6 +1,7 @@
 import { useDocumentTitle } from "../../ui/useDocumentTitle";
 import { PageShell } from "../chrome/PageShell";
 import { BuilderStatus } from "../chrome/BuilderStatus";
+import { Stepper } from "../../ui/Stepper";
 import { PageHeader } from "../../ui/PageHeader";
 import { Menu } from "../../ui/Menu";
 import { Modal } from "../../ui/Modal";
@@ -128,40 +129,12 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
       />
       <BuilderStatus app={app} />
 
-      <nav className="stepper" aria-label="Builder steps">
-        <ol>
-          {visibleSteps.map((s, index) => (
-            <li key={s.id}>
-              <button
-                type="button"
-                className={`stepper-step${s.id === step ? " active" : ""}${index < currentStepIndex ? " done" : ""}`}
-                aria-current={s.id === step ? "step" : undefined}
-                title={s.hint}
-                onClick={() => goToStep(s.id)}
-              >
-                <span className="stepper-num">{index + 1}</span>
-                <span className="stepper-label">{s.label}</span>
-                {stepIssues[s.id] ? (
-                  <span className="step-issue" title={stepIssues[s.id]} aria-label={`Needs attention: ${stepIssues[s.id]}`}>
-                    !
-                  </span>
-                ) : null}
-              </button>
-            </li>
-          ))}
-        </ol>
-      </nav>
-      <label className="stepper-select">
-        <span>Step</span>
-        <select value={step} onChange={(e) => goToStep(e.target.value as typeof step)}>
-          {visibleSteps.map((s, index) => (
-            <option key={s.id} value={s.id}>
-              {index + 1}. {s.label}
-              {stepIssues[s.id] ? " (needs attention)" : ""}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Stepper
+        ariaLabel="Builder steps"
+        steps={visibleSteps.map((s) => ({ id: s.id, label: s.label, hint: s.hint, issue: stepIssues[s.id] || undefined }))}
+        current={step}
+        onSelect={(id) => goToStep(id)}
+      />
 
       <section
         className="card cut-corner-padded builder-step-card"

@@ -1845,11 +1845,10 @@ input:checked + .slider:before {
   margin: 0;
 }
 
-.npc-steps,
-.npc-steps {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+/* The NPC editor's steps sit inside its card: leave room before the step's content. */
+.stepper.npc-stepper,
+label.stepper-select.npc-stepper {
+  margin-bottom: 20px;
 }
 
 .npc-editor-body {
@@ -2162,14 +2161,79 @@ input:checked + .slider:before {
   transform: none;
 }
 
+/* NPC editor, Images: a subheading, portrait and token side by side, then the AI description. */
+.npc-images {
+  display: grid;
+  gap: 14px;
+  margin-top: 8px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(96, 124, 180, 0.22);
+}
+
+.npc-subhead {
+  margin: 0;
+}
+
+.npc-image-slots {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+@media (max-width: 480px) {
+  .npc-image-slots {
+    grid-template-columns: 1fr;
+  }
+}
+
 .npc-image-slot {
   display: grid;
   gap: 8px;
   align-content: start;
+  justify-items: start;
+}
+
+.npc-image-label {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #9db5de;
+}
+
+.npc-image-empty {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  max-width: 220px;
+  border: 1px dashed rgba(96, 124, 180, 0.4);
+  border-radius: 10px;
+  color: #8ea4cc;
+  font-size: 0.85rem;
+}
+
+.npc-image-empty.token {
+  width: 128px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+
+.npc-image-actions {
+  gap: 8px;
+}
+
+.npc-image-actions label.ghost {
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.npc-ai-image {
+  padding-top: 4px;
 }
 
 .npc-image-preview {
-  max-width: 100%;
+  max-width: min(100%, 280px);
   border-radius: 10px;
 }
 

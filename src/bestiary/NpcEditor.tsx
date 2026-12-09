@@ -48,6 +48,8 @@ import {
 import { csrfToken, describeNpcError, type PlatformClient } from "./client";
 import { canBeWhisperTouched, cleanNpc, isUntouchedIntegrationDraft, npcFingerprint } from "./draft";
 import { NpcStatBlock } from "./StatBlock";
+import { Menu } from "../ui/Menu";
+import { Stepper } from "../ui/Stepper";
 import { HouseStyleEditor, describeImageJob, useNpcAiImages } from "./AiImages";
 import { confirmLeave, setLeaveGuard } from "../ui/leaveGuard";
 
@@ -748,13 +750,66 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
       <Field label="GM notes">
         <textarea value={npc.notes ?? ""} onChange={(e) => patch({ notes: e.target.value })} />
       </Field>
-      <h4>Images</h4>
+      <div className="npc-images">
+      <h4 className="npc-subhead">Images</h4>
       {!meta ? (
         <p className="muted">Save the NPC first, then you can add a portrait and a token image.</p>
       ) : (
         <>
+        <div className="npc-image-slots">
+          {(["portrait", "token"] as const).map((kind) => {
+            const status = isAdmin ? describeImageJob(ai.jobs[kind]) : null;
+            const has = Boolean(npc.images?.[kind]);
+            return (
+              <div key={kind} className={`npc-image-slot ${kind}`}>
+                <span className="npc-image-label">{kind === "portrait" ? "Portrait" : "Token"}</span>
+                {has ? (
+                  <img src={npc.images![kind]} alt={`${npc.name} ${kind}`} className={`npc-image-preview ${kind}`} />
+                ) : (
+                  <div className={`npc-image-empty ${kind}`}>None yet</div>
+                )}
+                <div className="inline npc-image-actions">
+                  <label className="ghost" title={kind === "portrait" ? "Up to 800px" : "Square, up to 512px"}>
+                    Upload…
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/gif"
+                      disabled={busy}
+                      onChange={(e) => {
+                        void uploadImage(kind, e.target.files?.[0]);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                  <Menu
+                    label="⋯"
+                    ariaLabel={`More for the ${kind}`}
+                    buttonClassName="ghost icon-button"
+                    align="end"
+                    items={[
+                      isAdmin && {
+                        label: ai.isPending(kind) ? "Generating…" : has ? "Regenerate with AI" : "Generate with AI",
+                        hint: promptText.trim() === "" ? "Write an AI image description first" : "From the description below",
+                        disabled: busy || ai.submitting !== null || ai.isPending(kind) || promptText.trim() === "",
+                        onSelect: () => void ai.generate(kind, promptText.trim()),
+                      },
+                      has && { label: "Remove", danger: true, disabled: busy, onSelect: () => void removeImage(kind) },
+                    ]}
+                  />
+                </div>
+                {kind === "token" && (
+                  <label className="npc-check">
+                    <input type="checkbox" checked={frameToken} onChange={(e) => setFrameToken(e.target.checked)} />
+                    Make uploads round with a border
+                  </label>
+                )}
+                {status && <p className={status.kind === "error" ? "npc-error" : status.kind === "ok" ? "npc-ok" : "muted"}>{status.text}</p>}
+              </div>
+            );
+          })}
+        </div>
         {isAdmin && (
-          <div className="stack">
+          <div className="stack npc-ai-image">
             <Field
               label="AI image description"
               hint={
@@ -777,59 +832,9 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
             <HouseStyleEditor client={client} />
           </div>
         )}
-        <div className="grid two">
-          {(["portrait", "token"] as const).map((kind) => (
-            <div key={kind} className="npc-image-slot">
-              <label>{kind === "portrait" ? "Portrait (up to 800px)" : "Token (square, up to 512px)"}</label>
-              {npc.images?.[kind] ? (
-                <img src={npc.images[kind]} alt={`${npc.name} ${kind}`} className={`npc-image-preview ${kind}`} />
-              ) : (
-                <p className="muted">None yet.</p>
-              )}
-              <div className="inline wrap">
-                <label className="ghost">
-                  Upload…
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp,image/gif"
-                    disabled={busy}
-                    onChange={(e) => {
-                      void uploadImage(kind, e.target.files?.[0]);
-                      e.target.value = "";
-                    }}
-                  />
-                </label>
-                {isAdmin && (
-                  <button
-                    type="button"
-                    className="ghost"
-                    disabled={busy || ai.submitting !== null || ai.isPending(kind) || promptText.trim() === ""}
-                    onClick={() => void ai.generate(kind, promptText.trim())}
-                  >
-                    {ai.isPending(kind) ? "Generating…" : npc.images?.[kind] ? "Regenerate with AI" : "Generate with AI"}
-                  </button>
-                )}
-                {npc.images?.[kind] && (
-                  <button type="button" className="ghost danger" disabled={busy} onClick={() => void removeImage(kind)}>
-                    Remove
-                  </button>
-                )}
-              </div>
-              {kind === "token" && (
-                <label className="npc-check">
-                  <input type="checkbox" checked={frameToken} onChange={(e) => setFrameToken(e.target.checked)} />
-                  Make uploads round with a border (untick for a finished token image)
-                </label>
-              )}
-              {(() => {
-                const status = isAdmin ? describeImageJob(ai.jobs[kind]) : null;
-                return status && <p className={status.kind === "error" ? "npc-error" : status.kind === "ok" ? "npc-ok" : "muted"}>{status.text}</p>;
-              })()}
-            </div>
-          ))}
-        </div>
         </>
       )}
+      </div>
     </div>
   );
 
@@ -854,13 +859,13 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
           </button>
         </div>
       </div>
-      <nav className="npc-steps" aria-label="Editor steps">
-        {STEPS.map((label, i) => (
-          <button key={label} type="button" className={i === step ? "primary" : "ghost"} onClick={() => setStep(i)}>
-            {i + 1}. {label}
-          </button>
-        ))}
-      </nav>
+      <Stepper
+        className="npc-stepper"
+        ariaLabel="Editor steps"
+        steps={STEPS.map((label, i) => ({ id: i, label }))}
+        current={step}
+        onSelect={setStep}
+      />
       {message && <p className={message.kind === "error" ? "npc-error" : "npc-ok"}>{message.text}</p>}
       {conflict && (
         <p>
