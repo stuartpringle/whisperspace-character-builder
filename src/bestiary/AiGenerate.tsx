@@ -43,7 +43,7 @@ const EMPTY_FORM: Form = {
   type: "random",
   tiers: [],
   description: "",
-  allowQuestions: true,
+  allowQuestions: false,
   role: "auto",
   naming: "auto",
   whisperTouched: "auto",
@@ -203,7 +203,7 @@ export function AiGenerateDialog({ client, gear, onClose, onSaved, onOpen, lists
           <button type="button" className="ghost" onClick={() => void submit({ ...lastInput, allowQuestions: false })}>
             Regenerate all
           </button>
-          <button type="button" className="ghost" onClick={() => { setJob(null); setForm({ ...EMPTY_FORM, listId: form.listId, autoImages: form.autoImages }); }}>New request</button>
+          <button type="button" className="ghost" onClick={() => { setJob(null); setForm({ ...EMPTY_FORM, listId: form.listId, autoImages: form.autoImages, allowQuestions: form.allowQuestions }); }}>New request</button>
           <button type="button" className="primary" onClick={onClose}>Done</button>
         </div>
       </div>
@@ -260,7 +260,7 @@ export function AiGenerateDialog({ client, gear, onClose, onSaved, onOpen, lists
         </div>
         <label className="npc-check">
           <input type="checkbox" checked={form.allowQuestions} onChange={(e) => patch({ allowQuestions: e.target.checked })} />
-          Let the AI ask questions (optional to answer)
+          Ask me a few questions first (answering is optional)
         </label>
         <label className="npc-check">
           <input type="checkbox" checked={form.autoImages} onChange={(e) => patch({ autoImages: e.target.checked })} />
