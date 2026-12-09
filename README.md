@@ -99,7 +99,10 @@ bash scripts/check-mcp.sh
 - Pick-lists (Specials, Tactics, manifestations) come from the published rules chapter via `extractNpcRuleTables`; weapons/armour from the builder's gear data, referenced by `gearId`.
 - Portrait/token uploads are available once the NPC is saved. Admins (session `user.isAdmin`) can set visibility to Official.
 
-## Gear
+## Gear and Feats
+
+Both pages are one catalog page (`src/catalog/CatalogPage.tsx`, configured by `gear/GearPage.tsx` and `feats/FeatsPage.tsx`; kinds in `gear/gearKinds.ts`, `feats/featKinds.ts`). `/feats` lists the rules' feats plus homebrew feats (`/feats/<id>`); the Feats step's picker offers your homebrew feats in a group of their own, effects included.
+
 
 `/gear` (code in `src/gear/`) browses every official weapon, armour piece, item, cyberware, narcotic and piece of hacking gear from the rules data, merged with homebrew from the character API's `/homebrew` (`model/homebrew.ts` merges entries into `GearData` with an `hb-<id>` id and a `homebrew` mark):
 - Tabs per kind, search, a source filter (Official / My homebrew / Community), a class/tier/type filter, sortable columns; rows open to keyword rules text, notes and actions; `/gear/<kind>/<id>` links to one entry. Official entries link to the rules site (`?search=<name>#<section>`).
