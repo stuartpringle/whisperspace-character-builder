@@ -34,6 +34,8 @@ export type GearKind = {
   label: string;
   noun: (n: number) => string;
   filterLabel?: string;
+  /** The section of the rules site's Equipment & Gear page that holds this kind's table. */
+  rulesAnchor: string;
   columns: GearColumn[];
   rows: (data: GearData, ctx: { skillLabelById: Record<string, string> }) => GearRow[];
 };
@@ -75,6 +77,7 @@ export const GEAR_KINDS: GearKind[] = [
     id: "weapons",
     label: "Weapons",
     noun: plural("weapon"),
+    rulesAnchor: "gear-list",
     filterLabel: "Classes",
     columns: [
       NAME,
@@ -115,6 +118,7 @@ export const GEAR_KINDS: GearKind[] = [
     id: "armour",
     label: "Armour",
     noun: plural("piece of armour", "pieces of armour"),
+    rulesAnchor: "gear-list",
     columns: [NAME, column("protection", "Protection", { numeric: true }), column("durability", "Durability", { numeric: true }), BULK, COST],
     rows: (data) =>
       (data.armour?.armor ?? []).map((a) => {
@@ -137,6 +141,7 @@ export const GEAR_KINDS: GearKind[] = [
     id: "items",
     label: "Items",
     noun: plural("item"),
+    rulesAnchor: "gear-list",
     columns: [NAME, column("uses", "Uses"), BULK, COST],
     rows: (data) =>
       (data.items?.items ?? []).map((i) => ({
@@ -153,6 +158,7 @@ export const GEAR_KINDS: GearKind[] = [
     id: "cyberware",
     label: "Cyberware",
     noun: plural("implant"),
+    rulesAnchor: "gear-list",
     filterLabel: "Tiers",
     columns: [NAME, column("tier", "Tier", { numeric: true }), column("install", "Install DC", { numeric: true }), column("impact", "Impact"), COST],
     rows: (data) =>
@@ -171,6 +177,8 @@ export const GEAR_KINDS: GearKind[] = [
     id: "narcotics",
     label: "Narcotics",
     noun: plural("narcotic"),
+    // The rulebook keeps the narcotics table in this section.
+    rulesAnchor: "social-impact",
     columns: [NAME, column("uses", "Uses", { numeric: true }), column("addiction", "Addiction", { numeric: true }), column("legality", "Legality"), BULK, COST],
     rows: (data) =>
       (data.narcotics?.narcotics ?? []).map((n) => ({
@@ -187,6 +195,7 @@ export const GEAR_KINDS: GearKind[] = [
     id: "hacking",
     label: "Hacking gear",
     noun: plural("piece of hacking gear", "pieces of hacking gear"),
+    rulesAnchor: "hacking-equipment",
     filterLabel: "Types",
     columns: [NAME, column("type", "Type"), column("tier", "Tier", { numeric: true }), BULK, COST],
     rows: (data) => [

@@ -13,6 +13,9 @@ import { GEAR_KINDS, type GearKind, type GearKindId, type GearRow } from "./gear
 
 export const GEAR_PATH = "/gear";
 const RULES_GEAR_URL = "https://rules.whisperspace.com/equipment-gear/";
+/** The rules site's gear page, scrolled to the kind's table with the entry highlighted. */
+export const rulesGearLink = (kind: GearKind, name: string) =>
+  `${RULES_GEAR_URL}?search=${encodeURIComponent(name)}#${kind.rulesAnchor}`;
 
 type Route = { kind: GearKindId; id: string | null };
 
@@ -195,7 +198,7 @@ function GearTable({
               {isOpen ? (
                 <tr className="gear-catalog-detail">
                   <td colSpan={span}>
-                    <GearDetail row={row} keywordText={keywordText} />
+                    <GearDetail row={row} keywordText={keywordText} rulesHref={rulesGearLink(kind, row.name)} />
                   </td>
                 </tr>
               ) : null}
@@ -216,7 +219,7 @@ function SortButton({ label, active, onClick }: { label: string; active: boolean
   );
 }
 
-function GearDetail({ row, keywordText }: { row: GearRow; keywordText: (keyword: string) => string | null }) {
+function GearDetail({ row, keywordText, rulesHref }: { row: GearRow; keywordText: (keyword: string) => string | null; rulesHref: string }) {
   const [copied, setCopied] = useState(false);
   const copyLink = async () => {
     try {
@@ -251,6 +254,7 @@ function GearDetail({ row, keywordText }: { row: GearRow; keywordText: (keyword:
       ) : null}
       <div className="inline wrap">
         <span className="tag-chip" title="From the rules">Official</span>
+        <a href={rulesHref} target="_blank" rel="noreferrer">In the rules ↗</a>
         <button type="button" className="link-button" onClick={() => void copyLink()}>{copied ? "Link copied" : "Copy link"}</button>
       </div>
     </div>
