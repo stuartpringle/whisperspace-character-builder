@@ -171,7 +171,7 @@ export function HomebrewEditor({
           <span>Notes <span className="muted">(where it comes from, how to use it)</span></span>
           <textarea rows={2} value={description} maxLength={2000} onChange={(e) => setDescription(e.target.value)} />
         </label>
-        {isOfficial ? null : <label className="inline homebrew-share">
+        {isOfficial ? null : start.existing?.hidden ? <p className="muted">A moderator hid this from the community, so it can't be shared.</p> : <label className="inline homebrew-share">
           <input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} />
           <span>Share with the community <span className="muted">(anyone can see and copy it, credited to your display name)</span></span>
         </label>}

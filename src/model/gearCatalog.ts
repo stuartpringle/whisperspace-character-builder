@@ -8,6 +8,8 @@ export type HomebrewMark = {
   visibility: "private" | "public" | "official";
   author: string | null;
   owned: boolean;
+  /** Hidden from the community by a moderator (only its owner sees it). */
+  hidden?: boolean;
 };
 
 type CatalogExtras = { id?: string; homebrew?: HomebrewMark; gameplayEffects?: string[] };

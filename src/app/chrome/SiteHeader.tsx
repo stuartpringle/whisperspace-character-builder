@@ -3,6 +3,7 @@ import { Menu, type MenuHeading, type MenuItem } from "../../ui/Menu";
 import { BESTIARY_PATH } from "../../bestiary/BestiaryPage";
 import { GEAR_PATH } from "../../gear/GearPage";
 import { FEATS_PATH } from "../../feats/FeatsPage";
+import { MODERATION_PATH } from "../../moderation/ModerationPage";
 import type { BuilderApp } from "../useBuilderApp";
 
 // The site bar at the top of every page: the brand, the builder's sections, the main
@@ -34,6 +35,9 @@ export function SiteHeader({ app }: { app: BuilderApp }) {
   const accountItems: MenuItem[] = user
     ? [
         { label: "Settings", href: "/settings", current: activeMenuPage === "settings", onSelect: () => navigate("/settings") },
+        ...(user.isAdmin
+          ? [{ label: "Moderation", href: MODERATION_PATH, current: activeMenuPage === "moderation", onSelect: () => navigate(MODERATION_PATH) }]
+          : []),
         { label: "Log out", danger: true, onSelect: () => void handleLogout() },
       ]
     : [{ label: "Log in / Sign up", onSelect: logIn }];

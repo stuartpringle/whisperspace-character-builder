@@ -1,5 +1,6 @@
 import { clearLeaveGuard, confirmLeave } from "../ui/leaveGuard";
 import { alertDialog, confirmDialog } from "../ui/dialogs";
+import { hideEntry, reportEntry, type ReportTarget } from "../ui/reportDialog";
 import { useDocumentTitle } from "../ui/useDocumentTitle";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CommunityNpcList, NpcList } from "@whisperspace/sdk/platform-client";
@@ -471,11 +472,13 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
                   user && { label: "Lists…", hint: "Add it to or remove it from your lists", onSelect: () => setPickerOpen(true) },
                   current.meta.editable && !current.meta.owned && user && { label: "Copy to my NPCs", onSelect: () => void copyNpc(current.record.id) },
                   current.meta.editable && { label: "Delete", danger: true, onSelect: () => void deleteNpc(current) },
+                  ...moderationItems(current.meta.visibility === "public" && !current.meta.owned ? { client, type: "npc", id: current.record.id, name: current.record.name || "this NPC" } : null, user, () => void go(BESTIARY_PATH), onRequestLogin),
                 ]}
               />
             </div>
           )}
         </div>
+        {current?.meta.hidden && current.meta.owned ? <p className="npc-error" role="note">{HIDDEN_NOTE}</p> : null}
         {current && current.meta.editable && current.record.tags?.includes(NPC_AI_DRAFT_TAG) ? (
           <div className="npc-ai-banner" role="note">
             <span><strong>AI draft.</strong> Check it before use: edit anything that doesn't fit.</span>
@@ -641,6 +644,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
                     <p className="muted">Shared publicly · {activeList.followers ?? 0} follower{activeList.followers === 1 ? "" : "s"}</p>
                   ) : null}
                   {activeList.description ? <p className="muted">{activeList.description}</p> : null}
+                  {activeList.hidden ? <p className="npc-error" role="note">{HIDDEN_NOTE}</p> : null}
                   {activeList.visibility === "public" && activeList.hiddenCount ? (
                     <p className="muted list-hidden-note">
                       {activeList.hiddenCount} of your NPCs here {activeList.hiddenCount === 1 ? "is" : "are"} private, so only you see{" "}
@@ -678,7 +682,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
                     { label: "Rename list", onSelect: () => setListForm({ mode: "rename", list: activeList }) },
                     activeList.visibility === "public"
                       ? { label: "Make private", hint: "Followers stop seeing it", onSelect: () => void shareList(activeList, false) }
-                      : { label: "Share publicly…", hint: "Anyone can find and follow it", onSelect: () => void shareList(activeList, true) },
+                      : !activeList.hidden && { label: "Share publicly…", hint: "Anyone can find and follow it", onSelect: () => void shareList(activeList, true) },
                     activeList.visibility === "public" && { label: "Copy link", onSelect: () => void copyListLink(activeList.id) },
                     { label: "Delete list", hint: "Its NPCs stay in your bestiary", danger: true, onSelect: () => void deleteList(activeList) },
                   ]}
@@ -689,7 +693,10 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
                   ariaLabel="List options"
                   buttonClassName="ghost icon-button"
                   align="end"
-                  items={[{ label: "Copy link", onSelect: () => void copyListLink(otherList.id) }]}
+                  items={[
+                    { label: "Copy link", onSelect: () => void copyListLink(otherList.id) },
+                    ...moderationItems(otherList.visibility === "public" ? { client, type: "list", id: otherList.id, name: otherList.name } : null, user, () => selectList(null), onRequestLogin),
+                  ]}
                 />
               ) : null}
               {user?.isAdmin ? (
@@ -870,6 +877,16 @@ export function BestiaryPage({ client, user, gear, onRequestLogin }: Props) {
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+const HIDDEN_NOTE = "A moderator hid this from the community. It's still yours to use and edit, but it can't be shared again unless a moderator restores it.";
+
+/** Report (or, for admins, Hide) menu items for someone else's shared NPC or list; none when target is null. */
+function moderationItems(target: ReportTarget | null, user: BestiaryUser, onHidden: () => void, onRequestLogin: () => void) {
+  if (!target) return [];
+  return user?.isAdmin
+    ? [{ label: "Hide from community", hint: "Moderator", danger: true, onSelect: () => void hideEntry(target).then((hidden) => hidden && onHidden()) }]
+    : [{ label: "Report…", hint: "Tell the moderators", onSelect: () => (user ? void reportEntry(target) : onRequestLogin()) }];
+}
 
 /** The few labels worth a glance: who it belongs to (when not simply yours and private), and flags. */
 function CardChips({ item, familySize }: { item: NpcSummary; familySize: number }) {

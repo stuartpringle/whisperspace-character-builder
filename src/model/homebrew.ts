@@ -18,6 +18,7 @@ export const homebrewMark = (item: HomebrewItem): HomebrewMark => ({
   visibility: item.visibility,
   author: item.author,
   owned: item.owned,
+  hidden: item.hidden,
 });
 
 /** Official gear plus homebrew entries (each once, by id), appended to the matching lists. */
@@ -69,6 +70,6 @@ export function mergeHomebrewFeats(feats: FeatOption[], items: HomebrewItem[]): 
 export function homebrewLabel(mark: HomebrewMark | undefined): string | null {
   if (!mark) return null;
   if (mark.visibility === "official") return null;
-  if (mark.owned) return mark.visibility === "public" ? "My homebrew · shared" : "My homebrew";
+  if (mark.owned) return mark.hidden ? "My homebrew · hidden by a moderator" : mark.visibility === "public" ? "My homebrew · shared" : "My homebrew";
   return mark.author ? `Homebrew by ${mark.author}` : "Homebrew";
 }

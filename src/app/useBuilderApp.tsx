@@ -41,6 +41,7 @@ export function useBuilderApp() {
     if (path === "/bestiary" || path.startsWith("/bestiary/")) return "bestiary";
     if (path === "/gear" || path.startsWith("/gear/")) return "gear";
     if (path === "/feats" || path.startsWith("/feats/")) return "feats";
+    if (path === "/moderation") return "moderation";
     return "builder";
   };
   const [page, setPage] = useState<AppPage>(() => detectPage());

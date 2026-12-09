@@ -2696,6 +2696,45 @@ input.npc-card-check:checked,
 .dialog-actions {
   justify-content: flex-end;
 }
+/* Moderation queue (moderation/ModerationPage.tsx) */
+.moderation-list,
+.moderation-reports {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.moderation-entry {
+  border-top: 1px solid rgba(96, 124, 180, 0.22);
+  padding: 12px 0;
+  display: grid;
+  gap: 8px;
+}
+.moderation-entry-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+.moderation-reports {
+  display: grid;
+  gap: 6px;
+  padding-left: 12px;
+}
+.moderation-note {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+}
+/* Report dialog (ui/reportDialog.tsx) */
+.report-reasons {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+.report-reasons legend {
+  margin-bottom: 6px;
+}
 
 /* Collapsible sections (<details>) open on click, so their heading gets the link cursor. */
 summary {

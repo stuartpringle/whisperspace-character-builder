@@ -745,7 +745,7 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
     <div className="stack">
       <Field label="Visibility">
         <select value={visibility} onChange={(e) => setVisibility(e.target.value as NpcVisibility)}>
-          {(["private", "public", ...(isAdmin || visibility === "official" ? ["official"] : [])] as NpcVisibility[]).map((v) => (
+          {(["private", ...(meta?.hidden && !isAdmin ? [] : ["public"]), ...(isAdmin || visibility === "official" ? ["official"] : [])] as NpcVisibility[]).map((v) => (
             <option key={v} value={v}>{VISIBILITY_LABELS[v]}</option>
           ))}
         </select>

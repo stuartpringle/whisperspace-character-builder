@@ -6,6 +6,7 @@ import type { GearData } from "../model/gearCatalog";
 import { homebrewLabel, mergeHomebrew, mergeHomebrewFeats, homebrewCatalogId, type HomebrewItem } from "../model/homebrew";
 import { findKeywordText, type KeywordTable } from "../model/keywords";
 import { confirmDialog, alertDialog } from "../ui/dialogs";
+import { hideEntry, reportEntry } from "../ui/reportDialog";
 import { parseGameplayEffect } from "../ui/GameplayEffectEditor";
 import { PageHeader } from "../ui/PageHeader";
 import { useDocumentTitle } from "../ui/useDocumentTitle";
@@ -205,10 +206,17 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
       </button>
     );
     if (item) {
+      const shared = item.visibility === "public" && !item.owned;
+      const target = { client: platformClient, type: "homebrew" as const, id: item.id, name: item.name };
       return (
         <>
           <button type="button" className="ghost" onClick={() => void copy(item)}>Copy to my homebrew</button>
           {item.editable ? <button type="button" className="ghost" onClick={() => setEditor({ kinds: [item.kind], existing: item })}>Edit (admin)</button> : null}
+          {shared && user?.isAdmin ? (
+            <button type="button" className="ghost danger" onClick={() => void hideEntry(target).then((hidden) => hidden && void loadCommunity())}>Hide from community</button>
+          ) : shared ? (
+            <button type="button" className="link-button" onClick={() => (requireLogin() ? void reportEntry(target) : undefined)}>Report</button>
+          ) : null}
         </>
       );
     }
@@ -453,6 +461,9 @@ function GearDetail({
             </>
           ) : null}
         </dl>
+      ) : null}
+      {item?.hidden ? (
+        <p className="npc-error" role="note">A moderator hid this from the community. It's still yours to use and edit, but it can't be shared again unless a moderator restores it.</p>
       ) : null}
       {item?.description ? (
         <p className="gear-notes"><span className="muted">Notes: </span>{item.description}</p>
