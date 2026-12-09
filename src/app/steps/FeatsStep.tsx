@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { BuilderApp } from "../useBuilderApp";
-import { FEATS_PATH } from "../../feats/FeatsPage";
+import { FEATS_PATH } from "../paths";
 import { homebrewLabel, type FeatEntry } from "../../model/homebrew";
 
 /** Picker value of a feat: homebrew ids are unique, rules feats go by name. */

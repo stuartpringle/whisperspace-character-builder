@@ -1,9 +1,6 @@
 import type { MouseEvent } from "react";
 import { Menu, type MenuHeading, type MenuItem } from "../../ui/Menu";
-import { BESTIARY_PATH } from "../../bestiary/BestiaryPage";
-import { GEAR_PATH } from "../../gear/GearPage";
-import { FEATS_PATH } from "../../feats/FeatsPage";
-import { MODERATION_PATH } from "../../moderation/ModerationPage";
+import { BESTIARY_PATH, FEATS_PATH, GEAR_PATH, MODERATION_PATH } from "../paths";
 import type { BuilderApp } from "../useBuilderApp";
 
 // The site bar at the top of every page: the brand, the builder's sections, the main

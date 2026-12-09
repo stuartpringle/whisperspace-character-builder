@@ -1,0 +1,6 @@
+// Paths of the builder's pages, kept apart from the pages themselves so the header and links can
+// use them without pulling a page's code into the main bundle (pages load on demand, see App.tsx).
+export const BESTIARY_PATH = "/bestiary";
+export const GEAR_PATH = "/gear";
+export const FEATS_PATH = "/feats";
+export const MODERATION_PATH = "/moderation";

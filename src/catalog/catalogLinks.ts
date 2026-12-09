@@ -1,6 +1,5 @@
 import type { HomebrewKind } from "@whisperspace/sdk/platform-client";
-import { FEATS_PATH } from "../feats/FeatsPage";
-import { GEAR_PATH } from "../gear/GearPage";
+import { FEATS_PATH, GEAR_PATH } from "../app/paths";
 import { GEAR_KINDS } from "../gear/gearKinds";
 import { homebrewCatalogId } from "../model/homebrew";
 

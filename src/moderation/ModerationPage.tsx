@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { ModerationAction, ModerationEntry, ReportType } from "@whisperspace/sdk/platform-client";
 import { PageShell } from "../app/chrome/PageShell";
 import type { BuilderApp } from "../app/useBuilderApp";
-import { BESTIARY_PATH } from "../bestiary/BestiaryPage";
+import { BESTIARY_PATH, MODERATION_PATH } from "../app/paths";
 import { csrfToken, describeNpcError } from "../bestiary/client";
 import { homebrewEntryPath } from "../catalog/catalogLinks";
 import { alertDialog, confirmDialog } from "../ui/dialogs";
@@ -14,7 +14,6 @@ import { useDocumentTitle } from "../ui/useDocumentTitle";
 // with every report on it. Hide sends it back to private (its owner can't share it again until
 // it's restored); Make official promotes it; Dismiss closes the reports and changes nothing.
 
-export const MODERATION_PATH = "/moderation";
 
 const TYPE_LABEL: Record<ReportType, string> = { npc: "NPC", homebrew: "Homebrew", list: "NPC list" };
 const REASON_LABEL = Object.fromEntries(REPORT_REASONS.map((r) => [r.id, r.label])) as Record<string, string>;

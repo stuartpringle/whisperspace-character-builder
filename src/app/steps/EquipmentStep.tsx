@@ -1,6 +1,6 @@
 import { Menu } from "../../ui/Menu";
 import { CatalogBrowser } from "../../ui/CatalogBrowser";
-import { GEAR_PATH } from "../../gear/GearPage";
+import { GEAR_PATH } from "../paths";
 import { useDragReorder } from "../../ui/useDragReorder";
 import { GameplayEffectEditor } from "../../ui/GameplayEffectEditor";
 import { type GearType } from "../../model/gearCatalog";

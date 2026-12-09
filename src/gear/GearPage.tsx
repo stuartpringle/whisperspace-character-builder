@@ -5,7 +5,9 @@ import { GEAR_KINDS, RULES_GEAR_URL } from "./gearKinds";
 // /gear: every official weapon, armour piece, item, cyberware, narcotic and piece of hacking gear
 // (the rules API's data, rebuilt by the rules pipeline) plus homebrew.
 
-export const GEAR_PATH = "/gear";
+import { GEAR_PATH } from "../app/paths";
+
+export { GEAR_PATH };
 
 const GEAR_CATALOG: CatalogConfig = {
   path: GEAR_PATH,

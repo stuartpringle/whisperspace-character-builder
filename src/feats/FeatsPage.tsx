@@ -4,7 +4,9 @@ import { FEAT_KINDS, RULES_FEATS_URL } from "./featKinds";
 
 // /feats: the rules' feats (Archetypes and Feats chapter) plus homebrew feats.
 
-export const FEATS_PATH = "/feats";
+import { FEATS_PATH } from "../app/paths";
+
+export { FEATS_PATH };
 
 const FEATS_CATALOG: CatalogConfig = {
   path: FEATS_PATH,

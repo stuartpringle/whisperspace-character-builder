@@ -41,7 +41,9 @@ type Props = {
   onNavigate?: (path: string) => void;
 };
 
-export const BESTIARY_PATH = "/bestiary";
+import { BESTIARY_PATH } from "../app/paths";
+
+export { BESTIARY_PATH };
 
 type Route =
   | { kind: "list" }

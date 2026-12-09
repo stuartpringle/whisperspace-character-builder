@@ -1,23 +1,41 @@
+import { lazy, Suspense, type ReactNode } from "react";
 import { useBuilderApp } from "./app/useBuilderApp";
-import { BestiaryRoute } from "./app/pages/BestiaryRoute";
 import { BuilderPage } from "./app/pages/BuilderPage";
-import { CharactersPage } from "./app/pages/CharactersPage";
-import { SettingsPage } from "./app/pages/SettingsPage";
-import { ViewPage } from "./app/pages/ViewPage";
-import { GearPage } from "./gear/GearPage";
-import { FeatsPage } from "./feats/FeatsPage";
-import { ModerationPage } from "./moderation/ModerationPage";
+import { PageShell } from "./app/chrome/PageShell";
+
+// The builder (the front page) is in the main bundle; every other page is its own file, loaded
+// the first time it's opened.
+const named = <K extends string, M extends Record<K, (props: any) => ReactNode>>(load: () => Promise<M>, name: K) =>
+  lazy(() => load().then((module) => ({ default: module[name] })));
+const BestiaryRoute = named(() => import("./app/pages/BestiaryRoute"), "BestiaryRoute");
+const CharactersPage = named(() => import("./app/pages/CharactersPage"), "CharactersPage");
+const SettingsPage = named(() => import("./app/pages/SettingsPage"), "SettingsPage");
+const ViewPage = named(() => import("./app/pages/ViewPage"), "ViewPage");
+const GearPage = named(() => import("./gear/GearPage"), "GearPage");
+const FeatsPage = named(() => import("./feats/FeatsPage"), "FeatsPage");
+const ModerationPage = named(() => import("./moderation/ModerationPage"), "ModerationPage");
 
 /** Routes between the builder's pages; state and actions live in useBuilderApp. */
 export default function App() {
   const app = useBuilderApp();
   const { page, viewId } = app;
-  if (page === "view" && viewId) return <ViewPage app={app} />;
-  if (page === "bestiary") return <BestiaryRoute app={app} />;
-  if (page === "gear") return <GearPage app={app} />;
-  if (page === "feats") return <FeatsPage app={app} />;
-  if (page === "moderation") return <ModerationPage app={app} />;
-  if (page === "settings") return <SettingsPage app={app} />;
-  if (page === "characters") return <CharactersPage app={app} />;
+  const lazyPage = (node: ReactNode) => (
+    <Suspense
+      fallback={
+        <PageShell app={app}>
+          <p className="muted page-loading">Loading…</p>
+        </PageShell>
+      }
+    >
+      {node}
+    </Suspense>
+  );
+  if (page === "view" && viewId) return lazyPage(<ViewPage app={app} />);
+  if (page === "bestiary") return lazyPage(<BestiaryRoute app={app} />);
+  if (page === "gear") return lazyPage(<GearPage app={app} />);
+  if (page === "feats") return lazyPage(<FeatsPage app={app} />);
+  if (page === "moderation") return lazyPage(<ModerationPage app={app} />);
+  if (page === "settings") return lazyPage(<SettingsPage app={app} />);
+  if (page === "characters") return lazyPage(<CharactersPage app={app} />);
   return <BuilderPage app={app} />;
 }
