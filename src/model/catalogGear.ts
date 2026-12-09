@@ -19,6 +19,7 @@ export function weaponFromCatalog(entry: CatalogWeapon): Weapon {
     cost: entry.cost,
     damageType: entry.damageType,
     keywords: [...(entry.keywords ?? [])],
+    ...effectsOf(entry),
   };
 }
 
@@ -33,21 +34,31 @@ export function armourFromCatalog(entry: CatalogArmour): Armour {
     cost: entry.cost,
     special: entry.special,
     keywords: [...(entry.keywords ?? [])],
+    ...effectsOf(entry),
   };
 }
 
-/** A catalog inventory entry (item, cyberware, narcotic, hacking rig or software) by type and name. */
-export function inventoryFromCatalog(gearData: GearData, type: GearType, name: string): InventoryItem | undefined {
-  const base = { id: crypto.randomUUID(), name, quantity: 1 };
+/** Homebrew entries may carry gameplay effects; official ones don't. */
+const effectsOf = (entry: { gameplayEffects?: string[] }) =>
+  entry.gameplayEffects?.length ? { gameplayEffects: [...entry.gameplayEffects] } : {};
+
+/** A catalog entry by id (homebrew ids are unique) or, failing that, by name. */
+function byKey<T extends { id?: string; name: string }>(list: T[], key: string): T | undefined {
+  return list.find((e) => e.id === key) ?? list.find((e) => e.name === key);
+}
+
+/** A catalog inventory entry (item, cyberware, narcotic, hacking rig or software) by type and id or name. */
+export function inventoryFromCatalog(gearData: GearData, type: GearType, key: string): InventoryItem | undefined {
+  const base = (entry: { name: string; gameplayEffects?: string[] }) => ({ id: crypto.randomUUID(), name: entry.name, quantity: 1, ...effectsOf(entry) });
   if (type === "item") {
-    const entry = gearData.items.items.find((e) => e.name === name);
-    return entry && { ...base, type, uses: entry.uses, bulk: entry.bulk, effect: entry.effect, cost: entry.cost };
+    const entry = byKey(gearData.items.items, key);
+    return entry && { ...base(entry), type, uses: entry.uses, bulk: entry.bulk, effect: entry.effect, cost: entry.cost };
   }
   if (type === "cyberware") {
-    const entry = gearData.cyberware.cyberware.find((e) => e.name === name);
+    const entry = byKey(gearData.cyberware.cyberware, key);
     return (
       entry && {
-        ...base,
+        ...base(entry),
         type,
         tier: entry.tier,
         installationDifficulty: entry.installationDifficulty,
@@ -60,10 +71,10 @@ export function inventoryFromCatalog(gearData: GearData, type: GearType, name: s
     );
   }
   if (type === "narcotics") {
-    const entry = gearData.narcotics.narcotics.find((e) => e.name === name);
+    const entry = byKey(gearData.narcotics.narcotics, key);
     return (
       entry && {
-        ...base,
+        ...base(entry),
         type,
         uses: entry.uses,
         addictionScore: entry.addictionScore,
@@ -74,12 +85,12 @@ export function inventoryFromCatalog(gearData: GearData, type: GearType, name: s
       }
     );
   }
-  const rig = gearData.hacking.rigs.find((e) => e.name === name);
+  const rig = byKey(gearData.hacking.rigs, key);
   if (rig) {
-    return { ...base, type, systemTierAccess: rig.systemTierAccess, maxSoftwareTier: rig.maxSoftwareTier, bulk: rig.bulk, cost: rig.cost };
+    return { ...base(rig), type, systemTierAccess: rig.systemTierAccess, maxSoftwareTier: rig.maxSoftwareTier, bulk: rig.bulk, cost: rig.cost };
   }
-  const software = gearData.hacking.software.find((e) => e.name === name);
-  return software && { ...base, type, tier: software.tier, notes: software.notes, cost: software.cost };
+  const software = byKey(gearData.hacking.software, key);
+  return software && { ...base(software), type, tier: software.tier, notes: software.notes, cost: software.cost };
 }
 
 /** Catalog gear types that aren't plain items, for spotting gear saved with the wrong type. */

@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { armourFromCatalog, inventoryFromCatalog, weaponFromCatalog } from "../model/catalogGear";
 import type { AttributeKey, CharacterSheet } from "../model/character";
-import { type GearType, type GearData, type GearAcquisitionMode } from "../model/gearCatalog";
+import { type GearType, type GearData, type GearAcquisitionMode, type HomebrewMark } from "../model/gearCatalog";
+import { homebrewLabel } from "../model/homebrew";
 import type { CatalogEntry } from "../ui/CatalogBrowser";
 import { withArmours } from "../model/armour";
 import type { Armour } from "../model/character";
@@ -236,7 +237,7 @@ export function useGear(deps: {
     options?: { skillLabelById?: Record<string, string> }
   ) => {
     const rows = Object.entries(details)
-      .filter(([key]) => key !== "id")
+      .filter(([key]) => key !== "id" && key !== "homebrew")
       .map(([key, value]) => {
         if (key === "skillId") {
           const skillKey = String(value ?? "");
@@ -262,11 +263,12 @@ export function useGear(deps: {
   /** Catalog rows for the equipment step's shop lists: key stats in one line, full details on open. */
   const catalogEntries = useMemo(() => {
     const join = (parts: Array<string | false | undefined>) => parts.filter(Boolean).join(" · ");
-    const entry = (key: string, name: string, cost: number | undefined, summary: string, details: Record<string, unknown>) => ({
+    const entry = (key: string, name: string, cost: number | undefined, summary: string, details: Record<string, unknown> & { homebrew?: HomebrewMark }) => ({
       key,
       name,
       cost: unitCost(cost),
       summary,
+      tag: homebrewLabel(details.homebrew) ?? undefined,
       details: buildPreviewRows(details, { skillLabelById }).filter((row) => row.label !== "Name"),
     });
     const empty = { weapons: [], armour: [], gear: { item: [], cyberware: [], narcotics: [], hacker_gear: [] } };
@@ -288,20 +290,20 @@ export function useGear(deps: {
         ]), a)
       ),
       gear: {
-        item: gearData.items.items.map((i) => entry(i.name, i.name, i.cost, i.effect ?? "", i)),
+        item: gearData.items.items.map((i) => entry(i.id ?? i.name, i.name, i.cost, i.effect ?? "", i)),
         cyberware: gearData.cyberware.cyberware.map((c) =>
-          entry(c.name, c.name, c.cost, join([c.tier !== undefined && `Tier ${c.tier}`, c.effect]), c)
+          entry(c.id ?? c.name, c.name, c.cost, join([c.tier !== undefined && `Tier ${c.tier}`, c.effect]), c)
         ),
-        narcotics: gearData.narcotics.narcotics.map((n) => entry(n.name, n.name, n.cost, n.effect ?? "", n)),
+        narcotics: gearData.narcotics.narcotics.map((n) => entry(n.id ?? n.name, n.name, n.cost, n.effect ?? "", n)),
         hacker_gear: [
           ...gearData.hacking.rigs.map((r) =>
-            entry(`rig:${r.name}`, `Rig: ${r.name}`, r.cost, join([
+            entry(`rig:${r.id ?? r.name}`, `Rig: ${r.name}`, r.cost, join([
               r.systemTierAccess !== undefined && `System tier ${r.systemTierAccess}`,
               r.maxSoftwareTier !== undefined && `Max software tier ${r.maxSoftwareTier}`,
             ]), r)
           ),
           ...gearData.hacking.software.map((sw) =>
-            entry(`software:${sw.name}`, `Software: ${sw.name}`, sw.cost, join([sw.tier !== undefined && `Tier ${sw.tier}`, sw.notes]), sw)
+            entry(`software:${sw.id ?? sw.name}`, `Software: ${sw.name}`, sw.cost, join([sw.tier !== undefined && `Tier ${sw.tier}`, sw.notes]), sw)
           ),
         ],
       } as Record<GearType, CatalogEntry[]>,

@@ -1,0 +1,190 @@
+import { useMemo, useState } from "react";
+import type { PlatformClient } from "@whisperspace/sdk/platform-client";
+import { csrfToken, withDisplayName } from "../bestiary/client";
+import type { GearData } from "../model/gearCatalog";
+import type { HomebrewEntry, HomebrewItem, HomebrewKind } from "../model/homebrew";
+import { findKeywordText, splitKeywords, type KeywordTable } from "../model/keywords";
+import { GameplayEffectEditor, type GameplayTargets } from "../ui/GameplayEffectEditor";
+import { Modal } from "../ui/Modal";
+import {
+  HOMEBREW_FIELDS,
+  HOMEBREW_HAS_EFFECTS,
+  HOMEBREW_KIND_LABEL,
+  choicesFor,
+  describeHomebrewError,
+  fromForm,
+  officialEntries,
+  officialRange,
+  toForm,
+} from "./homebrewForm";
+
+export type EditorStart = {
+  /** Kinds to choose between (hacking gear: rig or software); the first is preselected. */
+  kinds: HomebrewKind[];
+  /** Editing this entry (yours), or null to make a new one. */
+  existing: HomebrewItem | null;
+  /** A starting point for a new entry, e.g. an official item to vary. */
+  template?: { kind: HomebrewKind; entry: Partial<HomebrewEntry> } | null;
+};
+
+/** Make or change a homebrew gear entry: one form per kind, with official stats as a guide. */
+export function HomebrewEditor({
+  start,
+  client,
+  gearData,
+  skillLabelById,
+  keywordTables,
+  gameplayTargets,
+  gameplayLabel,
+  onSaved,
+  onClose,
+}: {
+  start: EditorStart;
+  client: PlatformClient;
+  /** Official gear (for choices and stat ranges). */
+  gearData: GearData | null;
+  skillLabelById: Record<string, string>;
+  keywordTables: { weapon: KeywordTable; armour: KeywordTable };
+  gameplayTargets: GameplayTargets;
+  gameplayLabel: (target: string) => string;
+  onSaved: (item: HomebrewItem) => void;
+  onClose: () => void;
+}) {
+  const initialKind = start.existing?.kind ?? start.template?.kind ?? start.kinds[0];
+  const initialEntry = start.existing?.entry ?? start.template?.entry ?? null;
+  const [kind, setKind] = useState<HomebrewKind>(initialKind);
+  const [values, setValues] = useState(() => toForm(initialKind, initialEntry));
+  const [effects, setEffects] = useState<string[]>(() => (Array.isArray(initialEntry?.gameplayEffects) ? initialEntry.gameplayEffects : []));
+  const [description, setDescription] = useState(start.existing?.description ?? "");
+  const [share, setShare] = useState(start.existing?.visibility === "public");
+  const [errors, setErrors] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
+  // Admins editing official homebrew keep it official.
+  const isOfficial = start.existing?.visibility === "official";
+
+  const official = useMemo(() => officialEntries(gearData, kind), [gearData, kind]);
+  // Weapons compare with official weapons of the same class.
+  const compareWith = useMemo(
+    () => (kind === "weapon" && values.skillId ? official.filter((e) => e.skillId === values.skillId) : official),
+    [kind, official, values.skillId]
+  );
+  const keywordTable = kind === "armour" ? keywordTables.armour : keywordTables.weapon;
+  const set = (key: string, value: string) => setValues((prev) => ({ ...prev, [key]: value }));
+  const switchKind = (next: HomebrewKind) => {
+    setKind(next);
+    setValues((prev) => ({ ...toForm(next, null), name: prev.name ?? "" }));
+  };
+
+  const save = async () => {
+    const parsed = fromForm(kind, values, effects);
+    if ("errors" in parsed) {
+      setErrors(parsed.errors);
+      return;
+    }
+    setErrors([]);
+    setSaving(true);
+    const visibility = isOfficial ? ("official" as const) : share ? ("public" as const) : ("private" as const);
+    const input = { kind, entry: parsed.entry, description: description.trim() || null, visibility };
+    const run = () => (start.existing ? client.updateHomebrew(start.existing.id, input, csrfToken()) : client.createHomebrew(input, csrfToken()));
+    const result = visibility === "public" ? await withDisplayName(run, "Shared gear is credited to your display name.") : await run();
+    setSaving(false);
+    if (!result.ok) {
+      setErrors([describeHomebrewError(result)]);
+      return;
+    }
+    onSaved(result.data.item);
+  };
+
+  const title = `${start.existing ? "Edit" : "New"} homebrew ${HOMEBREW_KIND_LABEL[kind].toLowerCase()}`;
+  return (
+    <Modal title={title} onClose={onClose} closeDisabled={saving} cardClassName="homebrew-editor-card">
+      <form
+        className="homebrew-editor"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        {start.kinds.length > 1 && !start.existing ? (
+          <label className="homebrew-field">
+            <span>Kind</span>
+            <select value={kind} onChange={(e) => switchKind(e.target.value as HomebrewKind)}>
+              {start.kinds.map((k) => <option key={k} value={k}>{HOMEBREW_KIND_LABEL[k]}</option>)}
+            </select>
+          </label>
+        ) : null}
+        <div className="homebrew-fields">
+          {HOMEBREW_FIELDS[kind].map((field) => {
+            const value = values[field.key] ?? "";
+            const wide = field.type === "textarea" || field.type === "keywords" || field.key === "name";
+            const hint = field.type === "number" ? officialRange(compareWith, field.key) : null;
+            return (
+              <label key={field.key} className={`homebrew-field${wide ? " wide" : ""}`}>
+                <span>{field.label}</span>
+                {field.type === "textarea" ? (
+                  <textarea rows={3} value={value} maxLength={2000} placeholder={field.placeholder} onChange={(e) => set(field.key, e.target.value)} />
+                ) : field.type === "select" ? (
+                  <select value={value} onChange={(e) => set(field.key, e.target.value)}>
+                    <option value="">—</option>
+                    {[...new Set([...choicesFor(official, field.choicesFrom ?? field.key), ...(value ? [value] : [])])].map((v) => (
+                      <option key={v} value={v}>{field.choicesFrom === "skillId" ? skillLabelById[v] ?? v : v}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type={field.type === "number" ? "number" : "text"}
+                    inputMode={field.type === "number" ? "numeric" : undefined}
+                    min={field.type === "number" ? 0 : undefined}
+                    step="any"
+                    value={value}
+                    maxLength={field.key === "name" ? 80 : 2000}
+                    placeholder={field.placeholder}
+                    data-autofocus={field.key === "name" ? true : undefined}
+                    onChange={(e) => set(field.key, e.target.value)}
+                  />
+                )}
+                {hint ? <small className="muted" title={kind === "weapon" && values.skillId ? `Official ${skillLabelById[values.skillId] ?? values.skillId}` : undefined}>{hint}</small> : null}
+                {field.type === "keywords" && value.trim() ? (
+                  <ul className="homebrew-keyword-check">
+                    {splitKeywords(value).map((k) => {
+                      const text = findKeywordText(keywordTable, k);
+                      return (
+                        <li key={k} className={text ? undefined : "unknown"}>
+                          <strong>{k}</strong>{" "}
+                          {text ? <span className="muted">{text.length > 140 ? `${text.slice(0, 140)}…` : text}</span> : <span className="muted">Not a rules keyword: explain it under Notes.</span>}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : null}
+              </label>
+            );
+          })}
+        </div>
+        {HOMEBREW_HAS_EFFECTS[kind] ? (
+          <div className="homebrew-effects">
+            <span className="homebrew-section-label">Gameplay effects <span className="muted">(applied to the character's sheet)</span></span>
+            <GameplayEffectEditor effects={effects} onChange={setEffects} targets={gameplayTargets} labelFor={gameplayLabel} />
+          </div>
+        ) : null}
+        <label className="homebrew-field wide">
+          <span>Notes <span className="muted">(where it comes from, how to use it)</span></span>
+          <textarea rows={2} value={description} maxLength={2000} onChange={(e) => setDescription(e.target.value)} />
+        </label>
+        {isOfficial ? null : <label className="inline homebrew-share">
+          <input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} />
+          <span>Share with the community <span className="muted">(anyone can see and copy it, credited to your display name)</span></span>
+        </label>}
+        {errors.length ? (
+          <ul className="npc-error homebrew-errors" role="alert">
+            {errors.map((e) => <li key={e}>{e}</li>)}
+          </ul>
+        ) : null}
+        <div className="inline wrap homebrew-actions">
+          <button type="submit" disabled={saving}>{saving ? "Saving…" : start.existing ? "Save changes" : "Create"}</button>
+          <button type="button" className="ghost" onClick={onClose} disabled={saving}>Cancel</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

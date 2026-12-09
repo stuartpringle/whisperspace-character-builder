@@ -40,3 +40,22 @@ export function findKeywordText(table: KeywordTable, keywordRaw: string): string
   const sameName = entries.find(([name]) => keywordBase(name) === base);
   return sameName?.[1] || null;
 }
+
+/** "Stun (1), Resist (Ballistic 1, Blade 1)" -> ["Stun (1)", "Resist (Ballistic 1, Blade 1)"]: commas inside brackets don't split. */
+export function splitKeywords(text: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let current = "";
+  for (const ch of String(text ?? "")) {
+    if (ch === "(") depth += 1;
+    if (ch === ")") depth = Math.max(0, depth - 1);
+    if (ch === "," && depth === 0) {
+      if (current.trim()) out.push(current.trim());
+      current = "";
+    } else {
+      current += ch;
+    }
+  }
+  if (current.trim()) out.push(current.trim());
+  return out;
+}

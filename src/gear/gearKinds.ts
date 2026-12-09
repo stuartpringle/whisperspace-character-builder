@@ -1,4 +1,5 @@
-import type { GearData } from "../model/gearCatalog";
+import type { GearData, HomebrewMark } from "../model/gearCatalog";
+import type { HomebrewKind } from "../model/homebrew";
 
 // How each kind of gear shows in the catalog: its columns, the one filter it offers, and the
 // details shown when a row is opened. Rows come from the rules API's data files (GearData).
@@ -19,6 +20,12 @@ export type GearRow = {
   facts: Array<{ label: string; value: string }>;
   /** Extra text the search looks in. */
   searchText: string;
+  /** Set on homebrew entries (merged into the official lists by model/homebrew). */
+  homebrew?: HomebrewMark;
+  /** The homebrew kind this row is (or would be, as a starting point). */
+  homebrewKind: HomebrewKind;
+  /** The catalog entry itself, e.g. to start a homebrew version from. */
+  entry: Record<string, unknown> & { name: string };
 };
 
 export type GearColumn = {
@@ -34,6 +41,8 @@ export type GearKind = {
   label: string;
   noun: (n: number) => string;
   filterLabel?: string;
+  /** Homebrew kinds made from this tab (hacking gear: rigs and software). */
+  homebrewKinds: HomebrewKind[];
   /** The section of the rules site's Equipment & Gear page that holds this kind's table. */
   rulesAnchor: string;
   columns: GearColumn[];
@@ -75,6 +84,7 @@ const plural = (one: string, many = `${one}s`) => (n: number) => (n === 1 ? one 
 export const GEAR_KINDS: GearKind[] = [
   {
     id: "weapons",
+    homebrewKinds: ["weapon"],
     label: "Weapons",
     noun: plural("weapon"),
     rulesAnchor: "gear-list",
@@ -96,6 +106,9 @@ export const GEAR_KINDS: GearKind[] = [
         return {
           id: w.id || slug(w.name),
           name: w.name,
+          homebrew: w.homebrew,
+          homebrewKind: "weapon" as const,
+          entry: w,
           values: {
             name: w.name,
             class: className || null,
@@ -116,6 +129,7 @@ export const GEAR_KINDS: GearKind[] = [
   },
   {
     id: "armour",
+    homebrewKinds: ["armour"],
     label: "Armour",
     noun: plural("piece of armour", "pieces of armour"),
     rulesAnchor: "gear-list",
@@ -129,6 +143,9 @@ export const GEAR_KINDS: GearKind[] = [
         return {
           id: a.id || slug(a.name),
           name: a.name,
+          homebrew: a.homebrew,
+          homebrewKind: "armour" as const,
+          entry: a,
           values: { name: a.name, protection: num(a.protection), durability: num(a.durability), bulk: num(a.bulk), cost: num(a.cost) },
           text: showSpecial ? special : undefined,
           keywords,
@@ -139,14 +156,18 @@ export const GEAR_KINDS: GearKind[] = [
   },
   {
     id: "items",
+    homebrewKinds: ["item"],
     label: "Items",
     noun: plural("item"),
     rulesAnchor: "gear-list",
     columns: [NAME, column("uses", "Uses"), BULK, COST],
     rows: (data) =>
       (data.items?.items ?? []).map((i) => ({
-        id: (i as { id?: string }).id || slug(i.name),
+        id: i.id || slug(i.name),
         name: i.name,
+        homebrew: i.homebrew,
+        homebrewKind: "item" as const,
+        entry: i,
         values: { name: i.name, uses: text(i.uses) || null, bulk: num(i.bulk), cost: num(i.cost) },
         text: text(i.effect) || undefined,
         keywords: [],
@@ -156,6 +177,7 @@ export const GEAR_KINDS: GearKind[] = [
   },
   {
     id: "cyberware",
+    homebrewKinds: ["cyberware"],
     label: "Cyberware",
     noun: plural("implant"),
     rulesAnchor: "gear-list",
@@ -163,8 +185,11 @@ export const GEAR_KINDS: GearKind[] = [
     columns: [NAME, column("tier", "Tier", { numeric: true }), column("install", "Install DC", { numeric: true }), column("impact", "Impact"), COST],
     rows: (data) =>
       (data.cyberware?.cyberware ?? []).map((c) => ({
-        id: (c as { id?: string }).id || slug(c.name),
+        id: c.id || slug(c.name),
         name: c.name,
+        homebrew: c.homebrew,
+        homebrewKind: "cyberware" as const,
+        entry: c,
         values: { name: c.name, tier: num(c.tier), install: num(c.installationDifficulty), impact: text(c.physicalImpact) || null, cost: num(c.cost) },
         filterValue: typeof c.tier === "number" ? `Tier ${c.tier}` : undefined,
         text: text(c.effect) || undefined,
@@ -175,6 +200,7 @@ export const GEAR_KINDS: GearKind[] = [
   },
   {
     id: "narcotics",
+    homebrewKinds: ["narcotic"],
     label: "Narcotics",
     noun: plural("narcotic"),
     // The rulebook keeps the narcotics table in this section.
@@ -182,8 +208,11 @@ export const GEAR_KINDS: GearKind[] = [
     columns: [NAME, column("uses", "Uses", { numeric: true }), column("addiction", "Addiction", { numeric: true }), column("legality", "Legality"), BULK, COST],
     rows: (data) =>
       (data.narcotics?.narcotics ?? []).map((n) => ({
-        id: (n as { id?: string }).id || slug(n.name),
+        id: n.id || slug(n.name),
         name: n.name,
+        homebrew: n.homebrew,
+        homebrewKind: "narcotic" as const,
+        entry: n,
         values: { name: n.name, uses: num(n.uses), addiction: num(n.addictionScore), legality: text(n.legality) || null, bulk: num(n.bulk), cost: num(n.cost) },
         text: text(n.effect) || undefined,
         keywords: [],
@@ -193,6 +222,7 @@ export const GEAR_KINDS: GearKind[] = [
   },
   {
     id: "hacking",
+    homebrewKinds: ["rig", "software"],
     label: "Hacking gear",
     noun: plural("piece of hacking gear", "pieces of hacking gear"),
     rulesAnchor: "hacking-equipment",
@@ -200,8 +230,11 @@ export const GEAR_KINDS: GearKind[] = [
     columns: [NAME, column("type", "Type"), column("tier", "Tier", { numeric: true }), BULK, COST],
     rows: (data) => [
       ...(data.hacking?.rigs ?? []).map((r) => ({
-        id: (r as { id?: string }).id || slug(r.name),
+        id: r.id || slug(r.name),
         name: r.name,
+        homebrew: r.homebrew,
+        homebrewKind: "rig" as const,
+        entry: r,
         values: { name: r.name, type: "Rig", tier: num(r.systemTierAccess), bulk: num(r.bulk), cost: num(r.cost) },
         filterValue: "Rig",
         keywords: [],
@@ -209,8 +242,11 @@ export const GEAR_KINDS: GearKind[] = [
         searchText: "rig",
       })),
       ...(data.hacking?.software ?? []).map((s) => ({
-        id: (s as { id?: string }).id || slug(s.name),
+        id: s.id || slug(s.name),
         name: s.name,
+        homebrew: s.homebrew,
+        homebrewKind: "software" as const,
+        entry: s,
         values: { name: s.name, type: "Software", tier: num(s.tier), bulk: null, cost: num(s.cost) },
         filterValue: "Software",
         text: text(s.notes) || undefined,

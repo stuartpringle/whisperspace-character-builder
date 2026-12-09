@@ -3529,3 +3529,110 @@ button.gear-catalog-name:hover {
     grid-template-columns: 1fr;
   }
 }
+
+/* ---- Homebrew gear (/gear) ---- */
+.gear-catalog-source {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #e9b872;
+}
+
+.gear-catalog-row.homebrew th button.gear-catalog-name {
+  align-items: flex-start;
+}
+
+.gear-notes {
+  color: #c3d3ee;
+}
+
+.gear-detail-actions {
+  align-items: center;
+  gap: 10px;
+}
+
+.catalog-browser-tag {
+  margin-left: 6px;
+  font-size: 0.7rem;
+  color: #e9b872;
+  border-color: rgba(233, 184, 114, 0.45);
+}
+
+.modal-card.homebrew-editor-card {
+  width: min(760px, 100%);
+}
+
+.homebrew-editor {
+  display: grid;
+  gap: 14px;
+}
+
+.homebrew-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px 14px;
+}
+
+.homebrew-field {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+}
+
+.homebrew-field > span,
+.homebrew-section-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #c3d3ee;
+}
+
+.homebrew-field.wide {
+  grid-column: 1 / -1;
+}
+
+.homebrew-field small {
+  font-size: 0.75rem;
+}
+
+.homebrew-keyword-check {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 3px;
+  font-size: 0.82rem;
+}
+
+.homebrew-keyword-check li.unknown strong {
+  color: #e9b872;
+}
+
+.homebrew-effects {
+  display: grid;
+  gap: 6px;
+}
+
+.homebrew-share {
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.homebrew-errors {
+  margin: 0;
+  padding-left: 18px;
+}
+
+@media (max-width: 760px) {
+  .homebrew-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Labels are uppercase site-wide; the editor's hints and explanations read as plain text. */
+.homebrew-field small,
+.homebrew-field > span .muted,
+.homebrew-keyword-check,
+.homebrew-share span {
+  text-transform: none;
+  letter-spacing: normal;
+}

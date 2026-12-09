@@ -1,15 +1,22 @@
-import { Fragment, useEffect, useMemo, useState, type MouseEvent } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { PageShell } from "../app/chrome/PageShell";
 import type { BuilderApp } from "../app/useBuilderApp";
+import { csrfToken } from "../bestiary/client";
+import { homebrewLabel, mergeHomebrew, homebrewCatalogId, type HomebrewItem } from "../model/homebrew";
+import { findKeywordText, type KeywordTable } from "../model/keywords";
+import { confirmDialog, alertDialog } from "../ui/dialogs";
+import { parseGameplayEffect } from "../ui/GameplayEffectEditor";
 import { PageHeader } from "../ui/PageHeader";
 import { useDocumentTitle } from "../ui/useDocumentTitle";
-import { findKeywordText, type KeywordTable } from "../model/keywords";
 import { GEAR_KINDS, type GearKind, type GearKindId, type GearRow } from "./gearKinds";
+import { HomebrewEditor, type EditorStart } from "./HomebrewEditor";
+import { describeHomebrewError } from "./homebrewForm";
 
 // The gear catalog: every official weapon, armour piece, item, cyberware, narcotic and piece of
-// hacking gear from the rules (the rules API's data files, rebuilt by the rules pipeline), to
-// browse without making a character. /gear/<kind> lists one kind; /gear/<kind>/<id> opens one
-// entry (shareable). Homebrew will join these lists later with a source filter.
+// hacking gear from the rules (the rules API's data files, rebuilt by the rules pipeline), plus
+// homebrew: your own and what the community shares (the character API's /homebrew). Anyone can
+// browse; signed-in players make homebrew (from scratch or from an official entry), share it, and
+// copy others'. /gear/<kind> lists one kind; /gear/<kind>/<id> opens one entry (shareable).
 
 export const GEAR_PATH = "/gear";
 const RULES_GEAR_URL = "https://rules.whisperspace.com/equipment-gear/";
@@ -18,6 +25,13 @@ export const rulesGearLink = (kind: GearKind, name: string) =>
   `${RULES_GEAR_URL}?search=${encodeURIComponent(name)}#${kind.rulesAnchor}`;
 
 type Route = { kind: GearKindId; id: string | null };
+type Source = "" | "official" | "mine" | "community";
+const SOURCES: Array<{ id: Source; label: string }> = [
+  { id: "", label: "All gear" },
+  { id: "official", label: "Official" },
+  { id: "mine", label: "My homebrew" },
+  { id: "community", label: "Community" },
+];
 
 function parseRoute(pathname: string): Route {
   const [, , kind, id] = pathname.split("/").map((p) => decodeURIComponent(p));
@@ -27,8 +41,11 @@ function parseRoute(pathname: string): Route {
 
 const plainClick = (event: MouseEvent) => event.button === 0 && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
 
+const rowSource = (row: GearRow): Exclude<Source, ""> =>
+  !row.homebrew || row.homebrew.visibility === "official" ? "official" : row.homebrew.owned ? "mine" : "community";
+
 export function GearPage({ app }: { app: BuilderApp }) {
-  const { gearData, gearStatus, gearError, skillLabelById, weaponKeywordTooltips, armourKeywords } = app;
+  const { gearData, gearStatus, gearError, skillLabelById, weaponKeywordTooltips, armourKeywords, homebrew, platformClient, user } = app;
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.pathname));
   useEffect(() => {
     const onPop = () => setRoute(parseRoute(window.location.pathname));
@@ -42,8 +59,28 @@ export function GearPage({ app }: { app: BuilderApp }) {
     setRoute(next);
   };
 
+  // What the community shares (your own shared entries come with your homebrew).
+  const [community, setCommunity] = useState<HomebrewItem[]>([]);
+  const [communityError, setCommunityError] = useState("");
+  const loadCommunity = useCallback(async () => {
+    const result = await platformClient.listHomebrew({ scope: "public" });
+    if (result.ok) {
+      setCommunity(result.data.items);
+      setCommunityError("");
+    } else {
+      setCommunityError("Couldn't load community gear.");
+    }
+  }, [platformClient]);
+  useEffect(() => {
+    void loadCommunity();
+  }, [loadCommunity, user?.id]);
+
+  const items = useMemo(() => [...homebrew.items, ...community.filter((c) => !c.owned)], [homebrew.items, community]);
+  const itemById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
+  const allGear = useMemo(() => (gearData ? mergeHomebrew(gearData, items) : null), [gearData, items]);
+
   const kind = GEAR_KINDS.find((k) => k.id === route.kind) ?? GEAR_KINDS[0];
-  const rows = useMemo(() => (gearData ? kind.rows(gearData, { skillLabelById }) : []), [gearData, kind, skillLabelById]);
+  const rows = useMemo(() => (allGear ? kind.rows(allGear, { skillLabelById }) : []), [allGear, kind, skillLabelById]);
   const keywordText = useMemo(() => {
     const table: KeywordTable = kind.id === "armour" ? armourKeywords : weaponKeywordTooltips;
     return (keyword: string) => findKeywordText(table, keyword);
@@ -51,6 +88,7 @@ export function GearPage({ app }: { app: BuilderApp }) {
 
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("");
+  const [source, setSource] = useState<Source>("");
   const [sort, setSort] = useState<{ column: string; descending: boolean } | null>(null);
   useEffect(() => {
     setFilter("");
@@ -62,7 +100,8 @@ export function GearPage({ app }: { app: BuilderApp }) {
     const list = rows.filter(
       (row) =>
         (!filter || row.filterValue === filter) &&
-        (!q || row.name.toLowerCase().includes(q) || row.searchText.toLowerCase().includes(q))
+        (!source || rowSource(row) === source) &&
+        (!q || row.name.toLowerCase().includes(q) || row.searchText.toLowerCase().includes(q) || (row.homebrew?.author ?? "").toLowerCase().includes(q))
     );
     if (!sort) return list;
     const column = kind.columns.find((c) => c.id === sort.column);
@@ -74,7 +113,7 @@ export function GearPage({ app }: { app: BuilderApp }) {
       if (typeof x === "number" && typeof y === "number") return (x - y) * sign;
       return String(x).localeCompare(String(y)) * sign;
     });
-  }, [rows, query, filter, sort, kind]);
+  }, [rows, query, filter, source, sort, kind]);
 
   const open = route.id ? rows.find((row) => row.id === route.id) ?? null : null;
   useDocumentTitle(open ? `${open.name} · Gear` : `${kind.label} · Gear`);
@@ -87,11 +126,84 @@ export function GearPage({ app }: { app: BuilderApp }) {
   const sortBy = (columnId: string) =>
     setSort((prev) => (prev?.column === columnId ? (prev.descending ? null : { column: columnId, descending: true }) : { column: columnId, descending: false }));
 
+  // ---- homebrew actions ----
+  const [editor, setEditor] = useState<EditorStart | null>(null);
+  const signedIn = Boolean(user);
+  const requireLogin = () => {
+    if (signedIn) return true;
+    app.setAuthDialogOpen(true);
+    return false;
+  };
+  const startNew = (template?: EditorStart["template"]) => {
+    if (!requireLogin()) return;
+    setEditor({ kinds: kind.homebrewKinds, existing: null, template: template ?? null });
+  };
+  const saved = (item: HomebrewItem) => {
+    homebrew.upsert(item);
+    setCommunity((prev) => prev.filter((c) => c.id !== item.id));
+    setEditor(null);
+    go({ kind: kind.id, id: homebrewCatalogId(item) }, true);
+  };
+  const remove = async (item: HomebrewItem) => {
+    const ok = await confirmDialog({ title: `Delete ${item.name}?`, message: "Characters that already have it keep their copy.", confirmLabel: "Delete", danger: true });
+    if (!ok) return;
+    const result = await platformClient.deleteHomebrew(item.id, csrfToken());
+    if (!result.ok) {
+      await alertDialog({ title: "Couldn't delete it", message: describeHomebrewError(result) });
+      return;
+    }
+    homebrew.remove(item.id);
+    go({ kind: kind.id, id: null }, true);
+  };
+  const copy = async (item: HomebrewItem) => {
+    if (!requireLogin()) return;
+    const result = await platformClient.copyHomebrew(item.id, csrfToken());
+    if (!result.ok) {
+      await alertDialog({ title: "Couldn't copy it", message: describeHomebrewError(result) });
+      return;
+    }
+    homebrew.upsert(result.data.item);
+    go({ kind: kind.id, id: homebrewCatalogId(result.data.item) }, true);
+  };
+
+  const detailActions = (row: GearRow): ReactNode => {
+    const item = row.homebrew ? itemById.get(row.homebrew.id) : undefined;
+    if (item && item.editable && item.visibility !== "official") {
+      return (
+        <>
+          <button type="button" className="ghost" onClick={() => setEditor({ kinds: [item.kind], existing: item })}>Edit</button>
+          <button type="button" className="ghost danger" onClick={() => void remove(item)}>Delete</button>
+        </>
+      );
+    }
+    const vary = (
+      <button type="button" className="ghost" onClick={() => startNew({ kind: row.homebrewKind, entry: { ...row.entry, name: `${row.name} (homebrew)` } })}>
+        Make a homebrew version
+      </button>
+    );
+    if (item) {
+      return (
+        <>
+          <button type="button" className="ghost" onClick={() => void copy(item)}>Copy to my homebrew</button>
+          {item.editable ? <button type="button" className="ghost" onClick={() => setEditor({ kinds: [item.kind], existing: item })}>Edit (admin)</button> : null}
+        </>
+      );
+    }
+    return (
+      <>
+        <a href={rulesGearLink(kind, row.name)} target="_blank" rel="noreferrer">In the rules ↗</a>
+        {vary}
+      </>
+    );
+  };
+
+  const noun = kind.noun(rows.length);
   return (
     <PageShell app={app}>
       <PageHeader
         title="Gear"
-        subtitle={<>Every weapon, armour piece and item in the rules. <a href={RULES_GEAR_URL} target="_blank" rel="noreferrer">How gear works ↗</a></>}
+        subtitle={<>Every weapon, armour piece and item in the rules, plus homebrew. <a href={RULES_GEAR_URL} target="_blank" rel="noreferrer">How gear works ↗</a></>}
+        actions={<button type="button" onClick={() => startNew()}>+ New homebrew</button>}
       />
       <section className="card cut-corner-padded gear-catalog">
         <nav className="gear-kind-tabs" aria-label="Kinds of gear">
@@ -120,24 +232,57 @@ export function GearPage({ app }: { app: BuilderApp }) {
 
         <div className="bestiary-filters gear-catalog-filters">
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`Search ${kind.label.toLowerCase()}`} aria-label={`Search ${kind.label.toLowerCase()}`} />
+          <select aria-label="Source" value={source} onChange={(e) => setSource(e.target.value as Source)}>
+            {SOURCES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+          </select>
           {kind.filterLabel ? (
             <select aria-label={kind.filterLabel} value={filter} onChange={(e) => setFilter(e.target.value)}>
               <option value="">All {kind.filterLabel.toLowerCase()}</option>
               {filterOptions.map((v) => <option key={v} value={v}>{v}</option>)}
             </select>
           ) : null}
-          <span className="muted">{shown.length === rows.length ? `${rows.length} ${kind.noun(rows.length)}` : `${shown.length} of ${rows.length}`}</span>
+          <span className="muted">{shown.length === rows.length ? `${rows.length} ${noun}` : `${shown.length} of ${rows.length}`}</span>
         </div>
+        {communityError || homebrew.error ? <p className="muted">{communityError || homebrew.error}</p> : null}
 
         {!gearData ? (
           <p className="muted">{gearStatus === "error" ? gearError || "Couldn't load the gear lists." : "Loading…"}</p>
         ) : shown.length === 0 ? (
-          <p className="muted bestiary-empty">Nothing matches that search.</p>
+          <p className="muted bestiary-empty">
+            {source === "mine" && !query && !filter
+              ? signedIn ? `You haven't made any homebrew ${kind.label.toLowerCase()} yet.` : "Log in to make your own homebrew gear."
+              : source === "community" && !query && !filter
+                ? `No one has shared homebrew ${kind.label.toLowerCase()} yet.`
+                : "Nothing matches that search."}
+          </p>
         ) : (
-          <GearTable kind={kind} rows={shown} openId={route.id} sort={sort} onSort={sortBy} onToggle={toggle} keywordText={keywordText} />
+          <GearTable kind={kind} rows={shown} openId={route.id} sort={sort} onSort={sortBy} onToggle={toggle}>
+            {(row) => (
+              <GearDetail
+                row={row}
+                item={row.homebrew ? itemById.get(row.homebrew.id) : undefined}
+                keywordText={keywordText}
+                effectLabel={app.gameplayLabel}
+                actions={detailActions(row)}
+              />
+            )}
+          </GearTable>
         )}
-        {route.id && gearData && !open ? <p className="npc-error">That {kind.noun(1)} isn't in the rules any more.</p> : null}
+        {route.id && gearData && !open ? <p className="npc-error">That {kind.noun(1)} isn't in the rules, or isn't shared with you.</p> : null}
       </section>
+      {editor ? (
+        <HomebrewEditor
+          start={editor}
+          client={platformClient}
+          gearData={gearData}
+          skillLabelById={skillLabelById}
+          keywordTables={{ weapon: weaponKeywordTooltips, armour: armourKeywords }}
+          gameplayTargets={app.gameplayTargets}
+          gameplayLabel={app.gameplayLabel}
+          onSaved={saved}
+          onClose={() => setEditor(null)}
+        />
+      ) : null}
     </PageShell>
   );
 }
@@ -149,7 +294,7 @@ function GearTable({
   sort,
   onSort,
   onToggle,
-  keywordText,
+  children,
 }: {
   kind: GearKind;
   rows: GearRow[];
@@ -157,7 +302,8 @@ function GearTable({
   sort: { column: string; descending: boolean } | null;
   onSort: (columnId: string) => void;
   onToggle: (row: GearRow) => void;
-  keywordText: (keyword: string) => string | null;
+  /** The opened row's details. */
+  children: (row: GearRow) => ReactNode;
 }) {
   // Opening a shared link scrolls to that entry.
   useEffect(() => {
@@ -182,13 +328,17 @@ function GearTable({
       <tbody>
         {rows.map((row) => {
           const isOpen = row.id === openId;
+          const label = homebrewLabel(row.homebrew);
           return (
             <Fragment key={row.id}>
-              <tr id={`gear-${row.id}`} className={`gear-catalog-row${isOpen ? " open" : ""}`}>
+              <tr id={`gear-${row.id}`} className={`gear-catalog-row${isOpen ? " open" : ""}${row.homebrew ? " homebrew" : ""}`}>
                 <th scope="row" data-label="Name">
                   <button type="button" className="gear-catalog-name" aria-expanded={isOpen} onClick={() => onToggle(row)}>
                     <span aria-hidden="true" className="gear-catalog-caret">{isOpen ? "▾" : "▸"}</span>
-                    {row.name}
+                    <span>
+                      {row.name}
+                      {label ? <span className="gear-catalog-source">{label}</span> : null}
+                    </span>
                   </button>
                 </th>
                 {kind.columns.filter((c) => c.id !== "name").map((c) => (
@@ -197,9 +347,7 @@ function GearTable({
               </tr>
               {isOpen ? (
                 <tr className="gear-catalog-detail">
-                  <td colSpan={span}>
-                    <GearDetail row={row} keywordText={keywordText} rulesHref={rulesGearLink(kind, row.name)} />
-                  </td>
+                  <td colSpan={span}>{children(row)}</td>
                 </tr>
               ) : null}
             </Fragment>
@@ -219,7 +367,19 @@ function SortButton({ label, active, onClick }: { label: string; active: boolean
   );
 }
 
-function GearDetail({ row, keywordText, rulesHref }: { row: GearRow; keywordText: (keyword: string) => string | null; rulesHref: string }) {
+function GearDetail({
+  row,
+  item,
+  keywordText,
+  effectLabel,
+  actions,
+}: {
+  row: GearRow;
+  item: HomebrewItem | undefined;
+  keywordText: (keyword: string) => string | null;
+  effectLabel: (target: string) => string;
+  actions: ReactNode;
+}) {
   const [copied, setCopied] = useState(false);
   const copyLink = async () => {
     try {
@@ -229,6 +389,8 @@ function GearDetail({ row, keywordText, rulesHref }: { row: GearRow; keywordText
       setCopied(false);
     }
   };
+  const effects = Array.isArray(row.entry.gameplayEffects) ? (row.entry.gameplayEffects as string[]) : [];
+  const official = !row.homebrew || row.homebrew.visibility === "official";
   return (
     <div className="gear-detail">
       {row.text ? <p>{row.text}</p> : null}
@@ -237,12 +399,12 @@ function GearDetail({ row, keywordText, rulesHref }: { row: GearRow; keywordText
           {row.keywords.map((k) => (
             <Fragment key={k}>
               <dt>{k}</dt>
-              <dd>{keywordText(k) ?? <span className="muted">No rules text found for this keyword.</span>}</dd>
+              <dd>{keywordText(k) ?? <span className="muted">{official ? "No rules text found for this keyword." : "Not a rules keyword (see the notes)."}</span>}</dd>
             </Fragment>
           ))}
         </dl>
       ) : null}
-      {row.facts.length ? (
+      {row.facts.length || effects.length ? (
         <dl className="settings-facts gear-facts">
           {row.facts.map((f) => (
             <Fragment key={f.label}>
@@ -250,11 +412,27 @@ function GearDetail({ row, keywordText, rulesHref }: { row: GearRow; keywordText
               <dd>{f.value}</dd>
             </Fragment>
           ))}
+          {effects.length ? (
+            <>
+              <dt>Gameplay effects</dt>
+              <dd>
+                {effects
+                  .map((e) => {
+                    const parsed = parseGameplayEffect(e);
+                    return `${effectLabel(parsed.target)} ${parsed.amount >= 0 ? `+${parsed.amount}` : parsed.amount}`;
+                  })
+                  .join(", ")}
+              </dd>
+            </>
+          ) : null}
         </dl>
       ) : null}
-      <div className="inline wrap">
-        <span className="tag-chip" title="From the rules">Official</span>
-        <a href={rulesHref} target="_blank" rel="noreferrer">In the rules ↗</a>
+      {item?.description ? (
+        <p className="gear-notes"><span className="muted">Notes: </span>{item.description}</p>
+      ) : null}
+      <div className="inline wrap gear-detail-actions">
+        <span className="tag-chip" title={official ? "Part of the game" : "Made by a player"}>{official ? "Official" : homebrewLabel(row.homebrew)}</span>
+        {actions}
         <button type="button" className="link-button" onClick={() => void copyLink()}>{copied ? "Link copied" : "Copy link"}</button>
       </div>
     </div>

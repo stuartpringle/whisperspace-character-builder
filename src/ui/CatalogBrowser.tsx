@@ -6,6 +6,8 @@ export type CatalogEntry = {
   cost: number;
   /** One line of key stats shown under the name. */
   summary: string;
+  /** A small label next to the name, e.g. who made a homebrew entry. */
+  tag?: string;
   /** Full details, shown when the row is opened. */
   details: Array<{ label: string; value: string }>;
 };
@@ -59,6 +61,7 @@ export function CatalogBrowser({ noun, entries, mode, credits, onAdd, filters }:
                 onClick={() => setOpenKey(open ? null : entry.key)}
               >
                 <strong>{entry.name}</strong>
+                {entry.tag ? <span className="tag-chip catalog-browser-tag">{entry.tag}</span> : null}
                 {entry.summary ? <span className="muted">{entry.summary}</span> : null}
               </button>
               <span className="catalog-browser-cost">{entry.cost} cr</span>

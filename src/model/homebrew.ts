@@ -1,0 +1,47 @@
+// Homebrew gear in the builder: entries from the character API (/homebrew) are templates in the
+// rules data's shape, so they merge into GearData and show and buy like official gear.
+import type { HomebrewEntry, HomebrewItem, HomebrewKind } from "@whisperspace/sdk/platform-client";
+import type { GearData, HomebrewMark } from "./gearCatalog";
+
+export type { HomebrewEntry, HomebrewItem, HomebrewKind };
+
+/** Catalog id of a homebrew entry: never clashes with official ids (slugs of names). */
+export const homebrewCatalogId = (item: Pick<HomebrewItem, "id">) => `hb-${item.id}`;
+export const homebrewIdFromCatalogId = (catalogId: string) => (catalogId.startsWith("hb-") ? catalogId.slice(3) : null);
+
+export const homebrewMark = (item: HomebrewItem): HomebrewMark => ({
+  id: item.id,
+  visibility: item.visibility,
+  author: item.author,
+  owned: item.owned,
+});
+
+/** Official gear plus homebrew entries (each once, by id), appended to the matching lists. */
+export function mergeHomebrew(gear: GearData, items: HomebrewItem[]): GearData {
+  if (!items.length) return gear;
+  const seen = new Set<string>();
+  const add = { weapon: [], armour: [], item: [], cyberware: [], narcotic: [], rig: [], software: [] } as Record<HomebrewKind, unknown[]>;
+  for (const item of items) {
+    if (seen.has(item.id) || !add[item.kind]) continue;
+    seen.add(item.id);
+    add[item.kind].push({ ...item.entry, name: item.entry.name || item.name, id: homebrewCatalogId(item), homebrew: homebrewMark(item) });
+  }
+  type Of<T> = T extends Array<infer E> ? E[] : never;
+  const join = <T extends unknown[]>(base: T, extra: unknown[]) => (extra.length ? ([...base, ...extra] as Of<T>) : base);
+  return {
+    weapons: { ...gear.weapons, weapons: join(gear.weapons.weapons, add.weapon) },
+    armour: { ...gear.armour, armor: join(gear.armour.armor, add.armour) },
+    items: { ...gear.items, items: join(gear.items.items, add.item) },
+    cyberware: { ...gear.cyberware, cyberware: join(gear.cyberware.cyberware, add.cyberware) },
+    narcotics: { ...gear.narcotics, narcotics: join(gear.narcotics.narcotics, add.narcotic) },
+    hacking: { ...gear.hacking, rigs: join(gear.hacking.rigs, add.rig), software: join(gear.hacking.software, add.software) },
+  };
+}
+
+/** A short "who made it" label for a homebrew catalog entry. */
+export function homebrewLabel(mark: HomebrewMark | undefined): string | null {
+  if (!mark) return null;
+  if (mark.visibility === "official") return null;
+  if (mark.owned) return mark.visibility === "public" ? "My homebrew · shared" : "My homebrew";
+  return mark.author ? `Homebrew by ${mark.author}` : "Homebrew";
+}

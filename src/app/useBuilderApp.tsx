@@ -22,6 +22,8 @@ import { CHARACTER_API_URL, authenticate, fetchCharacter, getAuthSession, listCh
 import { buildDerivedCalcPayloads, deriveCharacterStats } from "../platform/derive";
 import { createMathRollProvider, ModularDiceRoller, type DiceRollRequest, type DiceRollResult } from "../ui/dice";
 import { hasNanomancyFeat } from "../model/nanomancy";
+import { mergeHomebrew } from "../model/homebrew";
+import { useHomebrew } from "./useHomebrew";
 import { activeArmour as findActiveArmour, armourList } from "../model/armour";
 import { STEPS, STEP_KEY, STEP_PARAM, isBuilderStep, initialBuilderStep, CHARACTER_LIMIT, SHARED_NAV_SRC, SHARED_NAV_FALLBACK, editableSheetKey, type AppPage, type SharedNavItem, type EditorAction } from "./constants";
 
@@ -1273,6 +1275,8 @@ export function useBuilderApp() {
     nanomancyUnlocked,
     updateSheet,
   });
+  const homebrew = useHomebrew(platformClient, user?.id ?? null);
+  const shopGearData = useMemo(() => (gearData ? mergeHomebrew(gearData, homebrew.items) : null), [gearData, homebrew.items]);
   const {
     addCatalogArmour,
     addCatalogGear,
@@ -1326,7 +1330,8 @@ export function useBuilderApp() {
     weaponRows,
   } = useGear({
     sheet,
-    gearData,
+    // The shop offers homebrew too; gear repair, random characters and NPCs stay official-only.
+    gearData: shopGearData,
     skillLabelById,
     updateSheet,
     armourCollection,
@@ -1364,6 +1369,7 @@ export function useBuilderApp() {
     featOptions,
   });
   return {
+    homebrew,
     empathPaths,
     exportMenuOpen,
     setExportMenuOpen,

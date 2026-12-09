@@ -1,5 +1,6 @@
 import { Menu } from "../../ui/Menu";
 import { CatalogBrowser } from "../../ui/CatalogBrowser";
+import { GEAR_PATH } from "../../gear/GearPage";
 import { useDragReorder } from "../../ui/useDragReorder";
 import { GameplayEffectEditor } from "../../ui/GameplayEffectEditor";
 import { type GearType } from "../../model/gearCatalog";
@@ -100,6 +101,10 @@ export function EquipmentStep({ app }: { app: BuilderApp }) {
             </div>
           </div>
           {gearActionError ? <p className="error">{gearActionError}</p> : null}
+          <p className="muted gear-homebrew-hint">
+            The shop lists the rules' gear plus your homebrew. Make your own, or copy what others share, on the{" "}
+            <a href={GEAR_PATH} target="_blank" rel="noreferrer">Gear page ↗</a>.
+          </p>
 
           <div className="gear-arsenal">
             <div className="gear-section stack">

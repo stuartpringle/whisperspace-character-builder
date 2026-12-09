@@ -1,12 +1,25 @@
 // Shapes of the rules API gear catalogs, skill tooltips and weapon keywords, plus gear-picker types.
+// Homebrew entries (model/homebrew.ts) are merged into the same lists with their own id, a
+// `homebrew` mark and optional gameplay effects.
+
+/** Who made a homebrew catalog entry (absent on official rules gear). */
+export type HomebrewMark = {
+  id: string;
+  visibility: "private" | "public" | "official";
+  author: string | null;
+  owned: boolean;
+};
+
+type CatalogExtras = { id?: string; homebrew?: HomebrewMark; gameplayEffects?: string[] };
 
 
 export type GearType = "item" | "cyberware" | "narcotics" | "hacker_gear";
 
-export type ItemsData = { items: Array<{ name: string; effect?: string; uses?: string; bulk?: number; cost?: number }> };
+export type ItemsData = { items: Array<CatalogExtras & {
+    name: string; effect?: string; uses?: string; bulk?: number; cost?: number }> };
 
 export type CyberwareData = {
-  cyberware: Array<{
+  cyberware: Array<CatalogExtras & {
     name: string;
     tier?: number;
     effect?: string;
@@ -19,7 +32,7 @@ export type CyberwareData = {
 };
 
 export type NarcoticsData = {
-  narcotics: Array<{
+  narcotics: Array<CatalogExtras & {
     name: string;
     effect?: string;
     uses?: number;
@@ -31,14 +44,14 @@ export type NarcoticsData = {
 };
 
 export type HackingGearData = {
-  rigs: Array<{
+  rigs: Array<CatalogExtras & {
     name: string;
     systemTierAccess?: number;
     maxSoftwareTier?: number;
     bulk?: number;
     cost?: number;
   }>;
-  software: Array<{
+  software: Array<CatalogExtras & {
     name: string;
     tier?: number;
     notes?: string;
@@ -47,8 +60,7 @@ export type HackingGearData = {
 };
 
 export type WeaponsData = {
-  weapons: Array<{
-    id?: string;
+  weapons: Array<CatalogExtras & {
     name: string;
     skillId?: string;
     useDC?: number;
@@ -64,8 +76,7 @@ export type WeaponsData = {
 };
 
 export type ArmourData = {
-  armor: Array<{
-    id?: string;
+  armor: Array<CatalogExtras & {
     name: string;
     protection?: number;
     durability?: number;
