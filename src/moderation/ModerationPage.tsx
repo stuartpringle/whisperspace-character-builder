@@ -110,7 +110,7 @@ export function ModerationPage({ app }: { app: BuilderApp }) {
         </div>
         {error ? <p className="npc-error">{error}</p> : null}
         {items === null ? <p className="muted">Loading…</p> : null}
-        {items?.length === 0 && !error ? <p className="muted">{status === "open" ? "Nothing waiting. 🎉" : "No reports dealt with yet."}</p> : null}
+        {items?.length === 0 && !error ? <p className="muted">{status === "open" ? "Nothing waiting." : "No reports dealt with yet."}</p> : null}
         <ul className="moderation-list">
           {items?.map((entry) => {
             const t = entry.target;
