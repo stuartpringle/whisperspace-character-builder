@@ -6,7 +6,7 @@ import type { CatalogData } from "./catalogTypes";
 import type { HomebrewEntry, HomebrewKind } from "../model/homebrew";
 import { splitKeywords } from "../model/keywords";
 
-export type FieldType = "text" | "number" | "textarea" | "select" | "keywords" | "character";
+export type FieldType = "text" | "number" | "textarea" | "select" | "keywords" | "character" | "lootrows";
 export type HomebrewField = {
   key: string;
   label: string;
@@ -101,16 +101,21 @@ export const HOMEBREW_FIELDS: Record<HomebrewKind, HomebrewField[]> = {
     { key: "role", label: "Role", type: "text", placeholder: "e.g. Scout, Hacker, Medic" },
     { key: "summary", label: "Summary", type: "textarea", placeholder: "Who they are and how they play, in a line or two." },
   ],
+  loottable: [
+    name,
+    { key: "rolls", label: "Rolls per use", type: "number", placeholder: "1" },
+    { key: "rows", label: "Rows", type: "lootrows" },
+  ],
 };
 
 /** Kinds with gameplay effects (the sheet applies them to the character). */
 export const HOMEBREW_HAS_EFFECTS: Record<HomebrewKind, boolean> = {
-  weapon: true, armour: true, item: true, cyberware: true, narcotic: true, rig: false, software: false, feat: true, nanomancy: false, empathy: false, pregen: false,
+  weapon: true, armour: true, item: true, cyberware: true, narcotic: true, rig: false, software: false, feat: true, nanomancy: false, empathy: false, pregen: false, loottable: false,
 };
 
 export const HOMEBREW_KIND_LABEL: Record<HomebrewKind, string> = {
   weapon: "Weapon", armour: "Armour", item: "Item", cyberware: "Cyberware", narcotic: "Narcotic", rig: "Hacking rig", software: "Software", feat: "Feat",
-  nanomancy: "Nanomantic effect", empathy: "Empathic ability", pregen: "Pregen",
+  nanomancy: "Nanomantic effect", empathy: "Empathic ability", pregen: "Pregen", loottable: "Loot table",
 };
 
 /** The official entries of a kind, as plain records (homebrew left out). */
@@ -130,6 +135,7 @@ export function officialEntries(data: CatalogData | null, kind: HomebrewKind): A
     empathy: data.empathy,
     // Pregens are all homebrew (official ones are admin-made homebrew).
     pregen: [],
+    loottable: [],
   };
   return lists[kind].filter((e) => !e.homebrew);
 }
@@ -155,7 +161,7 @@ export type FormValues = Record<string, string>;
 export function toForm(kind: HomebrewKind, entry: Partial<HomebrewEntry> | null): FormValues {
   const values: FormValues = {};
   for (const field of HOMEBREW_FIELDS[kind]) {
-    if (field.type === "character") continue;
+    if (field.type === "character" || field.type === "lootrows") continue;
     const v = entry?.[field.key];
     values[field.key] = Array.isArray(v) ? v.join(", ") : v === undefined || v === null ? "" : String(v);
   }
@@ -168,7 +174,7 @@ export function fromForm(kind: HomebrewKind, values: FormValues, effects: string
   const entry: HomebrewEntry = { name: (values.name ?? "").trim() };
   if (!entry.name) errors.push("Give it a name.");
   for (const field of HOMEBREW_FIELDS[kind]) {
-    if (field.key === "name" || field.type === "character") continue;
+    if (field.key === "name" || field.type === "character" || field.type === "lootrows") continue;
     const raw = (values[field.key] ?? "").trim();
     if (!raw) continue;
     if (field.type === "number") {

@@ -631,6 +631,7 @@ label.stepper-select {
 }
 
 label,
+div.homebrew-field > span,
 .ai-gen-tiers legend {
   font-size: 0.85rem;
   text-transform: uppercase;
@@ -3770,4 +3771,47 @@ button.gear-catalog-name:hover {
   background: linear-gradient(130deg, #2563eb, #1d4ed8);
   border-color: transparent;
   color: #fff;
+}
+
+/* Loot table rows (homebrew editor) and roll results. */
+.loot-rows {
+  display: grid;
+  gap: 8px;
+}
+
+.loot-rows-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.loot-rows-table th {
+  text-align: left;
+  font-weight: 600;
+  padding: 2px 4px;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.loot-rows-table td {
+  padding: 3px 4px;
+  vertical-align: middle;
+}
+
+.loot-rows-table td:first-child select {
+  width: 100%;
+}
+
+.loot-rows-table input[type="number"] {
+  width: 70px;
+}
+
+.loot-rows small {
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.loot-roll-result {
+  margin: 0;
+  padding-left: 18px;
 }

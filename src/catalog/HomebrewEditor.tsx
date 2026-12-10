@@ -8,6 +8,9 @@ import { GameplayEffectEditor, type GameplayTargets } from "../ui/GameplayEffect
 import { Modal } from "../ui/Modal";
 import { balanceReport, outOfRange } from "./balance";
 import { PregenCharacterField } from "./PregenCharacterField";
+import { LootRowsField } from "./LootRowsField";
+import type { LootItemOption } from "./lootTableItems";
+import { lootTableFromEntry, type LootTableRow } from "@whisperspace/sdk";
 import { NANOMANCY_FIELDS, NANOMANCY_RANGE_BANDS, empathPathKeyLabel, nanomancyFieldLabel, type NanomancyField } from "@whisperspace/sdk";
 import {
   HOMEBREW_FIELDS,
@@ -39,6 +42,7 @@ export function HomebrewEditor({
   official: officialData,
   extraChoices,
   isAdmin,
+  lootOptions,
   skillLabelById,
   keywordTables,
   gameplayTargets,
@@ -54,6 +58,8 @@ export function HomebrewEditor({
   extraChoices?: Partial<Record<string, string[]>>;
   /** Admins can publish straight to official (e.g. the official pregens). */
   isAdmin?: boolean;
+  /** Loot tables: the gear rows can name (official and homebrew). */
+  lootOptions?: LootItemOption[];
   skillLabelById: Record<string, string>;
   keywordTables: { weapon: KeywordTable; armour: KeywordTable };
   gameplayTargets: GameplayTargets;
@@ -65,10 +71,12 @@ export function HomebrewEditor({
   const initialEntry = start.existing?.entry ?? start.template?.entry ?? null;
   const [kind, setKind] = useState<HomebrewKind>(initialKind);
   const [values, setValues] = useState(() => toForm(initialKind, initialEntry));
-  const [effects, setEffects] = useState<string[]>(() => (Array.isArray(initialEntry?.gameplayEffects) ? initialEntry.gameplayEffects : []));
+  const [effects, setEffects] = useState<string[]>(() => (Array.isArray(initialEntry?.gameplayEffects) ? initialEntry.gameplayEffects.filter((x): x is string => typeof x === "string") : []));
   const [description, setDescription] = useState(start.existing?.description ?? "");
   const [share, setShare] = useState(start.existing?.visibility === "public");
   const [errors, setErrors] = useState<string[]>([]);
+  // Loot tables: the rows (structured, so kept apart from the form text).
+  const [lootRows, setLootRows] = useState<LootTableRow[]>(() => (initialEntry ? lootTableFromEntry(initialEntry).rows : []));
   // Pregens: the character snapshot (kept from the existing pregen until another is picked).
   const [snapshot, setSnapshot] = useState<Record<string, unknown> | null>(() =>
     initialEntry?.character && typeof initialEntry.character === "object" ? (initialEntry.character as Record<string, unknown>) : null
@@ -105,6 +113,19 @@ export function HomebrewEditor({
       return;
     }
     if (kind === "pregen" && snapshot) parsed.entry.character = snapshot;
+    if (kind === "loottable") {
+      const problems = [
+        ...(lootRows.length ? [] : ["Add at least one row."]),
+        ...(lootRows.some((r) => r.min > r.max) ? ["A row's min is more than its max."] : []),
+        ...(lootRows.length && lootRows.every((r) => r.weight <= 0) ? ["Give at least one row a weight above 0."] : []),
+        ...(typeof parsed.entry.rolls === "number" && (parsed.entry.rolls < 1 || parsed.entry.rolls > 20 || !Number.isInteger(parsed.entry.rolls)) ? ["Rolls per use must be a whole number from 1 to 20."] : []),
+      ];
+      if (problems.length) {
+        setErrors(problems);
+        return;
+      }
+      parsed.entry.rows = lootRows as unknown as Array<Record<string, unknown>>;
+    }
     setErrors([]);
     setSaving(true);
     const visibility = isOfficial ? ("official" as const) : share ? ("public" as const) : ("private" as const);
@@ -140,13 +161,17 @@ export function HomebrewEditor({
         <div className="homebrew-fields">
           {HOMEBREW_FIELDS[kind].map((field) => {
             const value = values[field.key] ?? "";
-            const wide = field.type === "textarea" || field.type === "keywords" || field.type === "character" || field.key === "name";
+            // Rows hold their own inputs, so they sit in a div rather than one label.
+            const FieldWrap = field.type === "lootrows" ? "div" : "label";
+            const wide = field.type === "textarea" || field.type === "keywords" || field.type === "character" || field.type === "lootrows" || field.key === "name";
             const hint = field.type === "number" ? officialRange(compareWith, field.key) : null;
             const flag = field.type === "number" ? outOfRange(compareWith, field.key, value) : null;
             return (
-              <label key={field.key} className={`homebrew-field${wide ? " wide" : ""}`}>
+              <FieldWrap key={field.key} className={`homebrew-field${wide ? " wide" : ""}`}>
                 <span>{field.label}</span>
-                {field.type === "character" ? (
+                {field.type === "lootrows" ? (
+                  <LootRowsField rows={lootRows} options={lootOptions ?? []} onChange={setLootRows} />
+                ) : field.type === "character" ? (
                   <PregenCharacterField
                     snapshot={snapshot}
                     initialId={start.characterId}
@@ -201,7 +226,7 @@ export function HomebrewEditor({
                     })}
                   </ul>
                 ) : null}
-              </label>
+              </FieldWrap>
             );
           })}
         </div>

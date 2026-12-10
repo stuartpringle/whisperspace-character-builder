@@ -7,6 +7,8 @@ import {
   EMPATHIC_ABILITIES,
   NANOMANCY_EFFECTS,
   empathicAbilityFromEntry,
+  lootTableFromEntry,
+  type LootTable,
   nanomancyEffectFromEntry,
   type CustomEmpathicAbility,
   type NanomancyEffect,
@@ -67,7 +69,7 @@ export function mergeHomebrewFeats(feats: FeatOption[], items: HomebrewItem[]): 
       category: str(e.category),
       requirement: str(e.requirement),
       description: str(e.description),
-      gameplayEffects: Array.isArray(e.gameplayEffects) ? e.gameplayEffects : undefined,
+      gameplayEffects: Array.isArray(e.gameplayEffects) ? e.gameplayEffects.filter((x): x is string => typeof x === "string") : undefined,
       id: homebrewCatalogId(item),
       homebrew: homebrewMark(item),
     });
@@ -121,6 +123,21 @@ export function mergePregens(items: HomebrewItem[]): PregenEntry[] {
   }
   const rank = (p: PregenEntry) => (p.homebrew.visibility === "official" ? 0 : 1);
   return out.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+}
+
+/** A loot table in the catalog (homebrew kind "loottable"; official ones are admin-made). */
+export type LootTableEntry = LootTable & { id: string; homebrew: HomebrewMark };
+
+/** Loot tables from homebrew (each once, by id). */
+export function mergeLootTables(items: HomebrewItem[]): LootTableEntry[] {
+  const seen = new Set<string>();
+  const out: LootTableEntry[] = [];
+  for (const item of items) {
+    if (item.kind !== "loottable" || seen.has(item.id)) continue;
+    seen.add(item.id);
+    out.push({ ...lootTableFromEntry({ ...item.entry, name: item.entry.name || item.name }), id: homebrewCatalogId(item), homebrew: homebrewMark(item) });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** An entry as the character keeps it: a plain copy without the catalog's homebrew mark. */

@@ -11,6 +11,7 @@ import {
   mergeHomebrewFeats,
   mergeHomebrewNanomancy,
   mergePregens,
+  mergeLootTables,
   homebrewCatalogId,
   type HomebrewItem,
 } from "../model/homebrew";
@@ -23,6 +24,7 @@ import { PageHeader } from "../ui/PageHeader";
 import { useDocumentTitle } from "../ui/useDocumentTitle";
 import type { CatalogData, CatalogKind, CatalogRow } from "./catalogTypes";
 import { HomebrewEditor, type EditorStart } from "./HomebrewEditor";
+import { lootItemOptions } from "./lootTableItems";
 import { describeHomebrewError } from "./homebrewForm";
 
 // A catalog page (Gear, Feats): official entries from the rules data plus homebrew (your own and
@@ -128,7 +130,7 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
   const status = config.status(app);
   // Official only (the editor's choices and stat ranges), and official + homebrew (the lists).
   const official = useMemo<CatalogData>(
-    () => ({ gear: gearData ?? NO_GEAR, feats: featOptions, nanomancy: mergeHomebrewNanomancy([]), empathy: mergeHomebrewEmpathy([]), pregens: [] }),
+    () => ({ gear: gearData ?? NO_GEAR, feats: featOptions, nanomancy: mergeHomebrewNanomancy([]), empathy: mergeHomebrewEmpathy([]), pregens: [], lootTables: [] }),
     [gearData, featOptions]
   );
   const all = useMemo<CatalogData>(
@@ -138,9 +140,12 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
       nanomancy: mergeHomebrewNanomancy(items),
       empathy: mergeHomebrewEmpathy(items),
       pregens: mergePregens(items),
+      lootTables: mergeLootTables(items),
     }),
     [official, items]
   );
+  // What loot table rows can name: official gear, then homebrew gear (own, lists, community).
+  const lootOptions = useMemo(() => lootItemOptions(official.gear, items), [official.gear, items]);
   // Homebrew Empath paths (feats named "Empath: <Path>") that abilities can belong to.
   const homebrewPaths = useMemo(
     () => [...new Set(all.feats.filter((f) => f.homebrew).map((f) => empathPathKeyForFeat(f.name)).filter((k): k is string => Boolean(k)))],
@@ -396,6 +401,7 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
           official={official}
           extraChoices={{ path: homebrewPaths }}
           isAdmin={Boolean(user?.isAdmin)}
+          lootOptions={lootOptions}
           skillLabelById={skillLabelById}
           keywordTables={{ weapon: weaponKeywordTooltips, armour: armourKeywords }}
           gameplayTargets={app.gameplayTargets}
@@ -529,8 +535,8 @@ function GearDetail({
       ) : null}
       {row.facts.length || effects.length ? (
         <dl className="settings-facts gear-facts">
-          {row.facts.map((f) => (
-            <Fragment key={f.label}>
+          {row.facts.map((f, i) => (
+            <Fragment key={`${i}-${f.label}`}>
               <dt>{f.label}</dt>
               <dd>{f.value}</dd>
             </Fragment>

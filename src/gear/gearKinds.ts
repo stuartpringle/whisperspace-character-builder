@@ -1,4 +1,13 @@
 import { BULK, COST, NAME, column, dash, facts, num, plural, rulesSearchLink, slug, text, type CatalogKind } from "../catalog/catalogTypes";
+import { lootTableChances, type LootTableRow } from "@whisperspace/sdk";
+
+/** "Pistol ×1–2", "50–200 cr": what a loot table row gives. */
+export function lootRowLabel(row: LootTableRow): string {
+  const range = row.min === row.max ? `${row.min}` : `${row.min}–${row.max}`;
+  if (row.type === "credits") return `${range} cr`;
+  return row.max > 1 ? `${row.item.name} ×${range}` : row.item.name;
+}
+const percent = (p: number) => (p >= 0.1 ? `${Math.round(p * 100)}%` : `${(p * 100).toFixed(1)}%`);
 
 // How each kind of gear shows in the catalog: its columns, the one filter it offers, and the
 // details shown when a row is opened. Rows come from the rules API's data files (GearData) merged
@@ -183,5 +192,35 @@ export const GEAR_KINDS: CatalogKind[] = [
         searchText: `software ${text(s.notes)}`,
       })),
     ],
+  },
+  {
+    id: "loot-tables",
+    label: "Loot tables",
+    noun: plural("loot table"),
+    homebrewKinds: ["loottable"],
+    rulesLink: () => RULES_GEAR_URL,
+    columns: [NAME, column("rolls", "Rolls", { numeric: true }), column("rows", "Rows", { numeric: true }), column("contains", "Contains")],
+    rows: (data) =>
+      data.lootTables.map((t) => {
+        const chances = lootTableChances(t);
+        return {
+          id: t.id,
+          name: t.name,
+          values: {
+            name: t.name,
+            rolls: t.rolls,
+            rows: t.rows.length,
+            contains: t.rows.slice(0, 3).map(lootRowLabel).join(", ") + (t.rows.length > 3 ? ", …" : ""),
+          },
+          text: t.description || undefined,
+          keywords: [],
+          // One line per row: its chance per roll, and what it gives.
+          facts: t.rows.map((r, i) => ({ label: percent(chances[i] ?? 0), value: lootRowLabel(r) })),
+          searchText: t.rows.map(lootRowLabel).join(" "),
+          homebrew: t.homebrew,
+          homebrewKind: "loottable" as const,
+          entry: { name: t.name, rolls: t.rolls, rows: t.rows },
+        };
+      }),
   },
 ];
