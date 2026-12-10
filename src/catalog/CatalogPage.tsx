@@ -3,7 +3,7 @@ import { PageShell } from "../app/chrome/PageShell";
 import type { BuilderApp } from "../app/useBuilderApp";
 import { csrfToken } from "../bestiary/client";
 import type { GearData } from "../model/gearCatalog";
-import { empathPathKeyForFeat } from "@whisperspace/sdk";
+import { empathPathKeyForFeat, withMyVersions } from "@whisperspace/sdk";
 import {
   homebrewLabel,
   mergeHomebrew,
@@ -126,7 +126,8 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
     void loadCommunity();
   }, [loadCommunity, user?.id]);
 
-  const items = useMemo(() => [...homebrew.items, ...community.filter((c) => !c.owned)], [homebrew.items, community]);
+  // Your versions (copies) replace the originals they were made from.
+  const items = useMemo(() => withMyVersions([...homebrew.items, ...community.filter((c) => !c.owned)]), [homebrew.items, community]);
   const itemById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const status = config.status(app);
   // Official only (the editor's choices and stat ranges), and official + homebrew (the lists).
@@ -228,7 +229,11 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
     go({ kind: kind.id, id: homebrewCatalogId(item) }, true);
   };
   const remove = async (item: HomebrewItem) => {
-    const ok = await confirmDialog({ title: `Delete ${item.name}?`, message: "Characters that already have it keep their copy.", confirmLabel: "Delete", danger: true });
+    const ok = await confirmDialog(
+      item.versionOf
+        ? { title: `Delete your version of ${item.name}?`, message: "The original comes back in its place. Characters that already have yours keep their copy.", confirmLabel: "Delete my version", danger: true }
+        : { title: `Delete ${item.name}?`, message: "Characters that already have it keep their copy.", confirmLabel: "Delete", danger: true }
+    );
     if (!ok) return;
     const result = await platformClient.deleteHomebrew(item.id, csrfToken());
     if (!result.ok) {
@@ -249,6 +254,22 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
     go({ kind: kind.id, id: homebrewCatalogId(result.data.item) }, true);
   };
 
+  /** Your version back to the original's current entry (yours stays, with the same id). */
+  const resetToOriginal = async (item: HomebrewItem) => {
+    if (!item.versionOf) return;
+    const ok = await confirmDialog({ title: `Reset ${item.name}?`, message: `Your changes are replaced by the original's current version (${item.versionOf.name}).`, confirmLabel: "Reset to original" });
+    if (!ok) return;
+    const source = await platformClient.getHomebrew(item.versionOf.id);
+    const result = source.ok
+      ? await platformClient.updateHomebrew(item.id, { kind: item.kind, entry: source.data.item.entry, description: source.data.item.description, visibility: item.visibility }, csrfToken())
+      : source;
+    if (!result.ok) {
+      await alertDialog({ title: "Couldn't reset it", message: describeHomebrewError(result) });
+      return;
+    }
+    homebrew.upsert(result.data.item);
+  };
+
   // Lists hold homebrew too: a campaign's gear, a shop, a faction's kit.
   const [listPicker, setListPicker] = useState<ListTarget | null>(null);
   const addToList = (item: HomebrewItem) => (
@@ -265,8 +286,9 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
       return (
         <>
           <button type="button" className="ghost" onClick={() => setEditor({ kinds: [item.kind], existing: item })}>Edit</button>
+          {item.versionOf ? <button type="button" className="ghost" onClick={() => void resetToOriginal(item)}>Reset to original</button> : null}
           {addToList(item)}
-          <button type="button" className="ghost danger" onClick={() => void remove(item)}>Delete</button>
+          <button type="button" className="ghost danger" onClick={() => void remove(item)}>{item.versionOf ? "Delete my version" : "Delete"}</button>
         </>
       );
     }
@@ -280,7 +302,11 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
       const target = { client: platformClient, type: "homebrew" as const, id: item.id, name: item.name };
       return (
         <>
-          {config.noCopy ? null : <button type="button" className="ghost" onClick={() => void copy(item)}>Copy to my homebrew</button>}
+          {config.noCopy ? null : (
+            <button type="button" className="ghost" title="Your own copy to change as you like; it replaces this one for you, and you can reset or delete it" onClick={() => void copy(item)}>
+              Make my version
+            </button>
+          )}
           {addToList(item)}
           {item.editable ? <button type="button" className="ghost" onClick={() => setEditor({ kinds: [item.kind], existing: item })}>Edit (admin)</button> : null}
           {shared && user?.isAdmin ? (

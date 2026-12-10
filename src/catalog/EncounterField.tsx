@@ -22,16 +22,31 @@ export function EncounterField({
   lootTables: Array<LootTable & { id: string }>;
 }) {
   const [npcs, setNpcs] = useState<NpcSummary[] | null>(null);
+  // NPCs in your lists and lists you follow (others' public NPCs among them), by list.
+  const [listed, setListed] = useState<Array<{ name: string; npcs: NpcSummary[] }>>([]);
   const [picking, setPicking] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
-    void client.listNpcs("default").then((r) => {
+    const byName = (a: NpcSummary, b: NpcSummary) => a.name.localeCompare(b.name);
+    void (async () => {
+      const [own, lists] = await Promise.all([client.listNpcs("default"), client.listNpcLists()]);
       if (!live) return;
-      if (r.ok) setNpcs([...r.data.items].sort((a, b) => a.name.localeCompare(b.name)));
-      else setError("Couldn't load your NPCs.");
-    });
+      if (!own.ok) return setError("Couldn't load your NPCs.");
+      setNpcs([...own.data.items].sort(byName));
+      const known = new Set(own.data.items.map((n) => n.id));
+      const all = lists.ok ? [...lists.data.items, ...(lists.data.following ?? [])] : [];
+      const out: Array<{ name: string; npcs: NpcSummary[] }> = [];
+      for (const list of all) {
+        const r = await client.listNpcs("default", { list: list.id });
+        if (!r.ok) continue;
+        const fresh = r.data.items.filter((n) => !known.has(n.id));
+        fresh.forEach((n) => known.add(n.id));
+        if (fresh.length) out.push({ name: list.name, npcs: fresh.sort(byName) });
+      }
+      if (live) setListed(out);
+    })();
     return () => {
       live = false;
     };
@@ -93,6 +108,7 @@ export function EncounterField({
         <option value="">{npcs ? "+ Add an NPC…" : "Loading NPCs…"}</option>
         {mine.length ? <optgroup label="Your NPCs">{mine.map(option)}</optgroup> : null}
         {official.length ? <optgroup label="Official">{official.map(option)}</optgroup> : null}
+        {listed.map((l) => <optgroup key={l.name} label={`List: ${l.name}`}>{l.npcs.map(option)}</optgroup>)}
       </select>
       <small className="muted">Hidden NPCs start invisible to players (lying in wait); they still join the fight. Reveal them in Owlbear when they show themselves.</small>
       {error ? <p className="error">{error}</p> : null}
