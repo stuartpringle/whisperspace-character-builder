@@ -14,6 +14,8 @@ export type HomebrewMark = {
   lists?: string[];
   /** Your version of someone else's entry: "<name>" or "<name> by <author>". */
   versionOf?: string;
+  /** The original changed after your version was made. */
+  originalUpdated?: boolean;
 };
 
 type CatalogExtras = { id?: string; homebrew?: HomebrewMark; gameplayEffects?: string[] };
