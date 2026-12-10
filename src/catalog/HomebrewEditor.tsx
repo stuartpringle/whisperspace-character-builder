@@ -7,6 +7,7 @@ import { findKeywordText, splitKeywords, type KeywordTable } from "../model/keyw
 import { GameplayEffectEditor, type GameplayTargets } from "../ui/GameplayEffectEditor";
 import { Modal } from "../ui/Modal";
 import { balanceReport, outOfRange } from "./balance";
+import { PregenCharacterField } from "./PregenCharacterField";
 import { NANOMANCY_FIELDS, NANOMANCY_RANGE_BANDS, empathPathKeyLabel, nanomancyFieldLabel, type NanomancyField } from "@whisperspace/sdk";
 import {
   HOMEBREW_FIELDS,
@@ -27,6 +28,8 @@ export type EditorStart = {
   existing: HomebrewItem | null;
   /** A starting point for a new entry, e.g. an official item to vary. */
   template?: { kind: HomebrewKind; entry: Partial<HomebrewEntry> } | null;
+  /** Pregens: preselect this saved character (by id). */
+  characterId?: string;
 };
 
 /** Make or change a homebrew entry (gear or feat): one form per kind, with official stats as a guide. */
@@ -35,6 +38,7 @@ export function HomebrewEditor({
   client,
   official: officialData,
   extraChoices,
+  isAdmin,
   skillLabelById,
   keywordTables,
   gameplayTargets,
@@ -48,6 +52,8 @@ export function HomebrewEditor({
   official: CatalogData | null;
   /** Choices beyond official ones, by choicesFrom (e.g. homebrew Empath paths for "path"). */
   extraChoices?: Partial<Record<string, string[]>>;
+  /** Admins can publish straight to official (e.g. the official pregens). */
+  isAdmin?: boolean;
   skillLabelById: Record<string, string>;
   keywordTables: { weapon: KeywordTable; armour: KeywordTable };
   gameplayTargets: GameplayTargets;
@@ -63,9 +69,13 @@ export function HomebrewEditor({
   const [description, setDescription] = useState(start.existing?.description ?? "");
   const [share, setShare] = useState(start.existing?.visibility === "public");
   const [errors, setErrors] = useState<string[]>([]);
+  // Pregens: the character snapshot (kept from the existing pregen until another is picked).
+  const [snapshot, setSnapshot] = useState<Record<string, unknown> | null>(() =>
+    initialEntry?.character && typeof initialEntry.character === "object" ? (initialEntry.character as Record<string, unknown>) : null
+  );
   const [saving, setSaving] = useState(false);
-  // Admins editing official homebrew keep it official.
-  const isOfficial = start.existing?.visibility === "official";
+  // Admins editing official homebrew keep it official; admins can also publish new entries as official.
+  const [isOfficial, setIsOfficial] = useState(start.existing?.visibility === "official");
 
   const official = useMemo(() => officialEntries(officialData, kind), [officialData, kind]);
   // Weapons compare with official weapons of the same class.
@@ -86,10 +96,15 @@ export function HomebrewEditor({
 
   const save = async () => {
     const parsed = fromForm(kind, values, effects);
+    if (kind === "pregen" && !snapshot) {
+      setErrors(["errors" in parsed ? parsed.errors : [], "Choose the character to share."].flat());
+      return;
+    }
     if ("errors" in parsed) {
       setErrors(parsed.errors);
       return;
     }
+    if (kind === "pregen" && snapshot) parsed.entry.character = snapshot;
     setErrors([]);
     setSaving(true);
     const visibility = isOfficial ? ("official" as const) : share ? ("public" as const) : ("private" as const);
@@ -125,13 +140,22 @@ export function HomebrewEditor({
         <div className="homebrew-fields">
           {HOMEBREW_FIELDS[kind].map((field) => {
             const value = values[field.key] ?? "";
-            const wide = field.type === "textarea" || field.type === "keywords" || field.key === "name";
+            const wide = field.type === "textarea" || field.type === "keywords" || field.type === "character" || field.key === "name";
             const hint = field.type === "number" ? officialRange(compareWith, field.key) : null;
             const flag = field.type === "number" ? outOfRange(compareWith, field.key, value) : null;
             return (
               <label key={field.key} className={`homebrew-field${wide ? " wide" : ""}`}>
                 <span>{field.label}</span>
-                {field.type === "textarea" ? (
+                {field.type === "character" ? (
+                  <PregenCharacterField
+                    snapshot={snapshot}
+                    initialId={start.characterId}
+                    onPicked={(record) => {
+                      setSnapshot(record);
+                      setValues((prev) => (prev.name?.trim() ? prev : { ...prev, name: String(record.name ?? "") }));
+                    }}
+                  />
+                ) : field.type === "textarea" ? (
                   <textarea rows={3} value={value} maxLength={2000} placeholder={field.placeholder} onChange={(e) => set(field.key, e.target.value)} />
                 ) : field.type === "select" ? (
                   <select value={value} onChange={(e) => set(field.key, e.target.value)}>
@@ -223,6 +247,12 @@ export function HomebrewEditor({
           <span>Notes <span className="muted">(where it comes from, how to use it)</span></span>
           <textarea rows={2} value={description} maxLength={2000} onChange={(e) => setDescription(e.target.value)} />
         </label>
+        {isAdmin ? (
+          <label className="inline homebrew-share">
+            <input type="checkbox" checked={isOfficial} onChange={(e) => setIsOfficial(e.target.checked)} />
+            <span>Official <span className="muted">(admins: part of the game, listed for everyone as Official)</span></span>
+          </label>
+        ) : null}
         {isOfficial ? null : start.existing?.hidden ? <p className="muted">A moderator hid this from the community, so it can't be shared.</p> : <label className="inline homebrew-share">
           <input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} />
           <span>Share with the community <span className="muted">(anyone can see and copy it, credited to your display name)</span></span>

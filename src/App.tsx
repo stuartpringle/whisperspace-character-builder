@@ -13,6 +13,7 @@ const SettingsPage = named(() => import("./app/pages/SettingsPage"), "SettingsPa
 const ViewPage = named(() => import("./app/pages/ViewPage"), "ViewPage");
 const GearPage = named(() => import("./gear/GearPage"), "GearPage");
 const FeatsPage = named(() => import("./feats/FeatsPage"), "FeatsPage");
+const PregensPage = named(() => import("./pregens/PregensPage"), "PregensPage");
 const ModerationPage = named(() => import("./moderation/ModerationPage"), "ModerationPage");
 
 /** Routes between the builder's pages; state and actions live in useBuilderApp. */
@@ -34,6 +35,7 @@ export default function App() {
   if (page === "bestiary") return lazyPage(<BestiaryRoute app={app} />);
   if (page === "gear") return lazyPage(<GearPage app={app} />);
   if (page === "feats") return lazyPage(<FeatsPage app={app} />);
+  if (page === "pregens") return lazyPage(<PregensPage app={app} />);
   if (page === "moderation") return lazyPage(<ModerationPage app={app} />);
   if (page === "settings") return lazyPage(<SettingsPage app={app} />);
   if (page === "characters") return lazyPage(<CharactersPage app={app} />);

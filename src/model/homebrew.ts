@@ -104,6 +104,25 @@ export function mergeHomebrewEmpathy(items: HomebrewItem[]): EmpathyEntry[] {
   return [...EMPATHIC_ABILITIES, ...extra];
 }
 
+/** A pregen in the catalog: a character snapshot others copy (official pregens are admin-made homebrew). */
+export type PregenEntry = { id: string; name: string; role: string; summary: string; character: Record<string, unknown>; homebrew: HomebrewMark };
+
+/** Pregens from homebrew (each once, by id), official ones first. */
+export function mergePregens(items: HomebrewItem[]): PregenEntry[] {
+  const seen = new Set<string>();
+  const out: PregenEntry[] = [];
+  for (const item of items) {
+    if (item.kind !== "pregen" || seen.has(item.id)) continue;
+    const character = item.entry.character;
+    if (!character || typeof character !== "object" || Array.isArray(character)) continue;
+    seen.add(item.id);
+    const str = (v: unknown) => (typeof v === "string" ? v : "");
+    out.push({ id: homebrewCatalogId(item), name: item.entry.name || item.name, role: str(item.entry.role), summary: str(item.entry.summary), character, homebrew: homebrewMark(item) });
+  }
+  const rank = (p: PregenEntry) => (p.homebrew.visibility === "official" ? 0 : 1);
+  return out.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+}
+
 /** An entry as the character keeps it: a plain copy without the catalog's homebrew mark. */
 export function withoutMark<T extends { homebrew?: unknown }>(entry: T): Omit<T, "homebrew"> {
   const { homebrew: _h, ...rest } = entry;

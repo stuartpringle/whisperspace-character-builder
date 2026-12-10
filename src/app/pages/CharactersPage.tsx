@@ -6,6 +6,7 @@ import { deleteCharacter } from "../../platform/characterApi";
 import { type CharacterSortKey, type CharacterSummaryEntry } from "../../app/constants";
 import { activeArmour } from "../../model/armour";
 import type { BuilderApp } from "../useBuilderApp";
+import { PREGENS_PATH } from "../paths";
 import { confirmDialog } from "../../ui/dialogs";
 import { Menu, type MenuHeading, type MenuItem } from "../../ui/Menu";
 
@@ -163,6 +164,7 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
                 },
               },
               { label: "Duplicate", onSelect: () => void duplicateCharacter(entry.id) },
+              { label: "Share as pregen…", hint: "A ready-to-play copy others can use", onSelect: () => void app.navigate(`${PREGENS_PATH}?share=${encodeURIComponent(entry.id)}`) },
               {
                 label: rowVisibility === "public" ? "Make private" : "Make public",
                 hint: rowVisibility === "public" ? "Only you can open it" : "Anyone with the link can view it",

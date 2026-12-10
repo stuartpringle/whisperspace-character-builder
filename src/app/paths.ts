@@ -4,3 +4,4 @@ export const BESTIARY_PATH = "/bestiary";
 export const GEAR_PATH = "/gear";
 export const FEATS_PATH = "/feats";
 export const MODERATION_PATH = "/moderation";
+export const PREGENS_PATH = "/pregens";

@@ -35,6 +35,7 @@ export const BALANCE_STATS: Record<HomebrewKind, BalanceStat[]> = {
   feat: [],
   nanomancy: [],
   empathy: [],
+  pregen: [],
 };
 
 type Entry = Record<string, unknown>;

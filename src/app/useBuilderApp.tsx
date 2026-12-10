@@ -1,3 +1,4 @@
+import { normalizeImportedCharacterRecord } from "@whisperspace/sdk";
 import { useSave } from "./useSave";
 import { empathPathsFor } from "../model/empathy";
 import { repairResetGear } from "../model/gearRepair";
@@ -41,6 +42,7 @@ export function useBuilderApp() {
     if (path === "/bestiary" || path.startsWith("/bestiary/")) return "bestiary";
     if (path === "/gear" || path.startsWith("/gear/")) return "gear";
     if (path === "/feats" || path.startsWith("/feats/")) return "feats";
+    if (path === "/pregens" || path.startsWith("/pregens/")) return "pregens";
     if (path === "/moderation") return "moderation";
     return "builder";
   };
@@ -692,19 +694,32 @@ export function useBuilderApp() {
       danger: true,
     }));
 
+  /** Put a character into the builder (after the unsaved-changes check), at Review. */
+  const loadIntoBuilder = async (next: CharacterSheet, action: string): Promise<boolean> => {
+    if (!(await confirmReplaceUnsaved(action))) return false;
+    setSheet(next);
+    setBaselineSheetJson(JSON.stringify(next));
+    setStep("review");
+    return true;
+  };
+
   const handleImport = async (file: File | null) => {
     setImportError("");
     if (!file) return;
     try {
       const imported = await readCharacterFile(file);
-      if (!(await confirmReplaceUnsaved(`Import "${imported.name || "Unnamed Character"}"`))) return;
-      const next = { ...imported, id: imported.id || crypto.randomUUID() };
-      setSheet(next);
-      setBaselineSheetJson(JSON.stringify(next));
-      setStep("review");
+      await loadIntoBuilder({ ...imported, id: imported.id || crypto.randomUUID() }, `Import "${imported.name || "Unnamed Character"}"`);
     } catch {
       setImportError("Could not read that file.");
     }
+  };
+
+  /** "Use this pregen": a new character from its snapshot, opened in the builder to save as your own. */
+  const startFromPregen = async (snapshot: Record<string, unknown>) => {
+    const now = new Date().toISOString();
+    const record = normalizeImportedCharacterRecord(snapshot) as CharacterSheet;
+    const next = { ...record, id: crypto.randomUUID(), createdAt: now, updatedAt: now, tags: [] };
+    if (await loadIntoBuilder(next, `Use "${record.name || "this pregen"}"`)) await navigate("/");
   };
 
   const learningFocus = (sheet.learningFocus ?? "combat") as LearningFocus;
@@ -1608,6 +1623,7 @@ export function useBuilderApp() {
     openSaveOptions,
     executeSave,
     handleImportDrop,
+    startFromPregen,
     resolveWeaponKeywordTooltip,
     armourKeywords,
     weaponKeywordTooltips,

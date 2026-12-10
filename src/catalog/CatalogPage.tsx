@@ -10,6 +10,7 @@ import {
   mergeHomebrewEmpathy,
   mergeHomebrewFeats,
   mergeHomebrewNanomancy,
+  mergePregens,
   homebrewCatalogId,
   type HomebrewItem,
 } from "../model/homebrew";
@@ -39,6 +40,18 @@ export type CatalogConfig = {
   kinds: CatalogKind[];
   /** The first kind's entries are <path>/<id> (no kind segment), e.g. /feats/<id> beside /feats/nanomantic-effects/<id>. */
   bareFirstKind?: boolean;
+  /** The header button that makes a new entry ("+ New homebrew"). */
+  newLabel?: string;
+  /** Sources as one-click chips (All / Official / …) instead of a dropdown. */
+  sourceChips?: boolean;
+  /** Leave out "Copy to my homebrew" (pregens: "Use this pregen" is the copy that matters). */
+  noCopy?: boolean;
+  /** Rows of official homebrew say "Official" (pregens: all rows are homebrew, so it matters). */
+  markOfficial?: boolean;
+  /** More actions for an entry (e.g. a pregen's "Use this pregen"). */
+  extraActions?: (row: CatalogRow, item: HomebrewItem | undefined) => ReactNode;
+  /** Open the editor from the address, e.g. /pregens?share=<characterId>; called once on load. */
+  startFromQuery?: (params: URLSearchParams) => EditorStart | null;
   /** Whether the rules data this catalog needs has loaded, or why not. */
   status: (app: BuilderApp) => { ready: boolean; message?: string };
 };
@@ -115,7 +128,7 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
   const status = config.status(app);
   // Official only (the editor's choices and stat ranges), and official + homebrew (the lists).
   const official = useMemo<CatalogData>(
-    () => ({ gear: gearData ?? NO_GEAR, feats: featOptions, nanomancy: mergeHomebrewNanomancy([]), empathy: mergeHomebrewEmpathy([]) }),
+    () => ({ gear: gearData ?? NO_GEAR, feats: featOptions, nanomancy: mergeHomebrewNanomancy([]), empathy: mergeHomebrewEmpathy([]), pregens: [] }),
     [gearData, featOptions]
   );
   const all = useMemo<CatalogData>(
@@ -124,6 +137,7 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
       feats: mergeHomebrewFeats(official.feats, items),
       nanomancy: mergeHomebrewNanomancy(items),
       empathy: mergeHomebrewEmpathy(items),
+      pregens: mergePregens(items),
     }),
     [official, items]
   );
@@ -188,6 +202,14 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
     app.setAuthDialogOpen(true);
     return false;
   };
+  useEffect(() => {
+    const start = config.startFromQuery?.(new URLSearchParams(window.location.search));
+    if (!start) return;
+    window.history.replaceState({}, "", window.location.pathname);
+    if (requireLogin()) setEditor(start);
+    // Once, on arrival.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const startNew = (template?: EditorStart["template"]) => {
     if (!requireLogin()) return;
     setEditor({ kinds: kind.homebrewKinds, existing: null, template: template ?? null });
@@ -228,6 +250,10 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
 
   const detailActions = (row: CatalogRow): ReactNode => {
     const item = row.homebrew ? itemById.get(row.homebrew.id) : undefined;
+    const extra = config.extraActions?.(row, item);
+    return extra ? <>{extra}{baseActions(row, item)}</> : baseActions(row, item);
+  };
+  const baseActions = (row: CatalogRow, item: HomebrewItem | undefined): ReactNode => {
     if (item && item.editable && item.visibility !== "official") {
       return (
         <>
@@ -247,7 +273,7 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
       const target = { client: platformClient, type: "homebrew" as const, id: item.id, name: item.name };
       return (
         <>
-          <button type="button" className="ghost" onClick={() => void copy(item)}>Copy to my homebrew</button>
+          {config.noCopy ? null : <button type="button" className="ghost" onClick={() => void copy(item)}>Copy to my homebrew</button>}
           {addToList(item)}
           {item.editable ? <button type="button" className="ghost" onClick={() => setEditor({ kinds: [item.kind], existing: item })}>Edit (admin)</button> : null}
           {shared && user?.isAdmin ? (
@@ -267,12 +293,14 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
   };
 
   const noun = kind.noun(rows.length);
+  // "homebrew weapons", but just "pregens" (every pregen is shared content).
+  const hbWord = config.markOfficial ? "" : "homebrew ";
   return (
     <PageShell app={app}>
       <PageHeader
         title={config.title}
         subtitle={config.subtitle}
-        actions={<button type="button" onClick={() => startNew()}>+ New homebrew</button>}
+        actions={<button type="button" onClick={() => startNew()}>{config.newLabel ?? "+ New homebrew"}</button>}
       />
       <section className="card cut-corner-padded gear-catalog">
         {kinds.length > 1 ? (
@@ -303,11 +331,22 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
 
           </>
         ) : null}
-        <div className="bestiary-filters gear-catalog-filters">
+        {config.sourceChips ? (
+          <div className="inline wrap catalog-source-chips" role="group" aria-label="Source">
+            {SOURCES.map((s) => (
+              <button key={s.id} type="button" className={`ghost${source === s.id ? " active" : ""}`} aria-pressed={source === s.id} onClick={() => setSource(s.id)}>
+                {s.id === "mine" ? "Mine" : s.id ? s.label : "All"}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <div className={`bestiary-filters gear-catalog-filters${config.sourceChips ? " no-source" : ""}`}>
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`Search ${kind.label.toLowerCase()}`} aria-label={`Search ${kind.label.toLowerCase()}`} />
-          <select aria-label="Source" value={source} onChange={(e) => setSource(e.target.value as Source)}>
-            {SOURCES.map((s) => <option key={s.id} value={s.id}>{s.id ? s.label : config.allLabel}</option>)}
-          </select>
+          {config.sourceChips ? null : (
+            <select aria-label="Source" value={source} onChange={(e) => setSource(e.target.value as Source)}>
+              {SOURCES.map((s) => <option key={s.id} value={s.id}>{s.id ? s.label : config.allLabel}</option>)}
+            </select>
+          )}
           {kind.filterLabel ? (
             <select aria-label={kind.filterLabel} value={filter} onChange={(e) => setFilter(e.target.value)}>
               <option value="">All {kind.filterLabel.toLowerCase()}</option>
@@ -323,15 +362,17 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
         ) : shown.length === 0 ? (
           <p className="muted bestiary-empty">
             {source === "mine" && !query && !filter
-              ? signedIn ? `You haven't made any homebrew ${kind.label.toLowerCase()} yet.` : "Log in to make your own homebrew gear."
-              : source === "community" && !query && !filter
-                ? `No one has shared homebrew ${kind.label.toLowerCase()} yet.`
+              ? signedIn ? `You haven't made any ${hbWord}${kind.label.toLowerCase()} yet.` : `Log in to make your own ${hbWord}${kind.label.toLowerCase()}.`
+              : source === "official" && !query && !filter
+                ? `No official ${kind.label.toLowerCase()} yet.`
+                : source === "community" && !query && !filter
+                ? `No one has shared ${hbWord}${kind.label.toLowerCase()} yet.`
                 : source === "lists" && !query && !filter
-                  ? `None of your lists (or lists you follow) hold homebrew ${kind.label.toLowerCase()}.`
+                  ? `None of your lists (or lists you follow) hold ${hbWord}${kind.label.toLowerCase()}.`
                   : "Nothing matches that search."}
           </p>
         ) : (
-          <GearTable kind={kind} rows={shown} openId={route.id} sort={sort} onSort={sortBy} onToggle={toggle}>
+          <GearTable kind={kind} rows={shown} openId={route.id} sort={sort} onSort={sortBy} onToggle={toggle} markOfficial={config.markOfficial}>
             {(row) => (
               <GearDetail
                 row={row}
@@ -354,6 +395,7 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
           client={platformClient}
           official={official}
           extraChoices={{ path: homebrewPaths }}
+          isAdmin={Boolean(user?.isAdmin)}
           skillLabelById={skillLabelById}
           keywordTables={{ weapon: weaponKeywordTooltips, armour: armourKeywords }}
           gameplayTargets={app.gameplayTargets}
@@ -373,9 +415,11 @@ function GearTable({
   sort,
   onSort,
   onToggle,
+  markOfficial,
   children,
 }: {
   kind: CatalogKind;
+  markOfficial?: boolean;
   rows: CatalogRow[];
   openId: string | null;
   sort: { column: string; descending: boolean } | null;
@@ -407,7 +451,7 @@ function GearTable({
       <tbody>
         {rows.map((row) => {
           const isOpen = row.id === openId;
-          const label = homebrewLabel(row.homebrew);
+          const label = homebrewLabel(row.homebrew) ?? (markOfficial && row.homebrew?.visibility === "official" ? "Official" : null);
           return (
             <Fragment key={row.id}>
               <tr id={`gear-${row.id}`} className={`gear-catalog-row${isOpen ? " open" : ""}${row.homebrew ? " homebrew" : ""}`}>

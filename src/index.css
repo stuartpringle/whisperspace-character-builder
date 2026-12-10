@@ -3750,3 +3750,24 @@ button.gear-catalog-name:hover {
   text-transform: none;
   letter-spacing: normal;
 }
+
+/* Catalog source as chips (Pregens): one click to Official, Community, … */
+.catalog-source-chips {
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.bestiary-filters.no-source {
+  grid-template-columns: minmax(160px, 1fr) 170px auto;
+}
+
+.catalog-source-chips button {
+  padding: 4px 12px;
+  font-size: 0.85rem;
+}
+
+.catalog-source-chips button.active {
+  background: linear-gradient(130deg, #2563eb, #1d4ed8);
+  border-color: transparent;
+  color: #fff;
+}
