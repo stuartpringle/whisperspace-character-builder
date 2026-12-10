@@ -12,6 +12,7 @@ import {
   mergeHomebrewNanomancy,
   mergePregens,
   mergeLootTables,
+  mergeEncounters,
   homebrewCatalogId,
   type HomebrewItem,
 } from "../model/homebrew";
@@ -130,7 +131,7 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
   const status = config.status(app);
   // Official only (the editor's choices and stat ranges), and official + homebrew (the lists).
   const official = useMemo<CatalogData>(
-    () => ({ gear: gearData ?? NO_GEAR, feats: featOptions, nanomancy: mergeHomebrewNanomancy([]), empathy: mergeHomebrewEmpathy([]), pregens: [], lootTables: [] }),
+    () => ({ gear: gearData ?? NO_GEAR, feats: featOptions, nanomancy: mergeHomebrewNanomancy([]), empathy: mergeHomebrewEmpathy([]), pregens: [], lootTables: [], encounters: [] }),
     [gearData, featOptions]
   );
   const all = useMemo<CatalogData>(
@@ -141,6 +142,7 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
       empathy: mergeHomebrewEmpathy(items),
       pregens: mergePregens(items),
       lootTables: mergeLootTables(items),
+      encounters: mergeEncounters(items),
     }),
     [official, items]
   );
@@ -402,6 +404,7 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
           extraChoices={{ path: homebrewPaths }}
           isAdmin={Boolean(user?.isAdmin)}
           lootOptions={lootOptions}
+          lootTables={all.lootTables}
           skillLabelById={skillLabelById}
           keywordTables={{ weapon: weaponKeywordTooltips, armour: armourKeywords }}
           gameplayTargets={app.gameplayTargets}

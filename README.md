@@ -107,6 +107,8 @@ Both pages are one catalog page (`src/catalog/CatalogPage.tsx`, configured by `g
 
 Loot tables are the Gear page's last tab (`/gear/loot-tables`; homebrew kind `loottable`, sdk `lootTable.ts`): weighted rows of official gear (weapon/armour by id, gear by name, as the OBR loot model names them), homebrew gear (carried whole) or credits, rolled `rolls` times. The editor's rows (`catalog/LootRowsField.tsx`, choices from `catalog/lootTableItems.ts`) show each row's chance; the detail lists chance and contents per row; **Roll** shows a result. The GM's Random loot in Owlbear rolls them too.
 
+Encounters (`/encounters`, `src/encounters/EncountersPage.tsx`; homebrew kind `encounter`, sdk `encounter.ts`): groups of NPCs (picked from your NPCs and the official ones; each stores a snapshot of the record so a shared encounter works without access to the NPC), how many, hidden or not, plus an optional loot table (copied in) and ambush preset (`catalog/EncounterField.tsx`). The GM runs them from Owlbear's Bestiary tab.
+
 
 `/gear` (code in `src/gear/`) browses every official weapon, armour piece, item, cyberware, narcotic and piece of hacking gear from the rules data, merged with homebrew from the character API's `/homebrew` (`model/homebrew.ts` merges entries into `GearData` with an `hb-<id>` id and a `homebrew` mark):
 - Tabs per kind, search, a source filter (Official / My homebrew / Community / In my lists), a class/tier/type filter, sortable columns; rows open to keyword rules text, notes and actions; `/gear/<kind>/<id>` links to one entry. Official entries link to the rules site (`?search=<name>#<section>`).

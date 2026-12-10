@@ -3815,3 +3815,27 @@ button.gear-catalog-name:hover {
   margin: 0;
   padding-left: 18px;
 }
+
+/* Encounter editor: NPC groups, then loot / ambush / severity in a row. */
+.encounter-field {
+  display: grid;
+  gap: 8px;
+}
+
+.encounter-extras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.encounter-extras label {
+  display: grid;
+  gap: 4px;
+  min-width: 160px;
+  flex: 1;
+}
+
+.encounter-field small {
+  text-transform: none;
+  letter-spacing: normal;
+}

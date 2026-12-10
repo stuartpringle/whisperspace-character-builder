@@ -43,6 +43,7 @@ export function useBuilderApp() {
     if (path === "/gear" || path.startsWith("/gear/")) return "gear";
     if (path === "/feats" || path.startsWith("/feats/")) return "feats";
     if (path === "/pregens" || path.startsWith("/pregens/")) return "pregens";
+    if (path === "/encounters" || path.startsWith("/encounters/")) return "encounters";
     if (path === "/moderation") return "moderation";
     return "builder";
   };

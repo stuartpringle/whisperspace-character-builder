@@ -9,6 +9,8 @@ import { Modal } from "../ui/Modal";
 import { balanceReport, outOfRange } from "./balance";
 import { PregenCharacterField } from "./PregenCharacterField";
 import { LootRowsField } from "./LootRowsField";
+import { EncounterField, type EncounterParts } from "./EncounterField";
+import { encounterFromEntry, encounterToEntry, type LootTable } from "@whisperspace/sdk";
 import type { LootItemOption } from "./lootTableItems";
 import { lootTableFromEntry, type LootTableRow } from "@whisperspace/sdk";
 import { NANOMANCY_FIELDS, NANOMANCY_RANGE_BANDS, empathPathKeyLabel, nanomancyFieldLabel, type NanomancyField } from "@whisperspace/sdk";
@@ -23,6 +25,7 @@ import {
   officialRange,
   toForm,
 } from "./homebrewForm";
+import { isStructuredField } from "./homebrewForm";
 
 export type EditorStart = {
   /** Kinds to choose between (hacking gear: rig or software); the first is preselected. */
@@ -43,6 +46,7 @@ export function HomebrewEditor({
   extraChoices,
   isAdmin,
   lootOptions,
+  lootTables,
   skillLabelById,
   keywordTables,
   gameplayTargets,
@@ -60,6 +64,8 @@ export function HomebrewEditor({
   isAdmin?: boolean;
   /** Loot tables: the gear rows can name (official and homebrew). */
   lootOptions?: LootItemOption[];
+  /** Encounters: the loot tables one can carry. */
+  lootTables?: Array<LootTable & { id: string }>;
   skillLabelById: Record<string, string>;
   keywordTables: { weapon: KeywordTable; armour: KeywordTable };
   gameplayTargets: GameplayTargets;
@@ -77,6 +83,11 @@ export function HomebrewEditor({
   const [errors, setErrors] = useState<string[]>([]);
   // Loot tables: the rows (structured, so kept apart from the form text).
   const [lootRows, setLootRows] = useState<LootTableRow[]>(() => (initialEntry ? lootTableFromEntry(initialEntry).rows : []));
+  // Encounters: groups, loot and ambush (structured, like the loot rows).
+  const [encounter, setEncounter] = useState<EncounterParts>(() => {
+    const e = encounterFromEntry(initialEntry ?? {});
+    return { groups: e.groups, loot: e.loot, ambush: e.ambush };
+  });
   // Pregens: the character snapshot (kept from the existing pregen until another is picked).
   const [snapshot, setSnapshot] = useState<Record<string, unknown> | null>(() =>
     initialEntry?.character && typeof initialEntry.character === "object" ? (initialEntry.character as Record<string, unknown>) : null
@@ -126,6 +137,14 @@ export function HomebrewEditor({
       }
       parsed.entry.rows = lootRows as unknown as Array<Record<string, unknown>>;
     }
+    if (kind === "encounter") {
+      if (!encounter.groups.length) {
+        setErrors(["Add at least one NPC."]);
+        return;
+      }
+      const { groups, loot, ambush } = encounterToEntry({ name: "", ...encounter });
+      Object.assign(parsed.entry, { groups, ...(loot ? { loot } : {}), ...(ambush ? { ambush } : {}) });
+    }
     setErrors([]);
     setSaving(true);
     const visibility = isOfficial ? ("official" as const) : share ? ("public" as const) : ("private" as const);
@@ -162,14 +181,16 @@ export function HomebrewEditor({
           {HOMEBREW_FIELDS[kind].map((field) => {
             const value = values[field.key] ?? "";
             // Rows hold their own inputs, so they sit in a div rather than one label.
-            const FieldWrap = field.type === "lootrows" ? "div" : "label";
-            const wide = field.type === "textarea" || field.type === "keywords" || field.type === "character" || field.type === "lootrows" || field.key === "name";
+            const FieldWrap = field.type === "lootrows" || field.type === "encounter" ? "div" : "label";
+            const wide = field.type === "textarea" || field.type === "keywords" || isStructuredField(field.type) || field.key === "name";
             const hint = field.type === "number" ? officialRange(compareWith, field.key) : null;
             const flag = field.type === "number" ? outOfRange(compareWith, field.key, value) : null;
             return (
               <FieldWrap key={field.key} className={`homebrew-field${wide ? " wide" : ""}`}>
                 <span>{field.label}</span>
-                {field.type === "lootrows" ? (
+                {field.type === "encounter" ? (
+                  <EncounterField value={encounter} onChange={setEncounter} client={client} lootTables={lootTables ?? []} />
+                ) : field.type === "lootrows" ? (
                   <LootRowsField rows={lootRows} options={lootOptions ?? []} onChange={setLootRows} />
                 ) : field.type === "character" ? (
                   <PregenCharacterField

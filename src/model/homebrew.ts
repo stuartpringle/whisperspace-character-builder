@@ -8,6 +8,8 @@ import {
   NANOMANCY_EFFECTS,
   empathicAbilityFromEntry,
   lootTableFromEntry,
+  encounterFromEntry,
+  type Encounter,
   type LootTable,
   nanomancyEffectFromEntry,
   type CustomEmpathicAbility,
@@ -136,6 +138,21 @@ export function mergeLootTables(items: HomebrewItem[]): LootTableEntry[] {
     if (item.kind !== "loottable" || seen.has(item.id)) continue;
     seen.add(item.id);
     out.push({ ...lootTableFromEntry({ ...item.entry, name: item.entry.name || item.name }), id: homebrewCatalogId(item), homebrew: homebrewMark(item) });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** An encounter in the catalog (homebrew kind "encounter"). */
+export type EncounterEntry = Encounter & { id: string; homebrew: HomebrewMark };
+
+/** Encounters from homebrew (each once, by id). */
+export function mergeEncounters(items: HomebrewItem[]): EncounterEntry[] {
+  const seen = new Set<string>();
+  const out: EncounterEntry[] = [];
+  for (const item of items) {
+    if (item.kind !== "encounter" || seen.has(item.id)) continue;
+    seen.add(item.id);
+    out.push({ ...encounterFromEntry({ ...item.entry, name: item.entry.name || item.name }), id: homebrewCatalogId(item), homebrew: homebrewMark(item) });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
