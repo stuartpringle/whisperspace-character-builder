@@ -3839,3 +3839,22 @@ button.gear-catalog-name:hover {
   text-transform: none;
   letter-spacing: normal;
 }
+
+/* Handouts: line breaks kept; the picture in the editor and the detail. */
+.catalog-detail-text {
+  white-space: pre-line;
+}
+
+.catalog-detail-image,
+.image-field img {
+  display: block;
+  max-width: 100%;
+  max-height: 360px;
+  border-radius: 10px;
+  object-fit: contain;
+}
+
+.image-field {
+  display: grid;
+  gap: 8px;
+}

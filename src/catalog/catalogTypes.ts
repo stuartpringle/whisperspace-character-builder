@@ -1,10 +1,10 @@
 import type { GearData, HomebrewMark } from "../model/gearCatalog";
-import type { EmpathyEntry, FeatEntry, HomebrewKind, LootTableEntry, NanomancyEntry, PregenEntry, EncounterEntry } from "../model/homebrew";
+import type { EmpathyEntry, FeatEntry, HomebrewKind, LootTableEntry, NanomancyEntry, PregenEntry, EncounterEntry, HandoutEntry } from "../model/homebrew";
 
 // What a catalog page (gear, feats) is made of: kinds (tabs) with columns, a filter, and rows built
 // from the rules data merged with homebrew. Shared by gear/gearKinds and feats/featKinds.
 
-export type CatalogData = { gear: GearData; feats: FeatEntry[]; nanomancy: NanomancyEntry[]; empathy: EmpathyEntry[]; pregens: PregenEntry[]; lootTables: LootTableEntry[]; encounters: EncounterEntry[] };
+export type CatalogData = { gear: GearData; feats: FeatEntry[]; nanomancy: NanomancyEntry[]; empathy: EmpathyEntry[]; pregens: PregenEntry[]; lootTables: LootTableEntry[]; encounters: EncounterEntry[]; handouts: HandoutEntry[] };
 
 /** The address of a rules-site page with an entry highlighted, scrolled to its section. */
 export const rulesSearchLink = (pageUrl: string, anchor: string) => (name: string) =>
@@ -19,6 +19,8 @@ export type CatalogRow = {
   filterValue?: string;
   /** Rules text (effect, special rules). */
   text?: string;
+  /** A picture shown when opened (a handout). */
+  image?: string;
   keywords: string[];
   /** Further facts shown when opened. */
   facts: Array<{ label: string; value: string }>;

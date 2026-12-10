@@ -6,10 +6,10 @@ import type { CatalogData } from "./catalogTypes";
 import type { HomebrewEntry, HomebrewKind } from "../model/homebrew";
 import { splitKeywords } from "../model/keywords";
 
-export type FieldType = "text" | "number" | "textarea" | "select" | "keywords" | "character" | "lootrows" | "encounter";
+export type FieldType = "text" | "number" | "textarea" | "select" | "keywords" | "character" | "lootrows" | "encounter" | "image";
 
 /** Fields edited by their own component and kept out of the form text (rows, snapshots, groups). */
-export const isStructuredField = (type: FieldType) => type === "character" || type === "lootrows" || type === "encounter";
+export const isStructuredField = (type: FieldType) => type === "character" || type === "lootrows" || type === "encounter" || type === "image";
 export type HomebrewField = {
   key: string;
   label: string;
@@ -17,6 +17,9 @@ export type HomebrewField = {
   /** For selects: where the choices come from (the official gear of that kind). */
   choicesFrom?: "skillId" | "range" | "damageType" | "category" | "field" | "path";
   placeholder?: string;
+  /** Textareas: longest text (default 2000) and height in rows (default 3). */
+  maxLength?: number;
+  rows?: number;
 };
 
 const name: HomebrewField = { key: "name", label: "Name", type: "text" };
@@ -114,16 +117,21 @@ export const HOMEBREW_FIELDS: Record<HomebrewKind, HomebrewField[]> = {
     { key: "description", label: "Description", type: "textarea", placeholder: "Where and how it happens: the set-up, tactics, what they want." },
     { key: "groups", label: "Who's in it", type: "encounter" },
   ],
+  handout: [
+    name,
+    { key: "text", label: "Text", type: "textarea", maxLength: 8000, rows: 8, placeholder: "What the players read or hear: a letter, a sign, a description to read aloud." },
+    { key: "image", label: "Picture", type: "image" },
+  ],
 };
 
 /** Kinds with gameplay effects (the sheet applies them to the character). */
 export const HOMEBREW_HAS_EFFECTS: Record<HomebrewKind, boolean> = {
-  weapon: true, armour: true, item: true, cyberware: true, narcotic: true, rig: false, software: false, feat: true, nanomancy: false, empathy: false, pregen: false, loottable: false, encounter: false,
+  weapon: true, armour: true, item: true, cyberware: true, narcotic: true, rig: false, software: false, feat: true, nanomancy: false, empathy: false, pregen: false, loottable: false, encounter: false, handout: false,
 };
 
 export const HOMEBREW_KIND_LABEL: Record<HomebrewKind, string> = {
   weapon: "Weapon", armour: "Armour", item: "Item", cyberware: "Cyberware", narcotic: "Narcotic", rig: "Hacking rig", software: "Software", feat: "Feat",
-  nanomancy: "Nanomantic effect", empathy: "Empathic ability", pregen: "Pregen", loottable: "Loot table", encounter: "Encounter",
+  nanomancy: "Nanomantic effect", empathy: "Empathic ability", pregen: "Pregen", loottable: "Loot table", encounter: "Encounter", handout: "Handout",
 };
 
 /** The official entries of a kind, as plain records (homebrew left out). */
@@ -145,6 +153,7 @@ export function officialEntries(data: CatalogData | null, kind: HomebrewKind): A
     pregen: [],
     loottable: [],
     encounter: [],
+    handout: [],
   };
   return lists[kind].filter((e) => !e.homebrew);
 }

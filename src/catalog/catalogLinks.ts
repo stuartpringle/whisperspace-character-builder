@@ -9,6 +9,7 @@ export function homebrewEntryPath(kind: HomebrewKind | undefined, id: string): s
   if (kind === "feat") return `${FEATS_PATH}/${catalogId}`;
   if (kind === "pregen") return `${PREGENS_PATH}/${catalogId}`;
   if (kind === "encounter") return `${ENCOUNTERS_PATH}/${catalogId}`;
+  if (kind === "handout") return `${ENCOUNTERS_PATH}/handouts/${catalogId}`;
   if (kind === "nanomancy") return `${FEATS_PATH}/nanomantic-effects/${catalogId}`;
   if (kind === "empathy") return `${FEATS_PATH}/empathic-abilities/${catalogId}`;
   const tab = GEAR_KINDS.find((k) => kind && k.homebrewKinds.includes(kind));

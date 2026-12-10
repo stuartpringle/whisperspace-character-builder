@@ -38,6 +38,7 @@ export const BALANCE_STATS: Record<HomebrewKind, BalanceStat[]> = {
   pregen: [],
   loottable: [],
   encounter: [],
+  handout: [],
 };
 
 type Entry = Record<string, unknown>;

@@ -44,13 +44,37 @@ const ENCOUNTER_KIND: CatalogKind = {
     }),
 };
 
+const HANDOUT_KIND: CatalogKind = {
+  id: "handouts",
+  label: "Handouts",
+  noun: plural("handout"),
+  homebrewKinds: ["handout"],
+  rulesLink: () => "https://rules.whisperspace.com/",
+  columns: [NAME, column("contents", "Contents")],
+  rows: (data) =>
+    data.handouts.map((h) => ({
+      id: h.id,
+      name: h.name,
+      values: { name: h.name, contents: [h.text ? "Text" : "", h.image ? "Picture" : ""].filter(Boolean).join(" + ") },
+      text: h.text,
+      image: h.image,
+      keywords: [],
+      facts: [],
+      searchText: h.text ?? "",
+      homebrew: h.homebrew,
+      homebrewKind: "handout" as const,
+      entry: { name: h.name, ...(h.text ? { text: h.text } : {}), ...(h.image ? { image: h.image } : {}) },
+    })),
+};
+
 export function EncountersPage({ app }: { app: BuilderApp }) {
   const config: CatalogConfig = {
     path: ENCOUNTERS_PATH,
-    title: "Encounters",
-    subtitle: "Groups of NPCs to put on the map together, with loot and an optional ambush. Run them from Owlbear's GM Bestiary tab.",
+    title: "Encounters & handouts",
+    subtitle: "Encounters: groups of NPCs to put on the map together, with loot and an optional ambush. Handouts: text and pictures to show the players. Both run from Owlbear's GM window.",
     allLabel: "All encounters",
-    kinds: [ENCOUNTER_KIND],
+    kinds: [ENCOUNTER_KIND, HANDOUT_KIND],
+    bareFirstKind: true,
     sourceChips: true,
     status: () => ({ ready: true }),
   };

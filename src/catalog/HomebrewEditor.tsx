@@ -10,6 +10,7 @@ import { balanceReport, outOfRange } from "./balance";
 import { PregenCharacterField } from "./PregenCharacterField";
 import { LootRowsField } from "./LootRowsField";
 import { EncounterField, type EncounterParts } from "./EncounterField";
+import { ImageField } from "./ImageField";
 import { encounterFromEntry, encounterToEntry, type LootTable } from "@whisperspace/sdk";
 import type { LootItemOption } from "./lootTableItems";
 import { lootTableFromEntry, type LootTableRow } from "@whisperspace/sdk";
@@ -88,6 +89,8 @@ export function HomebrewEditor({
     const e = encounterFromEntry(initialEntry ?? {});
     return { groups: e.groups, loot: e.loot, ambush: e.ambush };
   });
+  // Handouts: the picture (uploaded on its own; the entry keeps its URL).
+  const [image, setImage] = useState<string | undefined>(() => (typeof initialEntry?.image === "string" ? initialEntry.image : undefined));
   // Pregens: the character snapshot (kept from the existing pregen until another is picked).
   const [snapshot, setSnapshot] = useState<Record<string, unknown> | null>(() =>
     initialEntry?.character && typeof initialEntry.character === "object" ? (initialEntry.character as Record<string, unknown>) : null
@@ -137,6 +140,13 @@ export function HomebrewEditor({
       }
       parsed.entry.rows = lootRows as unknown as Array<Record<string, unknown>>;
     }
+    if (kind === "handout") {
+      if (image) parsed.entry.image = image;
+      if (!image && !(typeof parsed.entry.text === "string" && parsed.entry.text.trim())) {
+        setErrors(["Give it text, a picture, or both."]);
+        return;
+      }
+    }
     if (kind === "encounter") {
       if (!encounter.groups.length) {
         setErrors(["Add at least one NPC."]);
@@ -181,14 +191,16 @@ export function HomebrewEditor({
           {HOMEBREW_FIELDS[kind].map((field) => {
             const value = values[field.key] ?? "";
             // Rows hold their own inputs, so they sit in a div rather than one label.
-            const FieldWrap = field.type === "lootrows" || field.type === "encounter" ? "div" : "label";
+            const FieldWrap = field.type === "lootrows" || field.type === "encounter" || field.type === "image" ? "div" : "label";
             const wide = field.type === "textarea" || field.type === "keywords" || isStructuredField(field.type) || field.key === "name";
             const hint = field.type === "number" ? officialRange(compareWith, field.key) : null;
             const flag = field.type === "number" ? outOfRange(compareWith, field.key, value) : null;
             return (
               <FieldWrap key={field.key} className={`homebrew-field${wide ? " wide" : ""}`}>
                 <span>{field.label}</span>
-                {field.type === "encounter" ? (
+                {field.type === "image" ? (
+                  <ImageField value={image} onChange={setImage} client={client} />
+                ) : field.type === "encounter" ? (
                   <EncounterField value={encounter} onChange={setEncounter} client={client} lootTables={lootTables ?? []} />
                 ) : field.type === "lootrows" ? (
                   <LootRowsField rows={lootRows} options={lootOptions ?? []} onChange={setLootRows} />
@@ -202,7 +214,7 @@ export function HomebrewEditor({
                     }}
                   />
                 ) : field.type === "textarea" ? (
-                  <textarea rows={3} value={value} maxLength={2000} placeholder={field.placeholder} onChange={(e) => set(field.key, e.target.value)} />
+                  <textarea rows={field.rows ?? 3} value={value} maxLength={field.maxLength ?? 2000} placeholder={field.placeholder} onChange={(e) => set(field.key, e.target.value)} />
                 ) : field.type === "select" ? (
                   <select value={value} onChange={(e) => set(field.key, e.target.value)}>
                     <option value="">—</option>

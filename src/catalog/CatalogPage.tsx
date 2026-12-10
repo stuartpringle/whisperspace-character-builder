@@ -13,6 +13,7 @@ import {
   mergePregens,
   mergeLootTables,
   mergeEncounters,
+  mergeHandouts,
   homebrewCatalogId,
   type HomebrewItem,
 } from "../model/homebrew";
@@ -132,7 +133,7 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
   const status = config.status(app);
   // Official only (the editor's choices and stat ranges), and official + homebrew (the lists).
   const official = useMemo<CatalogData>(
-    () => ({ gear: gearData ?? NO_GEAR, feats: featOptions, nanomancy: mergeHomebrewNanomancy([]), empathy: mergeHomebrewEmpathy([]), pregens: [], lootTables: [], encounters: [] }),
+    () => ({ gear: gearData ?? NO_GEAR, feats: featOptions, nanomancy: mergeHomebrewNanomancy([]), empathy: mergeHomebrewEmpathy([]), pregens: [], lootTables: [], encounters: [], handouts: [] }),
     [gearData, featOptions]
   );
   const all = useMemo<CatalogData>(
@@ -144,6 +145,7 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
       pregens: mergePregens(items),
       lootTables: mergeLootTables(items),
       encounters: mergeEncounters(items),
+      handouts: mergeHandouts(items),
     }),
     [official, items]
   );
@@ -539,7 +541,8 @@ function GearDetail({
   const official = !row.homebrew || row.homebrew.visibility === "official";
   return (
     <div className="gear-detail">
-      {row.text ? <p>{row.text}</p> : null}
+      {row.text ? <p className="catalog-detail-text">{row.text}</p> : null}
+      {row.image ? <img className="catalog-detail-image" src={row.image} alt={row.name} /> : null}
       {row.keywords.length ? (
         <dl className="gear-keywords">
           {row.keywords.map((k) => (

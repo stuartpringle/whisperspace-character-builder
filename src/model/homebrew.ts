@@ -9,7 +9,9 @@ import {
   empathicAbilityFromEntry,
   lootTableFromEntry,
   encounterFromEntry,
+  handoutFromEntry,
   type Encounter,
+  type Handout,
   type LootTable,
   nanomancyEffectFromEntry,
   type CustomEmpathicAbility,
@@ -141,6 +143,21 @@ export function mergeLootTables(items: HomebrewItem[]): LootTableEntry[] {
     if (item.kind !== "loottable" || seen.has(item.id)) continue;
     seen.add(item.id);
     out.push({ ...lootTableFromEntry({ ...item.entry, name: item.entry.name || item.name }), id: homebrewCatalogId(item), homebrew: homebrewMark(item) });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** A handout in the catalog (homebrew kind "handout"). */
+export type HandoutEntry = Handout & { id: string; homebrew: HomebrewMark };
+
+/** Handouts from homebrew (each once, by id). */
+export function mergeHandouts(items: HomebrewItem[]): HandoutEntry[] {
+  const seen = new Set<string>();
+  const out: HandoutEntry[] = [];
+  for (const item of items) {
+    if (item.kind !== "handout" || seen.has(item.id)) continue;
+    seen.add(item.id);
+    out.push({ ...handoutFromEntry({ ...item.entry, name: item.entry.name || item.name }), id: homebrewCatalogId(item), homebrew: homebrewMark(item) });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
