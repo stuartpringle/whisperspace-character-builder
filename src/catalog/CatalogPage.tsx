@@ -3,7 +3,16 @@ import { PageShell } from "../app/chrome/PageShell";
 import type { BuilderApp } from "../app/useBuilderApp";
 import { csrfToken } from "../bestiary/client";
 import type { GearData } from "../model/gearCatalog";
-import { homebrewLabel, mergeHomebrew, mergeHomebrewFeats, homebrewCatalogId, type HomebrewItem } from "../model/homebrew";
+import { empathPathKeyForFeat } from "@whisperspace/sdk";
+import {
+  homebrewLabel,
+  mergeHomebrew,
+  mergeHomebrewEmpathy,
+  mergeHomebrewFeats,
+  mergeHomebrewNanomancy,
+  homebrewCatalogId,
+  type HomebrewItem,
+} from "../model/homebrew";
 import { findKeywordText, type KeywordTable } from "../model/keywords";
 import { confirmDialog, alertDialog } from "../ui/dialogs";
 import { hideEntry, reportEntry } from "../ui/reportDialog";
@@ -18,7 +27,8 @@ import { describeHomebrewError } from "./homebrewForm";
 // A catalog page (Gear, Feats): official entries from the rules data plus homebrew (your own and
 // what the community shares, from the character API's /homebrew). Anyone can browse; signed-in
 // players make homebrew (from scratch or from an official entry), share it, and copy others'.
-// <path>/<kind>/<id> opens one entry (shareable); with a single kind, <path>/<id>.
+// <path>/<kind>/<id> opens one entry (shareable); with a single kind (or bareFirstKind, for the
+// first kind), <path>/<id>.
 
 export type CatalogConfig = {
   path: string;
@@ -27,6 +37,8 @@ export type CatalogConfig = {
   /** "All gear" etc. in the source filter. */
   allLabel: string;
   kinds: CatalogKind[];
+  /** The first kind's entries are <path>/<id> (no kind segment), e.g. /feats/<id> beside /feats/nanomantic-effects/<id>. */
+  bareFirstKind?: boolean;
   /** Whether the rules data this catalog needs has loaded, or why not. */
   status: (app: BuilderApp) => { ready: boolean; message?: string };
 };
@@ -50,10 +62,11 @@ const SOURCES: Array<{ id: Source; label: string }> = [
   { id: "lists", label: "In my lists" },
 ];
 
-function parseRoute(kinds: CatalogKind[], pathname: string): Route {
+function parseRoute(kinds: CatalogKind[], pathname: string, bareFirstKind = false): Route {
   const [, , first, second] = pathname.split("/").map((p) => decodeURIComponent(p));
   if (kinds.length === 1) return { kind: kinds[0].id, id: first || null };
-  const known = kinds.find((k) => k.id === first);
+  const known = kinds.find((k, i) => k.id === first && !(bareFirstKind && i === 0));
+  if (!known && bareFirstKind) return { kind: kinds[0].id, id: first || null };
   return { kind: known?.id ?? kinds[0].id, id: known && second ? second : null };
 }
 
@@ -67,14 +80,14 @@ const matchesSource = (row: CatalogRow, source: Source) =>
 export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogConfig }) {
   const { gearData, featOptions, skillLabelById, weaponKeywordTooltips, armourKeywords, homebrew, platformClient, user } = app;
   const { kinds } = config;
-  const [route, setRoute] = useState<Route>(() => parseRoute(kinds, window.location.pathname));
+  const [route, setRoute] = useState<Route>(() => parseRoute(kinds, window.location.pathname, config.bareFirstKind));
   useEffect(() => {
-    const onPop = () => setRoute(parseRoute(kinds, window.location.pathname));
+    const onPop = () => setRoute(parseRoute(kinds, window.location.pathname, config.bareFirstKind));
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
   const go = (next: Route, replace = false) => {
-    const kindPart = kinds.length === 1 ? "" : `/${next.kind}`;
+    const kindPart = kinds.length === 1 || (config.bareFirstKind && next.kind === kinds[0].id) ? "" : `/${next.kind}`;
     const path = `${config.path}${kindPart}${next.id ? `/${encodeURIComponent(next.id)}` : ""}`;
     if (replace) window.history.replaceState({}, "", path);
     else window.history.pushState({}, "", path);
@@ -101,10 +114,23 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
   const itemById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const status = config.status(app);
   // Official only (the editor's choices and stat ranges), and official + homebrew (the lists).
-  const official = useMemo<CatalogData>(() => ({ gear: gearData ?? NO_GEAR, feats: featOptions }), [gearData, featOptions]);
+  const official = useMemo<CatalogData>(
+    () => ({ gear: gearData ?? NO_GEAR, feats: featOptions, nanomancy: mergeHomebrewNanomancy([]), empathy: mergeHomebrewEmpathy([]) }),
+    [gearData, featOptions]
+  );
   const all = useMemo<CatalogData>(
-    () => ({ gear: mergeHomebrew(official.gear, items), feats: mergeHomebrewFeats(official.feats, items) }),
+    () => ({
+      gear: mergeHomebrew(official.gear, items),
+      feats: mergeHomebrewFeats(official.feats, items),
+      nanomancy: mergeHomebrewNanomancy(items),
+      empathy: mergeHomebrewEmpathy(items),
+    }),
     [official, items]
+  );
+  // Homebrew Empath paths (feats named "Empath: <Path>") that abilities can belong to.
+  const homebrewPaths = useMemo(
+    () => [...new Set(all.feats.filter((f) => f.homebrew).map((f) => empathPathKeyForFeat(f.name)).filter((k): k is string => Boolean(k)))],
+    [all.feats]
   );
 
   const kind = kinds.find((k) => k.id === route.kind) ?? kinds[0];
@@ -327,6 +353,7 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
           start={editor}
           client={platformClient}
           official={official}
+          extraChoices={{ path: homebrewPaths }}
           skillLabelById={skillLabelById}
           keywordTables={{ weapon: weaponKeywordTooltips, armour: armourKeywords }}
           gameplayTargets={app.gameplayTargets}

@@ -3,6 +3,14 @@
 import type { HomebrewEntry, HomebrewItem, HomebrewKind } from "@whisperspace/sdk/platform-client";
 import type { GearData, HomebrewMark } from "./gearCatalog";
 import type { FeatOption } from "./rulesTables";
+import {
+  EMPATHIC_ABILITIES,
+  NANOMANCY_EFFECTS,
+  empathicAbilityFromEntry,
+  nanomancyEffectFromEntry,
+  type CustomEmpathicAbility,
+  type NanomancyEffect,
+} from "@whisperspace/sdk";
 
 /** A feat in the catalog: a rules feat-table row, or homebrew (with an id, mark and effects). */
 export type FeatEntry = FeatOption & { id?: string; homebrew?: HomebrewMark; gameplayEffects?: string[] };
@@ -27,21 +35,21 @@ export function mergeHomebrew(gear: GearData, items: HomebrewItem[]): GearData {
   if (!items.length) return gear;
   const seen = new Set<string>();
   // Feats merge separately (mergeHomebrewFeats).
-  const add = { weapon: [], armour: [], item: [], cyberware: [], narcotic: [], rig: [], software: [], feat: [] } as Record<HomebrewKind, unknown[]>;
+  const add = { weapon: [], armour: [], item: [], cyberware: [], narcotic: [], rig: [], software: [] } as Partial<Record<HomebrewKind, unknown[]>>;
   for (const item of items) {
     if (seen.has(item.id) || !add[item.kind]) continue;
     seen.add(item.id);
-    add[item.kind].push({ ...item.entry, name: item.entry.name || item.name, id: homebrewCatalogId(item), homebrew: homebrewMark(item) });
+    add[item.kind]!.push({ ...item.entry, name: item.entry.name || item.name, id: homebrewCatalogId(item), homebrew: homebrewMark(item) });
   }
   type Of<T> = T extends Array<infer E> ? E[] : never;
   const join = <T extends unknown[]>(base: T, extra: unknown[]) => (extra.length ? ([...base, ...extra] as Of<T>) : base);
   return {
-    weapons: { ...gear.weapons, weapons: join(gear.weapons.weapons, add.weapon) },
-    armour: { ...gear.armour, armor: join(gear.armour.armor, add.armour) },
-    items: { ...gear.items, items: join(gear.items.items, add.item) },
-    cyberware: { ...gear.cyberware, cyberware: join(gear.cyberware.cyberware, add.cyberware) },
-    narcotics: { ...gear.narcotics, narcotics: join(gear.narcotics.narcotics, add.narcotic) },
-    hacking: { ...gear.hacking, rigs: join(gear.hacking.rigs, add.rig), software: join(gear.hacking.software, add.software) },
+    weapons: { ...gear.weapons, weapons: join(gear.weapons.weapons, add.weapon!) },
+    armour: { ...gear.armour, armor: join(gear.armour.armor, add.armour!) },
+    items: { ...gear.items, items: join(gear.items.items, add.item!) },
+    cyberware: { ...gear.cyberware, cyberware: join(gear.cyberware.cyberware, add.cyberware!) },
+    narcotics: { ...gear.narcotics, narcotics: join(gear.narcotics.narcotics, add.narcotic!) },
+    hacking: { ...gear.hacking, rigs: join(gear.hacking.rigs, add.rig!), software: join(gear.hacking.software, add.software!) },
   };
 }
 
@@ -65,6 +73,41 @@ export function mergeHomebrewFeats(feats: FeatOption[], items: HomebrewItem[]): 
     });
   }
   return extra.length ? [...feats, ...extra] : feats;
+}
+
+/** A nanomantic effect in the catalog and the Nanomancy step: official, or homebrew (marked). */
+export type NanomancyEntry = NanomancyEffect & { homebrew?: HomebrewMark };
+/** An empathic ability: official (automatic with its path's feat), or homebrew (opt-in; any path). */
+export type EmpathyEntry = CustomEmpathicAbility & { homebrew?: HomebrewMark };
+
+/** Official nanomantic effects plus homebrew ones (each once, by id). */
+export function mergeHomebrewNanomancy(items: HomebrewItem[]): NanomancyEntry[] {
+  const seen = new Set<string>();
+  const extra: NanomancyEntry[] = [];
+  for (const item of items) {
+    if (item.kind !== "nanomancy" || seen.has(item.id)) continue;
+    seen.add(item.id);
+    extra.push({ ...nanomancyEffectFromEntry(homebrewCatalogId(item), { ...item.entry, name: item.entry.name || item.name }), homebrew: homebrewMark(item) });
+  }
+  return [...NANOMANCY_EFFECTS, ...extra];
+}
+
+/** Official empathic abilities plus homebrew ones (each once, by id). */
+export function mergeHomebrewEmpathy(items: HomebrewItem[]): EmpathyEntry[] {
+  const seen = new Set<string>();
+  const extra: EmpathyEntry[] = [];
+  for (const item of items) {
+    if (item.kind !== "empathy" || seen.has(item.id)) continue;
+    seen.add(item.id);
+    extra.push({ ...empathicAbilityFromEntry(homebrewCatalogId(item), { ...item.entry, name: item.entry.name || item.name }), homebrew: homebrewMark(item) });
+  }
+  return [...EMPATHIC_ABILITIES, ...extra];
+}
+
+/** An entry as the character keeps it: a plain copy without the catalog's homebrew mark. */
+export function withoutMark<T extends { homebrew?: unknown }>(entry: T): Omit<T, "homebrew"> {
+  const { homebrew: _h, ...rest } = entry;
+  return rest;
 }
 
 /** A short "who made it" label for a homebrew catalog entry. */

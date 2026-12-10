@@ -169,7 +169,7 @@ export function ReviewStep({ app }: { app: BuilderApp }) {
             </li>
             <li>
               <span>Known Effects</span>
-              <strong>{(sheet.nanomancy?.knownEffects ?? []).length}</strong>
+              <strong>{(sheet.nanomancy?.knownEffects ?? []).length + (sheet.nanomancy?.customEffects ?? []).length}</strong>
             </li>
           </ul>
         </section>

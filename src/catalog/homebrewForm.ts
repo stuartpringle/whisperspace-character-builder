@@ -12,7 +12,7 @@ export type HomebrewField = {
   label: string;
   type: FieldType;
   /** For selects: where the choices come from (the official gear of that kind). */
-  choicesFrom?: "skillId" | "range" | "damageType" | "category";
+  choicesFrom?: "skillId" | "range" | "damageType" | "category" | "field" | "path";
   placeholder?: string;
 };
 
@@ -73,15 +73,38 @@ export const HOMEBREW_FIELDS: Record<HomebrewKind, HomebrewField[]> = {
     { key: "requirement", label: "Requires", type: "text", placeholder: "e.g. PHYS 2, or another feat" },
     { key: "description", label: "What it does", type: "textarea" },
   ],
+  nanomancy: [
+    name,
+    { key: "field", label: "Field", type: "select", choicesFrom: "field" },
+    { key: "dc", label: "DC", type: "text", placeholder: "e.g. 8, 9-nd, counter" },
+    { key: "range", label: "Range", type: "select", choicesFrom: "range" },
+    { key: "stressBase", label: "Stress", type: "number" },
+    { key: "stressPerAction", label: "Stress per action", type: "number" },
+    { key: "actionMin", label: "Actions (min)", type: "number" },
+    { key: "actionMax", label: "Actions (max)", type: "number" },
+    { key: "actionLabel", label: "Actions as written", type: "text", placeholder: "optional, e.g. 1 reaction" },
+    { key: "summary", label: "Effect", type: "textarea", placeholder: "Use ND for the Nanomancy Dice, e.g. deal ND damage." },
+  ],
+  empathy: [
+    name,
+    { key: "path", label: "Path", type: "select", choicesFrom: "path" },
+    { key: "dc", label: "DC", type: "text", placeholder: "e.g. 10, 8 + stress, - if passive" },
+    { key: "range", label: "Range", type: "text", placeholder: "e.g. Near" },
+    { key: "actionMin", label: "Actions (min)", type: "number" },
+    { key: "actionMax", label: "Actions (max)", type: "number" },
+    { key: "actionLabel", label: "Actions as written", type: "text", placeholder: "optional, e.g. 1 to 3; 0 = passive" },
+    { key: "text", label: "What it does", type: "textarea" },
+  ],
 };
 
 /** Kinds with gameplay effects (the sheet applies them to the character). */
 export const HOMEBREW_HAS_EFFECTS: Record<HomebrewKind, boolean> = {
-  weapon: true, armour: true, item: true, cyberware: true, narcotic: true, rig: false, software: false, feat: true,
+  weapon: true, armour: true, item: true, cyberware: true, narcotic: true, rig: false, software: false, feat: true, nanomancy: false, empathy: false,
 };
 
 export const HOMEBREW_KIND_LABEL: Record<HomebrewKind, string> = {
   weapon: "Weapon", armour: "Armour", item: "Item", cyberware: "Cyberware", narcotic: "Narcotic", rig: "Hacking rig", software: "Software", feat: "Feat",
+  nanomancy: "Nanomantic effect", empathy: "Empathic ability",
 };
 
 /** The official entries of a kind, as plain records (homebrew left out). */
@@ -97,6 +120,8 @@ export function officialEntries(data: CatalogData | null, kind: HomebrewKind): A
     rig: gear.hacking.rigs,
     software: gear.hacking.software,
     feat: data.feats,
+    nanomancy: data.nanomancy,
+    empathy: data.empathy,
   };
   return lists[kind].filter((e) => !e.homebrew);
 }

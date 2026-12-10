@@ -1,6 +1,6 @@
 import { Modal } from "../../ui/Modal";
 import { AbilityList } from "../../ui/AbilityList";
-import { NANOMANCY_FIELDS, NANOMANCY_EFFECTS, fieldLabel, type NanomancyField } from "../../model/nanomancy";
+import { NANOMANCY_FIELDS, fieldLabel, type NanomancyField } from "../../model/nanomancy";
 import type { BuilderApp } from "../useBuilderApp";
 
 /** Nanomancy: primary field and known effects (shown once the Nanomancy feat is taken). */
@@ -20,7 +20,7 @@ export function NanomancyStep({ app }: { app: BuilderApp }) {
     addKnownNanomancyEffect,
     removeKnownNanomancyEffect,
   } = app;
-  const selected = NANOMANCY_EFFECTS.find((effect) => effect.id === nanomancyAddEffectId);
+  const selected = availableNanomancyEffects.find((effect) => effect.id === nanomancyAddEffectId);
   return (
     <div className="stack">
       <h3>Nanomancy</h3>
@@ -79,7 +79,7 @@ export function NanomancyStep({ app }: { app: BuilderApp }) {
                   <select id="nanomancy-add" value={nanomancyAddEffectId} onChange={(e) => setNanomancyAddEffectId(e.target.value)}>
                     {availableNanomancyEffects.map((effect) => (
                       <option key={effect.id} value={effect.id}>
-                        {effect.name} ({fieldLabel(effect.field)})
+                        {effect.name} ({fieldLabel(effect.field)}{effect.homebrew ? ", homebrew" : ""})
                       </option>
                     ))}
                   </select>

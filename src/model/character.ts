@@ -1,3 +1,4 @@
+import type { CustomEmpathicAbility, NanomancyEffect } from "@whisperspace/sdk";
 export type AttributeKey = "phys" | "ref" | "soc" | "ment";
 
 export type Weapon = {
@@ -115,9 +116,14 @@ export type CharacterSheet = {
   notes: string;
   nanomancy?: {
     primaryField?: "burner" | "physic" | "kinetic";
+    /** Official effect ids. */
     knownEffects?: string[];
     preferredND?: number;
+    /** Homebrew effects, as full copies (they count toward known effects too). */
+    customEffects?: NanomancyEffect[];
   };
+  /** Homebrew empathic abilities the character added (opt-in, per path), as full copies. */
+  empathy?: { abilities?: CustomEmpathicAbility[] };
   createdAt: string;
   updatedAt: string;
   version: 1;

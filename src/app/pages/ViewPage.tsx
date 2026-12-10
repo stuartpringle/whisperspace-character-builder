@@ -201,7 +201,7 @@ export function ViewPage({ app }: { app: BuilderApp }) {
                   </li>
                   <li>
                     <span>Known Effects</span>
-                    <strong>{(viewSheet.nanomancy?.knownEffects ?? []).length}</strong>
+                    <strong>{(viewSheet.nanomancy?.knownEffects ?? []).length + (viewSheet.nanomancy?.customEffects ?? []).length}</strong>
                   </li>
                 </ul>
               </section>

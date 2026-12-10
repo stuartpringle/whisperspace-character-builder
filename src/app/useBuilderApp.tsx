@@ -1260,6 +1260,7 @@ export function useBuilderApp() {
     setUnsavedPromptOpen(false);
     setPendingEditorAction(null);
   };
+  const homebrew = useHomebrew(platformClient, user?.id ?? null);
   const {
     addKnownNanomancyEffect,
     availableNanomancyEffects,
@@ -1275,9 +1276,9 @@ export function useBuilderApp() {
   } = useNanomancy({
     sheet,
     nanomancyUnlocked,
+    homebrewItems: homebrew.items,
     updateSheet,
   });
-  const homebrew = useHomebrew(platformClient, user?.id ?? null);
   const shopGearData = useMemo(() => (gearData ? mergeHomebrew(gearData, homebrew.items) : null), [gearData, homebrew.items]);
   // The Feats step offers your homebrew feats too (random characters stay official-only).
   const pickableFeats = useMemo(() => mergeHomebrewFeats(featOptions, homebrew.items), [featOptions, homebrew.items]);

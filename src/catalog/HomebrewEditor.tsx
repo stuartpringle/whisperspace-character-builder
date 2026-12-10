@@ -7,6 +7,7 @@ import { findKeywordText, splitKeywords, type KeywordTable } from "../model/keyw
 import { GameplayEffectEditor, type GameplayTargets } from "../ui/GameplayEffectEditor";
 import { Modal } from "../ui/Modal";
 import { balanceReport, outOfRange } from "./balance";
+import { NANOMANCY_FIELDS, NANOMANCY_RANGE_BANDS, empathPathKeyLabel, nanomancyFieldLabel, type NanomancyField } from "@whisperspace/sdk";
 import {
   HOMEBREW_FIELDS,
   HOMEBREW_HAS_EFFECTS,
@@ -33,6 +34,7 @@ export function HomebrewEditor({
   start,
   client,
   official: officialData,
+  extraChoices,
   skillLabelById,
   keywordTables,
   gameplayTargets,
@@ -44,6 +46,8 @@ export function HomebrewEditor({
   client: PlatformClient;
   /** Official entries (for choices and stat ranges). */
   official: CatalogData | null;
+  /** Choices beyond official ones, by choicesFrom (e.g. homebrew Empath paths for "path"). */
+  extraChoices?: Partial<Record<string, string[]>>;
   skillLabelById: Record<string, string>;
   keywordTables: { weapon: KeywordTable; armour: KeywordTable };
   gameplayTargets: GameplayTargets;
@@ -72,6 +76,8 @@ export function HomebrewEditor({
   const balance = useMemo(() => balanceReport(kind, values, compareWith), [kind, values, compareWith]);
   const compareLabel = kind === "weapon" && values.skillId ? `official ${skillLabelById[values.skillId] ?? values.skillId}` : `official ${HOMEBREW_KIND_LABEL[kind].toLowerCase()}`;
   const keywordTable = kind === "armour" ? keywordTables.armour : keywordTables.weapon;
+  const choiceLabel = (from: string | undefined, v: string) =>
+    from === "skillId" ? skillLabelById[v] ?? v : from === "field" ? nanomancyFieldLabel(v as NanomancyField) : from === "path" ? empathPathKeyLabel(v) : v;
   const set = (key: string, value: string) => setValues((prev) => ({ ...prev, [key]: value }));
   const switchKind = (next: HomebrewKind) => {
     setKind(next);
@@ -130,8 +136,14 @@ export function HomebrewEditor({
                 ) : field.type === "select" ? (
                   <select value={value} onChange={(e) => set(field.key, e.target.value)}>
                     <option value="">—</option>
-                    {[...new Set([...choicesFor(official, field.choicesFrom ?? field.key), ...(value ? [value] : [])])].map((v) => (
-                      <option key={v} value={v}>{field.choicesFrom === "skillId" ? skillLabelById[v] ?? v : v}</option>
+                    {[
+                      ...new Set([
+                        ...(field.choicesFrom === "field" ? NANOMANCY_FIELDS : field.choicesFrom === "range" && kind === "nanomancy" ? NANOMANCY_RANGE_BANDS : choicesFor(official, field.choicesFrom ?? field.key)),
+                        ...(extraChoices?.[field.choicesFrom ?? field.key] ?? []),
+                        ...(value ? [value] : []),
+                      ]),
+                    ].map((v) => (
+                      <option key={v} value={v}>{choiceLabel(field.choicesFrom, v)}</option>
                     ))}
                   </select>
                 ) : (

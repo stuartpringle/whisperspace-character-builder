@@ -118,6 +118,7 @@ export function useSave(deps: {
             primaryField: sheet.nanomancy.primaryField,
             knownEffects: [...new Set(sheet.nanomancy.knownEffects ?? [])],
             preferredND: clampInt(Number(sheet.nanomancy.preferredND ?? 2), 0, 4),
+            ...(sheet.nanomancy.customEffects?.length ? { customEffects: sheet.nanomancy.customEffects } : {}),
           }
         : undefined,
     };

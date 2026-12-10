@@ -84,7 +84,7 @@ function buildWeaponType(
   }
   const equippedKeywords = equippedWeapon?.keywords ?? [];
   if (equippedKeywords.length > 0) return titleizeToken(String(equippedKeywords[0] ?? ""));
-  if ((sheet.nanomancy?.knownEffects?.length ?? 0) > 0) return "nanomancy";
+  if ((sheet.nanomancy?.knownEffects?.length ?? 0) + (sheet.nanomancy?.customEffects?.length ?? 0) > 0) return "nanomancy";
   return "-";
 }
 

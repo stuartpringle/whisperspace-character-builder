@@ -7,6 +7,8 @@ import { homebrewCatalogId } from "../model/homebrew";
 export function homebrewEntryPath(kind: HomebrewKind | undefined, id: string): string | null {
   const catalogId = encodeURIComponent(homebrewCatalogId({ id }));
   if (kind === "feat") return `${FEATS_PATH}/${catalogId}`;
+  if (kind === "nanomancy") return `${FEATS_PATH}/nanomantic-effects/${catalogId}`;
+  if (kind === "empathy") return `${FEATS_PATH}/empathic-abilities/${catalogId}`;
   const tab = GEAR_KINDS.find((k) => kind && k.homebrewKinds.includes(kind));
   return tab ? `${GEAR_PATH}/${tab.id}/${catalogId}` : null;
 }

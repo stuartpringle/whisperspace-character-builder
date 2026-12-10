@@ -101,7 +101,7 @@ bash scripts/check-mcp.sh
 
 ## Gear and Feats
 
-Both pages are one catalog page (`src/catalog/CatalogPage.tsx`, configured by `gear/GearPage.tsx` and `feats/FeatsPage.tsx`; kinds in `gear/gearKinds.ts`, `feats/featKinds.ts`). `/feats` lists the rules' feats plus homebrew feats (`/feats/<id>`); the Feats step's picker offers your homebrew feats in a group of their own, effects included.
+Both pages are one catalog page (`src/catalog/CatalogPage.tsx`, configured by `gear/GearPage.tsx` and `feats/FeatsPage.tsx`; kinds in `gear/gearKinds.ts`, `feats/featKinds.ts`). `/feats` ("Feats & abilities") has three tabs: the rules' feats plus homebrew feats (`/feats/<id>`, `bareFirstKind` keeps those links), nanomantic effects (`/feats/nanomantic-effects/<id>`) and empathic abilities (`/feats/empathic-abilities/<id>`), each with homebrew. A homebrew feat named "Empath: <Path>" is a homebrew Empath path (the ability editor's Path choices include them). The Feats step's picker offers your homebrew feats in a group of their own, effects included. The Nanomancy step's Add effect offers homebrew effects (kept on the character as copies in `nanomancy.customEffects`, counted toward known effects); the Empathy step lists official abilities per path automatically and lets you add homebrew abilities per path (copies in `empathy.abilities`; abilities whose path feat was removed show under "Without their path").
 
 
 `/gear` (code in `src/gear/`) browses every official weapon, armour piece, item, cyberware, narcotic and piece of hacking gear from the rules data, merged with homebrew from the character API's `/homebrew` (`model/homebrew.ts` merges entries into `GearData` with an `hb-<id>` id and a `homebrew` mark):
