@@ -6,6 +6,7 @@ import type { HomebrewEntry, HomebrewItem, HomebrewKind } from "../model/homebre
 import { findKeywordText, splitKeywords, type KeywordTable } from "../model/keywords";
 import { GameplayEffectEditor, type GameplayTargets } from "../ui/GameplayEffectEditor";
 import { Modal } from "../ui/Modal";
+import { balanceReport, outOfRange } from "./balance";
 import {
   HOMEBREW_FIELDS,
   HOMEBREW_HAS_EFFECTS,
@@ -68,6 +69,8 @@ export function HomebrewEditor({
     () => (kind === "weapon" && values.skillId ? official.filter((e) => e.skillId === values.skillId) : official),
     [kind, official, values.skillId]
   );
+  const balance = useMemo(() => balanceReport(kind, values, compareWith), [kind, values, compareWith]);
+  const compareLabel = kind === "weapon" && values.skillId ? `official ${skillLabelById[values.skillId] ?? values.skillId}` : `official ${HOMEBREW_KIND_LABEL[kind].toLowerCase()}`;
   const keywordTable = kind === "armour" ? keywordTables.armour : keywordTables.weapon;
   const set = (key: string, value: string) => setValues((prev) => ({ ...prev, [key]: value }));
   const switchKind = (next: HomebrewKind) => {
@@ -118,6 +121,7 @@ export function HomebrewEditor({
             const value = values[field.key] ?? "";
             const wide = field.type === "textarea" || field.type === "keywords" || field.key === "name";
             const hint = field.type === "number" ? officialRange(compareWith, field.key) : null;
+            const flag = field.type === "number" ? outOfRange(compareWith, field.key, value) : null;
             return (
               <label key={field.key} className={`homebrew-field${wide ? " wide" : ""}`}>
                 <span>{field.label}</span>
@@ -143,7 +147,11 @@ export function HomebrewEditor({
                     onChange={(e) => set(field.key, e.target.value)}
                   />
                 )}
-                {hint ? <small className="muted" title={kind === "weapon" && values.skillId ? `Official ${skillLabelById[values.skillId] ?? values.skillId}` : undefined}>{hint}</small> : null}
+                {hint ? (
+                  <small className={flag ? "balance-flag" : "muted"} title={kind === "weapon" && values.skillId ? `Official ${skillLabelById[values.skillId] ?? values.skillId}` : undefined}>
+                    {hint}{flag ? ` · ${flag}` : ""}
+                  </small>
+                ) : null}
                 {field.type === "keywords" && value.trim() ? (
                   <ul className="homebrew-keyword-check">
                     {splitKeywords(value).map((k) => {
@@ -161,6 +169,38 @@ export function HomebrewEditor({
             );
           })}
         </div>
+        {balance && (balance.nearest.length || balance.warnings.length || balance.notes.length) ? (
+          <section className="balance-hints" aria-label="Balance hints">
+            <span className="homebrew-section-label">Balance <span className="muted">(a guide, not a rule: compared with {compareLabel})</span></span>
+            {balance.warnings.map((w) => <p key={w} className="balance-flag">{w}</p>)}
+            {balance.notes.map((n) => <p key={n} className="muted">{n}</p>)}
+            {balance.nearest.length ? (
+              <table className="balance-table">
+                <thead>
+                  <tr>
+                    <th>Nearest in cost</th>
+                    {balance.stats.map((s) => <th key={s.key}>{s.label}</th>)}
+                    <th>Cost</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr className="mine">
+                    <td>{values.name?.trim() || "Yours"}</td>
+                    {balance.stats.map((s) => <td key={s.key}>{values[s.key]?.trim() || "–"}</td>)}
+                    <td>{values.cost?.trim() || "–"}</td>
+                  </tr>
+                  {balance.nearest.map((o) => (
+                    <tr key={String(o.name)}>
+                      <td>{String(o.name)}</td>
+                      {balance.stats.map((s) => <td key={s.key}>{typeof o[s.key] === "number" ? String(o[s.key]) : "–"}</td>)}
+                      <td>{typeof o.cost === "number" ? o.cost.toLocaleString() : "–"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : null}
+          </section>
+        ) : null}
         {HOMEBREW_HAS_EFFECTS[kind] ? (
           <div className="homebrew-effects">
             <span className="homebrew-section-label">Gameplay effects <span className="muted">(applied to the character's sheet)</span></span>

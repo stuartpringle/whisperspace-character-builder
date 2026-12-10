@@ -3671,6 +3671,46 @@ button.gear-catalog-name:hover {
   gap: 6px;
 }
 
+/* Balance hints: advice in amber, never blocking. */
+.balance-flag {
+  color: #e9b872;
+}
+
+.balance-hints {
+  display: grid;
+  gap: 6px;
+}
+
+.balance-hints p {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.balance-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.balance-table th,
+.balance-table td {
+  padding: 3px 8px;
+  text-align: right;
+  border-bottom: 1px solid rgba(195, 211, 238, 0.15);
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.balance-table th:first-child,
+.balance-table td:first-child {
+  text-align: left;
+}
+
+.balance-table tr.mine td {
+  font-weight: 600;
+  color: #c3d3ee;
+}
+
 .homebrew-share {
   display: flex;
   justify-content: flex-start;
@@ -3703,6 +3743,8 @@ button.gear-catalog-name:hover {
 /* Labels are uppercase site-wide; the editor's hints and explanations read as plain text. */
 .homebrew-field small,
 .homebrew-field > span .muted,
+.homebrew-section-label .muted,
+.balance-hints p,
 .homebrew-keyword-check,
 .homebrew-share span {
   text-transform: none;
