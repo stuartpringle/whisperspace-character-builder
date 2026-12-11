@@ -1,3 +1,4 @@
+import { HandoutText } from "../catalog/HandoutText";
 import type { BuilderApp } from "../app/useBuilderApp";
 import { ENCOUNTERS_PATH } from "../app/paths";
 import { CatalogPage, type CatalogConfig } from "../catalog/CatalogPage";
@@ -57,13 +58,14 @@ const HANDOUT_KIND: CatalogKind = {
       name: h.name,
       values: { name: h.name, contents: [h.text ? "Text" : "", h.image ? "Picture" : ""].filter(Boolean).join(" + ") },
       text: h.text,
+      body: h.text ? <HandoutText text={h.text} font={h.font} /> : undefined,
       image: h.image,
       keywords: [],
       facts: [],
       searchText: h.text ?? "",
       homebrew: h.homebrew,
       homebrewKind: "handout" as const,
-      entry: { name: h.name, ...(h.text ? { text: h.text } : {}), ...(h.image ? { image: h.image } : {}) },
+      entry: { name: h.name, ...(h.text ? { text: h.text } : {}), ...(h.image ? { image: h.image } : {}), ...(h.font ? { font: h.font } : {}) },
     })),
 };
 

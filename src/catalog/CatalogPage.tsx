@@ -541,7 +541,7 @@ function GearDetail({
   const official = !row.homebrew || row.homebrew.visibility === "official";
   return (
     <div className="gear-detail">
-      {row.text ? <p className="catalog-detail-text">{row.text}</p> : null}
+      {row.body ?? (row.text ? <p className="catalog-detail-text">{row.text}</p> : null)}
       {row.image ? <img className="catalog-detail-image" src={row.image} alt={row.name} /> : null}
       {row.keywords.length ? (
         <dl className="gear-keywords">

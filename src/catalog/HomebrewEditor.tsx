@@ -11,6 +11,8 @@ import { PregenCharacterField } from "./PregenCharacterField";
 import { LootRowsField } from "./LootRowsField";
 import { EncounterField, type EncounterParts } from "./EncounterField";
 import { ImageField } from "./ImageField";
+import { HandoutTextField } from "./HandoutTextField";
+import { HANDOUT_FONTS } from "@whisperspace/sdk";
 import { encounterFromEntry, encounterToEntry, type LootTable } from "@whisperspace/sdk";
 import type { LootItemOption } from "./lootTableItems";
 import { lootTableFromEntry, type LootTableRow } from "@whisperspace/sdk";
@@ -191,8 +193,8 @@ export function HomebrewEditor({
           {HOMEBREW_FIELDS[kind].map((field) => {
             const value = values[field.key] ?? "";
             // Rows hold their own inputs, so they sit in a div rather than one label.
-            const FieldWrap = field.type === "lootrows" || field.type === "encounter" || field.type === "image" ? "div" : "label";
-            const wide = field.type === "textarea" || field.type === "keywords" || isStructuredField(field.type) || field.key === "name";
+            const FieldWrap = field.type === "lootrows" || field.type === "encounter" || field.type === "image" || field.type === "handouttext" ? "div" : "label";
+            const wide = field.type === "textarea" || field.type === "handouttext" || field.type === "keywords" || isStructuredField(field.type) || field.key === "name";
             const hint = field.type === "number" ? officialRange(compareWith, field.key) : null;
             const flag = field.type === "number" ? outOfRange(compareWith, field.key, value) : null;
             return (
@@ -213,6 +215,12 @@ export function HomebrewEditor({
                       setValues((prev) => (prev.name?.trim() ? prev : { ...prev, name: String(record.name ?? "") }));
                     }}
                   />
+                ) : field.type === "handouttext" ? (
+                  <HandoutTextField value={value} font={values.font} maxLength={field.maxLength ?? 8000} placeholder={field.placeholder} onChange={(text) => set(field.key, text)} />
+                ) : field.type === "font" ? (
+                  <select value={value || "plain"} onChange={(e) => set(field.key, e.target.value === "plain" ? "" : e.target.value)}>
+                    {HANDOUT_FONTS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+                  </select>
                 ) : field.type === "textarea" ? (
                   <textarea rows={field.rows ?? 3} value={value} maxLength={field.maxLength ?? 2000} placeholder={field.placeholder} onChange={(e) => set(field.key, e.target.value)} />
                 ) : field.type === "select" ? (

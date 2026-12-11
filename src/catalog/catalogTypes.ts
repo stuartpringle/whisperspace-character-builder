@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { GearData, HomebrewMark } from "../model/gearCatalog";
 import type { EmpathyEntry, FeatEntry, HomebrewKind, LootTableEntry, NanomancyEntry, PregenEntry, EncounterEntry, HandoutEntry } from "../model/homebrew";
 
@@ -21,6 +22,8 @@ export type CatalogRow = {
   text?: string;
   /** A picture shown when opened (a handout). */
   image?: string;
+  /** Shown in place of text when opened (formatted handout text). */
+  body?: ReactNode;
   keywords: string[];
   /** Further facts shown when opened. */
   facts: Array<{ label: string; value: string }>;

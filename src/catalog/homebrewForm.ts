@@ -6,7 +6,7 @@ import type { CatalogData } from "./catalogTypes";
 import type { HomebrewEntry, HomebrewKind } from "../model/homebrew";
 import { splitKeywords } from "../model/keywords";
 
-export type FieldType = "text" | "number" | "textarea" | "select" | "keywords" | "character" | "lootrows" | "encounter" | "image";
+export type FieldType = "text" | "number" | "textarea" | "select" | "keywords" | "character" | "lootrows" | "encounter" | "image" | "handouttext" | "font";
 
 /** Fields edited by their own component and kept out of the form text (rows, snapshots, groups). */
 export const isStructuredField = (type: FieldType) => type === "character" || type === "lootrows" || type === "encounter" || type === "image";
@@ -119,7 +119,8 @@ export const HOMEBREW_FIELDS: Record<HomebrewKind, HomebrewField[]> = {
   ],
   handout: [
     name,
-    { key: "text", label: "Text", type: "textarea", maxLength: 8000, rows: 8, placeholder: "What the players read or hear: a letter, a sign, a description to read aloud." },
+    { key: "font", label: "Font", type: "font" },
+    { key: "text", label: "Text", type: "handouttext", maxLength: 8000, placeholder: "What the players read or hear: a letter, a sign, a description to read aloud. Use the buttons (or # heading, **bold**, *italic*, ||redacted||, - list, > quote)." },
     { key: "image", label: "Picture", type: "image" },
   ],
 };
