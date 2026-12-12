@@ -9,11 +9,11 @@ export type ModuleMember = { type: "npc" | "homebrew"; id: string; name: string;
 
 export const memberKey = (m: { type: string; id: string }) => `${m.type}:${m.id}`;
 
-function fromNpc(n: NpcSummary): ModuleMember {
+export function fromNpc(n: NpcSummary): ModuleMember {
   return { type: "npc", id: n.id, name: n.name, kindLabel: `NPC · tier ${n.tier}`, href: `${BESTIARY_PATH}/${encodeURIComponent(n.id)}`, shared: n.visibility !== "private" };
 }
 
-function fromHomebrew(h: HomebrewItem): ModuleMember {
+export function fromHomebrew(h: HomebrewItem): ModuleMember {
   return { type: "homebrew", id: h.id, name: h.name, kindLabel: HOMEBREW_KIND_LABEL[h.kind] ?? h.kind, kind: h.kind, href: homebrewEntryPath(h.kind, h.id), shared: h.visibility !== "private" };
 }
 

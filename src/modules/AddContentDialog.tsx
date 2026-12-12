@@ -3,7 +3,7 @@ import type { HomebrewItem, HomebrewKind, NpcSummary, PlatformClient } from "@wh
 import { HOMEBREW_KIND_LABEL, withMyNpcVersions } from "@whisperspace/sdk/platform-client";
 import { withMyVersions } from "@whisperspace/sdk";
 import { Modal } from "../ui/Modal";
-import { memberKey } from "./moduleMembers";
+import { fromHomebrew, fromNpc, memberKey, type ModuleMember } from "./moduleMembers";
 
 /** What a module section can have made for it in place (NPCs open the Bestiary's editor). */
 export const MODULE_NEW_KINDS: Array<{ kind: "npc" | HomebrewKind; label: string }> = [
@@ -26,11 +26,11 @@ const FILTERS: Array<{ id: Filter; label: string }> = [
 ];
 const MAIN_KINDS = new Set<string>(["encounter", "handout", "loottable", "pregen"]);
 
-type Choice = { type: "npc" | "homebrew"; id: string; name: string; filter: Filter; detail: string };
+type Choice = { type: "npc" | "homebrew"; id: string; name: string; filter: Filter; detail: string; member: ModuleMember };
 
 /**
  * A module section's "+ Add": make something new for it, or tick existing NPCs and homebrew (yours,
- * official, and what's in your lists) to add. Adding puts them in the module too.
+ * official, and what's in your lists) to add. Adding is part of the module's unsaved changes until saved.
  */
 export function AddContentDialog({
   client,
@@ -49,7 +49,7 @@ export function AddContentDialog({
   inSection: Set<string>;
   /** Which other section a member key is in, if any. */
   sectionOf: (key: string) => string | null;
-  onAdd: (items: Array<{ type: "npc" | "homebrew"; id: string }>) => Promise<string | null>;
+  onAdd: (members: ModuleMember[]) => void;
   onCreate: (kind: "npc" | HomebrewKind) => void;
   onClose: () => void;
 }) {
@@ -57,8 +57,6 @@ export function AddContentDialog({
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -76,16 +74,18 @@ export function AddContentDialog({
       id: n.id,
       name: n.name,
       filter: "npc",
+      member: fromNpc(n),
       detail: `NPC · tier ${n.tier}${n.visibility === "official" ? " · official" : n.owned ? (n.visibility === "private" ? " · private" : "") : " · community"}`,
     }));
-    const fromHomebrew = withMyVersions(homebrew).map<Choice>((h) => ({
+    const homebrewChoices = withMyVersions(homebrew).map<Choice>((h) => ({
       type: "homebrew",
       id: h.id,
       name: h.name,
       filter: MAIN_KINDS.has(h.kind) ? (h.kind as Filter) : "other",
+      member: fromHomebrew(h),
       detail: `${HOMEBREW_KIND_LABEL[h.kind] ?? h.kind}${h.visibility === "official" ? " · official" : h.owned ? (h.visibility === "private" ? " · private" : "") : h.author ? ` · by ${h.author}` : ""}`,
     }));
-    return [...fromNpcs, ...fromHomebrew].sort((a, b) => a.name.localeCompare(b.name));
+    return [...fromNpcs, ...homebrewChoices].sort((a, b) => a.name.localeCompare(b.name));
   }, [npcs, homebrew]);
 
   const q = query.trim().toLowerCase();
@@ -98,16 +98,10 @@ export function AddContentDialog({
       return next;
     });
 
-  const add = async () => {
-    setBusy(true);
-    const items = choices.filter((c) => picked.has(memberKey(c))).map(({ type, id }) => ({ type, id }));
-    const problem = await onAdd(items);
-    setBusy(false);
-    if (problem) setError(problem);
-  };
+  const add = () => onAdd(choices.filter((c) => picked.has(memberKey(c))).map((c) => c.member));
 
   return (
-    <Modal title={`Add to ${sectionTitle}`} onClose={onClose} closeDisabled={busy} cardClassName="add-content-card">
+    <Modal title={`Add to ${sectionTitle}`} onClose={onClose} cardClassName="add-content-card">
       <div className="add-content-new">
         <span className="muted">Make a new</span>
         {MODULE_NEW_KINDS.map((k) => (
@@ -140,12 +134,11 @@ export function AddContentDialog({
           );
         })}
       </ul>
-      {error ? <p className="error">{error}</p> : null}
       <div className="inline">
-        <button type="button" className="primary" disabled={!picked.size || busy} onClick={() => void add()}>
-          {busy ? "Adding…" : picked.size ? `Add ${picked.size} to ${sectionTitle}` : "Tick what to add"}
+        <button type="button" className="primary" disabled={!picked.size} onClick={add}>
+          {picked.size ? `Add ${picked.size} to ${sectionTitle}` : "Tick what to add"}
         </button>
-        <button type="button" className="ghost" disabled={busy} onClick={onClose}>Cancel</button>
+        <button type="button" className="ghost" onClick={onClose}>Cancel</button>
       </div>
     </Modal>
   );

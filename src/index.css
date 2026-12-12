@@ -4153,3 +4153,52 @@ button.gear-catalog-name:hover {
   letter-spacing: 0.25em;
   margin: 0.5rem 0;
 }
+
+/* The save bar (ui/SaveBar.tsx): unsaved changes, Discard, Save changes. */
+.save-bar {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 16px;
+  z-index: 40;
+  display: flex;
+  justify-content: center;
+  padding: 0 16px;
+  pointer-events: none;
+}
+
+.save-bar-spacer {
+  height: 72px;
+}
+
+.save-bar-card {
+  pointer-events: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(10, 16, 32, 0.96);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+
+.save-bar-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid #f59e0b;
+  color: #f59e0b;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.save-bar-count {
+  font-weight: 600;
+}
+
+.save-bar-error {
+  font-size: 0.9rem;
+}

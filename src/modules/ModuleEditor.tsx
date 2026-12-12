@@ -6,7 +6,8 @@ import { PageHeader } from "../ui/PageHeader";
 import { Section } from "../ui/Section";
 import { Modal } from "../ui/Modal";
 import { alertDialog, confirmDialog } from "../ui/dialogs";
-import { setLeaveGuard } from "../ui/leaveGuard";
+import { SaveBar } from "../ui/SaveBar";
+import { countChanges } from "../ui/countChanges";
 import { useDragReorder } from "../ui/useDragReorder";
 import { readCsrfCookie } from "../platform/characterApi";
 import { withDisplayName } from "../bestiary/client";
@@ -14,34 +15,36 @@ import { shareNpcList } from "../bestiary/shareList";
 import { ImageField } from "../catalog/ImageField";
 import { HomebrewEditor } from "../catalog/HomebrewEditor";
 import { useCatalogData } from "../catalog/useCatalogData";
-import { addToModuleSection, memberKey, useModuleMembers, type ModuleMember } from "./moduleMembers";
+import { fromHomebrew, memberKey, useModuleMembers, type ModuleMember } from "./moduleMembers";
 import { AddContentDialog } from "./AddContentDialog";
 
 const newSection = (n: number): ModuleSection => ({ id: Math.random().toString(36).slice(2, 10), title: `Section ${n}`, items: [] });
 const numberOrUndefined = (v: string) => (v.trim() === "" ? undefined : Math.max(1, Math.round(Number(v)) || 1));
-const SAVE_DELAY_MS = 800;
 const names = (items: Array<{ name: string }>, max = 3) => `${items.slice(0, max).map((i) => i.name).join(", ")}${items.length > max ? ` and ${items.length - max} more` : ""}`;
 const DRAG_TYPE = "application/x-ws-module-item";
 
 /**
  * Your module, all in one page: rename it, share it, fill its sections (add existing NPCs and
  * homebrew, or make new ones in place; drag items between sections), see what's changed since the
- * latest version and publish. Edits save as you go.
+ * latest version and publish. Changes (details, sections, name, what's in it) wait in the save bar
+ * (N unsaved changes · Discard · Save changes); sharing and making content public are actions of their own.
  */
 export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: NpcList; onChanged: () => Promise<void> | void }) {
   const { platformClient: client, navigate, homebrew } = app;
   const { members, loading, reload: reloadMembers } = useModuleMembers(client, list.id);
   const { editorSetup } = useCatalogData(app, homebrew.items);
 
-  // ---- the draft, saved as you go -----------------------------------------------------------
-  const [draft, setDraft] = useState<ModuleDetails>(() => list.module ?? { sections: [] });
+  // ---- the draft: module details and sections, name, and what's in it (saved with the save bar) ----
+  const [savedModule, setSavedModule] = useState<ModuleDetails>(() => list.module ?? { sections: [] });
+  const [draft, setDraft] = useState<ModuleDetails>(savedModule);
   const draftRef = useRef(draft);
   draftRef.current = draft;
-  const savedJson = useRef(JSON.stringify(list.module ?? { sections: [] }));
-  const [saveState, setSaveState] = useState<"saved" | "pending" | "saving" | "error">("saved");
-  const [saveError, setSaveError] = useState("");
-  const inFlight = useRef<Promise<boolean> | null>(null);
-  const draftJson = JSON.stringify(draft);
+  const [name, setName] = useState(list.name);
+  // Content added or taken out, not saved yet (adding to the module's list happens on Save).
+  const [pendingAdd, setPendingAdd] = useState<ModuleMember[]>([]);
+  const [pendingRemove, setPendingRemove] = useState<Set<string>>(new Set());
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const [changes, setChanges] = useState<UnpublishedModuleChanges | null>(null);
   const refreshChanges = useCallback(async () => {
@@ -50,54 +53,63 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
   }, [client, list.id]);
   useEffect(() => void refreshChanges(), [refreshChanges]);
 
-  const saveNow = useCallback(async (): Promise<boolean> => {
-    if (inFlight.current) await inFlight.current;
-    const json = JSON.stringify(draftRef.current);
-    if (json === savedJson.current) {
-      setSaveState("saved");
-      return true;
-    }
-    setSaveState("saving");
-    const run = (async () => {
-      const result = await client.setListModule(list.id, JSON.parse(json) as ModuleDetails, readCsrfCookie());
-      if (!result.ok) {
-        setSaveError(result.error === "module_too_large" ? "This module is too large to save." : "Couldn't save the latest changes.");
-        return false;
-      }
-      savedJson.current = json;
-      return true;
-    })();
-    inFlight.current = run;
-    const ok = await run;
-    inFlight.current = null;
-    if (!ok) {
-      setSaveState("error");
-      return false;
-    }
-    setSaveState(JSON.stringify(draftRef.current) === savedJson.current ? "saved" : "pending");
-    void refreshChanges();
-    void onChanged();
-    return true;
-  }, [client, list.id, onChanged, refreshChanges]);
+  // What's in the module as you're editing it: what's saved, less what you took out, plus what you added.
+  const shownMembers = useMemo(() => {
+    const saved = members.filter((m) => !pendingRemove.has(memberKey(m)));
+    const known = new Set(saved.map(memberKey));
+    return [...saved, ...pendingAdd.filter((m) => !known.has(memberKey(m)))];
+  }, [members, pendingAdd, pendingRemove]);
+  const tracked = (module: ModuleDetails, moduleName: string, keys: string[]) => {
+    const { sections, ...details } = module;
+    return { ...details, name: moduleName.trim(), sections, members: [...keys].sort().map((id) => ({ id })) };
+  };
+  const changeCount = loading
+    ? 0
+    : countChanges(tracked(savedModule, list.name, members.map(memberKey)), tracked(draft, name, shownMembers.map(memberKey)));
+  const dirty = changeCount > 0;
 
-  useEffect(() => {
-    if (draftJson === savedJson.current) return;
-    setSaveState((s) => (s === "saving" ? s : "pending"));
-    const timer = window.setTimeout(() => void saveNow(), SAVE_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, [draftJson, saveNow]);
-  // Leaving the page saves what's pending; a failed save asks first.
-  useEffect(() => () => void (JSON.stringify(draftRef.current) !== savedJson.current && saveNow()), [saveNow]);
-  useEffect(() => (saveState === "error" ? setLeaveGuard("Your latest module changes couldn't be saved. Leave anyway?") : undefined), [saveState]);
-  useEffect(() => {
-    if (saveState === "saved") return;
-    const onUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", onUnload);
-    return () => window.removeEventListener("beforeunload", onUnload);
-  }, [saveState]);
+  const discard = () => {
+    setDraft(savedModule);
+    setName(list.name);
+    setPendingAdd([]);
+    setPendingRemove(new Set());
+    setSaveError(null);
+  };
+  const save = async (): Promise<boolean> => {
+    if (!dirty) return true;
+    setSaving(true);
+    setSaveError(null);
+    const csrf = readCsrfCookie();
+    const savedKeys = new Set(members.map(memberKey));
+    const toAdd = pendingAdd.filter((m) => !savedKeys.has(memberKey(m)));
+    const toRemove = members.filter((m) => pendingRemove.has(memberKey(m)));
+    const npcIds = (ms: ModuleMember[]) => ms.filter((m) => m.type === "npc").map((m) => m.id);
+    const results = await Promise.all([
+      ...(npcIds(toAdd).length || npcIds(toRemove).length ? [client.changeNpcListMembers(list.id, { add: npcIds(toAdd), remove: npcIds(toRemove) }, csrf)] : []),
+      ...toAdd.filter((m) => m.type === "homebrew").map((m) => client.addHomebrewToList(list.id, m.id, csrf)),
+      ...toRemove.filter((m) => m.type === "homebrew").map((m) => client.removeHomebrewFromList(list.id, m.id, csrf)),
+    ]);
+    let problem = results.some((r) => !r.ok) ? "Couldn't change what's in the module." : null;
+    const module = draftRef.current;
+    if (!problem && JSON.stringify(module) !== JSON.stringify(savedModule)) {
+      const result = await client.setListModule(list.id, module, csrf);
+      if (result.ok) setSavedModule(module);
+      else problem = result.error === "module_too_large" ? "This module is too large to save." : "Couldn't save the module.";
+    }
+    if (!problem && name.trim() && name.trim() !== list.name) {
+      const result = await client.updateNpcList(list.id, { name: name.trim() }, csrf);
+      if (!result.ok) problem = "Couldn't rename it.";
+    }
+    await reloadMembers();
+    setPendingAdd([]);
+    setPendingRemove(new Set());
+    setSaving(false);
+    setSaveError(problem);
+    void refreshChanges();
+    await onChanged();
+    return !problem;
+  };
+  useEffect(() => setName((n) => (n.trim() === list.name ? list.name : n)), [list.name]);
 
   const set = (patch: Partial<ModuleDetails>) => setDraft((d) => ({ ...d, ...patch }));
   const setSection = (i: number, patch: Partial<ModuleSection>) => setDraft((d) => ({ ...d, sections: d.sections.map((s, j) => (j === i ? { ...s, ...patch } : s)) }));
@@ -118,23 +130,9 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
     if (result.ok) setVersions(result.data.items);
   }, [client, list.id]);
   useEffect(() => void loadVersions(), [loadVersions]);
-  const openPublish = async () => {
-    if (await saveNow()) setPublishing(true);
-  };
+  const openPublish = () => setPublishing(true);
 
-  // ---- name and sharing ------------------------------------------------------------------------
-  const [name, setName] = useState(list.name);
-  useEffect(() => setName(list.name), [list.name]);
-  const rename = async () => {
-    const next = name.trim();
-    if (!next || next === list.name) return setName(list.name);
-    const result = await client.updateNpcList(list.id, { name: next }, readCsrfCookie());
-    if (!result.ok) {
-      setName(list.name);
-      return void alertDialog({ title: "Couldn't rename it", message: "Something went wrong." });
-    }
-    await onChanged();
-  };
+  // ---- sharing (an action of its own, not part of the save bar) -----------------------------
   const [note, setNote] = useState("");
   const share = async (on: boolean) => {
     const done = await shareNpcList(client, list, on);
@@ -144,10 +142,10 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
   };
 
   // ---- members ---------------------------------------------------------------------------------
-  const byKey = useMemo(() => new Map(members.map((m) => [memberKey(m), m])), [members]);
+  const byKey = useMemo(() => new Map(shownMembers.map((m) => [memberKey(m), m])), [shownMembers]);
   const placed = new Set(draft.sections.flatMap((s) => s.items.map(memberKey)));
-  const unplaced = members.filter((m) => !placed.has(memberKey(m)));
-  const privateMembers = members.filter((m) => !m.shared);
+  const unplaced = shownMembers.filter((m) => !placed.has(memberKey(m)));
+  const privateMembers = shownMembers.filter((m) => !m.shared);
   const sectionOf = (key: string) => draft.sections.find((s) => s.items.some((it) => memberKey(it) === key))?.title ?? null;
 
   const makePublic = async () => {
@@ -173,39 +171,42 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
       if (!result.ok) failed.push(m.name);
     }
     await reloadMembers();
+    setPendingAdd((prev) => prev.map((m) => (privateMembers.some((p) => memberKey(p) === memberKey(m)) && !failed.includes(m.name) ? { ...m, shared: true } : m)));
     void homebrew.reload();
     void refreshChanges();
     if (failed.length) await alertDialog({ title: "Some couldn't be made public", message: names(failed.map((n) => ({ name: n })), 6) });
   };
 
-  const removeFromModule = async (m: ModuleMember) => {
-    const ok = await confirmDialog({ title: `Take ${m.name} out of the module?`, message: "It stays in your bestiary or homebrew.", confirmLabel: "Take it out" });
-    if (!ok) return;
-    const result = m.type === "npc" ? await client.removeNpcFromList(list.id, m.id, readCsrfCookie()) : await client.removeHomebrewFromList(list.id, m.id, readCsrfCookie());
-    if (!result.ok) return void alertDialog({ title: "Couldn't take it out", message: "Something went wrong." });
-    setDraft((d) => ({ ...d, sections: d.sections.map((s) => ({ ...s, items: s.items.filter((it) => memberKey(it) !== memberKey(m)) })) }));
-    await reloadMembers();
-    void refreshChanges();
+  const removeFromModule = (m: ModuleMember) => {
+    const key = memberKey(m);
+    setPendingAdd((prev) => prev.filter((x) => memberKey(x) !== key));
+    if (members.some((x) => memberKey(x) === key)) setPendingRemove((prev) => new Set(prev).add(key));
+    setDraft((d) => ({ ...d, sections: d.sections.map((s) => ({ ...s, items: s.items.filter((it) => memberKey(it) !== key) })) }));
   };
 
   // ---- adding: existing content, or new in place ----------------------------------------------
   const [adding, setAdding] = useState<number | null>(null);
   const [creating, setCreating] = useState<{ kind: HomebrewKind; section: number } | null>(null);
-  const addItems = async (section: number, items: Array<{ type: "npc" | "homebrew"; id: string }>): Promise<string | null> => {
-    const target = draftRef.current.sections[section];
-    const result = await addToModuleSection(client, list.id, target?.id ?? null, items, readCsrfCookie(), draftRef.current);
-    if (!result.ok) return "Couldn't add them.";
-    if (result.module) setDraft(result.module);
-    await reloadMembers();
-    void homebrew.reload();
+  const addItems = (section: number, added: ModuleMember[]) => {
+    const keys = new Set(added.map(memberKey));
+    setPendingRemove((prev) => new Set([...prev].filter((k) => !keys.has(k))));
+    setPendingAdd((prev) => [...prev.filter((m) => !keys.has(memberKey(m))), ...added]);
+    setDraft((d) => ({
+      ...d,
+      sections: d.sections.map((s, j) =>
+        j === section ? { ...s, items: [...s.items, ...added.filter((m) => !s.items.some((x) => memberKey(x) === memberKey(m))).map(({ type, id }) => ({ type, id }))] } : s
+      ),
+    }));
     setAdding(null);
-    return null;
   };
   const create = async (section: number, kind: "npc" | HomebrewKind) => {
     setAdding(null);
     if (kind !== "npc") return setCreating({ kind, section });
-    // NPCs are made on the Bestiary's editor, which comes back here when done.
-    if (!(await saveNow())) return;
+    // NPCs are made on the Bestiary's editor, which puts the NPC in this section and comes back.
+    if (dirty) {
+      const ok = await confirmDialog({ title: `Save your ${changeCount} change${changeCount === 1 ? "" : "s"} first?`, message: "The NPC editor is another page.", confirmLabel: "Save and continue" });
+      if (!ok || !(await save())) return;
+    }
     const sectionId = draftRef.current.sections[section]?.id;
     void navigate(`${BESTIARY_PATH}/new?module=${encodeURIComponent(list.id)}${sectionId ? `&section=${encodeURIComponent(sectionId)}` : ""}`);
   };
@@ -259,7 +260,6 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
   };
   const unmake = async () => {
     if (!(await confirmDialog({ title: `Turn ${list.name} back into a plain list?`, message: "Its cover, blurb and sections go. Its NPCs and homebrew stay in the list. Followers see the list as it is now instead of a version (versions are kept and come back if you make it a module again).", confirmLabel: "Make it a plain list", danger: true }))) return;
-    savedJson.current = JSON.stringify(draftRef.current); // nothing left to autosave
     const result = await client.setListModule(list.id, null, readCsrfCookie());
     if (result.ok) {
       await onChanged();
@@ -284,7 +284,6 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
 
   const latest = versions[0] ?? null;
   const nextNumber = (latest?.number ?? 0) + 1;
-  const saveText = { saved: "All changes saved", pending: "Saving…", saving: "Saving…", error: saveError || "Not saved" }[saveState];
   const changeParts = changes
     ? [
         changes.changed.length && `${changes.changed.length} changed (${names(changes.changed)})`,
@@ -298,17 +297,15 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
     <>
       <PageHeader
         title={
-          <input className="module-title-input" value={name} maxLength={80} aria-label="Module name" onChange={(e) => setName(e.target.value)} onBlur={() => void rename()} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} />
+          <input className="module-title-input" value={name} maxLength={80} aria-label="Module name" onChange={(e) => setName(e.target.value)} />
         }
         subtitle={
           <span className="inline wrap module-status">
             <span>{list.visibility === "public" ? "Public module" : "Private module (only you can see it)"}</span>
             <button type="button" className="link-button" onClick={() => void share(list.visibility !== "public")}>{list.visibility === "public" ? "Make private" : "Share publicly…"}</button>
-            <span aria-live="polite" className={saveState === "error" ? "error" : "muted"}>· {saveText}</span>
-            {saveState === "error" ? <button type="button" className="link-button" onClick={() => void saveNow()}>Retry</button> : null}
           </span>
         }
-        actions={<button type="button" className={changes?.any || !latest ? "primary" : "ghost"} onClick={() => void openPublish()}>Publish v{nextNumber}…</button>}
+        actions={<button type="button" className={changes?.any || !latest ? "primary" : "ghost"} onClick={openPublish}>Publish v{nextNumber}…</button>}
       />
       {note ? <p className="notice">{note}</p> : null}
 
@@ -319,8 +316,9 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
           ) : changes?.any ? (
             <>Since v{latest.label}: {changeParts.join(", ") || "changes"}.</>
           ) : (
-            <span className="muted">Everything here is in v{latest.label}.</span>
+            <span className="muted">Everything saved is in v{latest.label}.</span>
           )}
+          {dirty ? <span className="muted"> (Not counting your {changeCount} unsaved change{changeCount === 1 ? "" : "s"}.)</span> : null}
         </p>
         {privateMembers.length ? (
           <p>
@@ -366,7 +364,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
         {unplaced.length ? (
           <div className={`module-unplaced card-inset${dropOn === -1 ? " drop-target" : ""}`} {...(dragItem ? dropProps(-1) : {})}>
             <p className="muted">Not in a section (still part of the module){draft.sections.length ? ": drag into a section" : ""}.</p>
-            <ul className="module-items">{unplaced.map((m) => memberChip(m, memberKey(m), -1, () => void removeFromModule(m), `Take ${m.name} out of the module`))}</ul>
+            <ul className="module-items">{unplaced.map((m) => memberChip(m, memberKey(m), -1, () => removeFromModule(m), `Take ${m.name} out of the module`))}</ul>
           </div>
         ) : null}
       </Section>
@@ -413,7 +411,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
           sectionTitle={draft.sections[adding].title}
           inSection={new Set(draft.sections[adding].items.map(memberKey))}
           sectionOf={sectionOf}
-          onAdd={(items) => addItems(adding, items)}
+          onAdd={(added) => addItems(adding, added)}
           onCreate={(kind) => void create(adding, kind)}
           onClose={() => setAdding(null)}
         />
@@ -426,18 +424,21 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
             homebrew.upsert(item);
             const section = creating.section;
             setCreating(null);
-            void addItems(section, [{ type: "homebrew", id: item.id }]);
+            addItems(section, [fromHomebrew(item)]);
           }}
           onClose={() => setCreating(null)}
         />
       ) : null}
+      <SaveBar count={changeCount} saving={saving} error={saveError} onSave={() => void save()} onDiscard={discard} leaveMessage="Discard your unsaved changes to this module?" />
       {publishing ? (
         <PublishDialog
           next={nextNumber}
           summary={!latest ? "The first version." : changes?.any ? `Since v${latest.label}: ${changeParts.join(", ")}.` : `Nothing has changed since v${latest.label}.`}
           skipped={privateMembers.length}
+          unsaved={changeCount}
           onClose={() => setPublishing(false)}
           onPublish={async (label, changelog) => {
+            if (!(await save())) return "Couldn't save your changes, so nothing was published.";
             const result = await client.publishModuleVersion(list.id, { ...(label ? { label } : {}), ...(changelog ? { changelog } : {}) }, readCsrfCookie());
             if (!result.ok) {
               return result.error === "module_empty"
@@ -463,7 +464,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
   );
 }
 
-function PublishDialog({ next, summary, skipped, onClose, onPublish }: { next: number; summary: string; skipped: number; onClose: () => void; onPublish: (label: string, changelog: string) => Promise<string | null> }) {
+function PublishDialog({ next, summary, skipped, unsaved, onClose, onPublish }: { next: number; summary: string; skipped: number; unsaved: number; onClose: () => void; onPublish: (label: string, changelog: string) => Promise<string | null> }) {
   const [label, setLabel] = useState("");
   const [changelog, setChangelog] = useState("");
   const [busy, setBusy] = useState(false);
@@ -479,7 +480,7 @@ function PublishDialog({ next, summary, skipped, onClose, onPublish }: { next: n
           setBusy(false);
         }}
       >
-        <p className="wide">{summary}{skipped ? ` ${skipped} private item(s) will be left out.` : ""}</p>
+        <p className="wide">{summary}{skipped ? ` ${skipped} private item(s) will be left out.` : ""}{unsaved ? ` Your ${unsaved} unsaved change${unsaved === 1 ? " is" : "s are"} saved first and included.` : ""}</p>
         <label className="homebrew-field">
           <span>Version</span>
           <input value={label} maxLength={40} placeholder={String(next)} onChange={(e) => setLabel(e.target.value)} />
