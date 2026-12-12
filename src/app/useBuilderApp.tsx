@@ -187,6 +187,8 @@ export function useBuilderApp() {
   const deriveLastKey = useRef<string>("");
   const deriveHandledManualTick = useRef<number>(0);
   const previousUserRef = useRef<AuthUser | null>(null);
+  /** Set by Log out, so only an explicit logout clears the open account character. */
+  const explicitLogoutRef = useRef(false);
   const activeSessionUserIdRef = useRef<string | null>(null);
   // Before useCharacterList: its effects read this ref, and effects run in declaration order, so
   // updating it in a later effect made the first list load after login see no user and skip.
@@ -410,7 +412,8 @@ export function useBuilderApp() {
       const { user: sessionUser } = await getAuthSession();
       setUser(sessionUser);
     } catch {
-      setUser(null);
+      // Network or server trouble says nothing about the session: keep who we think is signed in
+      // (treating it as a logout used to clear the open character).
     }
   };
 
@@ -1103,9 +1106,23 @@ export function useBuilderApp() {
 
   const handleLogout = async () => {
     setAuthError("");
+    // Logging out takes the open account character off this device (shared computers): ask first
+    // when it has unsaved changes.
+    if (
+      page === "builder" &&
+      isDirty &&
+      !(await confirmDialog({
+        title: "Log out?",
+        message: `${sheet.name || "The open character"} has unsaved changes. Logging out removes them from this device.`,
+        confirmLabel: "Log out",
+        danger: true,
+      }))
+    )
+      return;
     try {
       const ok = await logout();
       if (ok) {
+        explicitLogoutRef.current = true;
         setUser(null);
         setCharacterSummaries([]);
         setCharacterSheetsById({});
@@ -1210,6 +1227,13 @@ export function useBuilderApp() {
     previousUserRef.current = user;
 
     if (!loggedOut || page !== "builder") return;
+    const explicit = explicitLogoutRef.current;
+    explicitLogoutRef.current = false;
+    if (!explicit) {
+      // The session ended by itself (expired, signed out elsewhere): never throw work away.
+      setSaveStatus("signed out; your changes are still here: log in again to save them, or save on this device");
+      return;
+    }
 
     const saves = loadLocalSaves();
     const explicitLocal = saves[sheet.id];
