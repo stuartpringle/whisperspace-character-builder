@@ -1,3 +1,4 @@
+import { MODULES_PATH } from "../app/paths";
 import { useEffect, useState } from "react";
 import type { CommunityNpcList } from "@whisperspace/sdk/platform-client";
 import { csrfToken, describeNpcError, type PlatformClient } from "./client";
@@ -86,8 +87,8 @@ export function CommunityListsView({
       <ul className="community-list-grid">
         {items?.map((list) => (
           <li key={list.id} className="community-list-card">
-            <button type="button" className="community-list-open" onClick={() => onOpen(list.id)}>
-              <strong>{list.name}</strong>
+            <button type="button" className="community-list-open" onClick={() => (list.isModule ? window.location.assign(`${MODULES_PATH}/${encodeURIComponent(list.id)}`) : onOpen(list.id))}>
+              <strong>{list.name}{list.isModule ? <span className="tag-chip"> Module{list.latestVersion ? ` v${list.latestVersion.label}` : ""}</span> : null}</strong>
               <span className="muted">{listByline(list)}</span>
               {list.description ? <span className="community-list-description">{list.description}</span> : null}
             </button>

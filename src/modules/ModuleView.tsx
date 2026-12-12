@@ -1,0 +1,170 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { CommunityNpcList, ModuleChanges, ModuleVersion } from "@whisperspace/sdk/platform-client";
+import type { BuilderApp } from "../app/useBuilderApp";
+import { PageHeader } from "../ui/PageHeader";
+import { Section } from "../ui/Section";
+import { Modal } from "../ui/Modal";
+import { readCsrfCookie } from "../platform/characterApi";
+import { memberKey, moduleFacts, useModuleMembers } from "./moduleMembers";
+
+/** Someone else's module: what's in it, following it, and which version you're on. */
+export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId: string; onChanged: () => Promise<void> | void }) {
+  const { platformClient: client, user, homebrew, setAuthDialogOpen } = app;
+  const [list, setList] = useState<CommunityNpcList | null>(null);
+  const [missing, setMissing] = useState(false);
+  const [versions, setVersions] = useState<ModuleVersion[]>([]);
+  const { members, reload: reloadMembers } = useModuleMembers(client, listId);
+  const [changes, setChanges] = useState<ModuleChanges | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    const [got, vs] = await Promise.all([client.getCommunityList(listId), client.getModuleVersions(listId)]);
+    if (!got.ok) return setMissing(true);
+    setList(got.data.list);
+    if (vs.ok) setVersions(vs.data.items);
+  }, [client, listId]);
+  useEffect(() => void load(), [load]);
+
+  const byKey = useMemo(() => new Map(members.map((m) => [memberKey(m), m])), [members]);
+  if (missing) return <p className="muted">This module doesn't exist or isn't shared.</p>;
+  if (!list) return <p className="muted page-loading">Loading…</p>;
+  const module = list.module;
+  const behind = list.following && list.version && list.latestVersion && list.version.id !== list.latestVersion.id;
+
+  const follow = async (versionId?: string) => {
+    if (!user) return setAuthDialogOpen(true);
+    setBusy(true);
+    const result = await client.followList(listId, readCsrfCookie(), versionId);
+    setBusy(false);
+    if (result.ok) {
+      setList(result.data.list);
+      setChanges(null);
+      await reloadMembers();
+      await onChanged();
+    }
+  };
+  const unfollow = async () => {
+    const result = await client.unfollowList(listId, readCsrfCookie());
+    if (result.ok) {
+      setList(result.data.list);
+      await onChanged();
+    }
+  };
+  const showChanges = async () => {
+    if (!list.version) return;
+    const result = await client.getModuleChanges(listId, list.version.id);
+    if (result.ok) setChanges(result.data);
+  };
+
+  return (
+    <>
+      <PageHeader
+        title={list.name}
+        subtitle={[list.author ? `By ${list.author}` : null, module ? moduleFacts(module) : null, list.version ? `Version ${list.version.label}` : null, `${list.followers} following`].filter(Boolean).join(" · ")}
+        actions={
+          list.following ? (
+            <button type="button" className="ghost" onClick={() => void unfollow()}>Unfollow</button>
+          ) : (
+            <button type="button" disabled={busy} onClick={() => void follow()}>Follow</button>
+          )
+        }
+      />
+      {behind ? (
+        <p className="notice module-update">
+          Version {list.latestVersion!.label} is out (you're on {list.version!.label}).{" "}
+          <button type="button" className="link-button" onClick={() => void showChanges()}>What changed?</button>
+        </p>
+      ) : null}
+      {module?.cover ? <img className="module-cover" src={module.cover} alt="" /> : null}
+      {module?.blurb ? <p className="module-blurb">{module.blurb}</p> : list.description ? <p className="module-blurb">{list.description}</p> : null}
+      {!list.following ? <p className="muted">Follow it to use its NPCs, encounters, handouts and loot in the builder and in Owlbear. You stay on the version you follow until you choose to update.</p> : null}
+
+      {(module?.sections ?? []).map((section) => (
+        <Section key={section.id} title={section.title}>
+          {section.notes ? <p className="module-notes">{section.notes}</p> : null}
+          <ul className="module-items">
+            {section.items.map((it) => {
+              const m = byKey.get(memberKey(it));
+              return m ? (
+                <li key={memberKey(it)} className="module-item">
+                  <span className="tag-chip">{m.kindLabel}</span> {m.href && list.following ? <a href={m.href}>{m.name}</a> : m.name}
+                </li>
+              ) : null;
+            })}
+          </ul>
+        </Section>
+      ))}
+
+      {versions.length ? (
+        <Section title="Versions">
+          <ul className="module-versions">
+            {versions.map((v) => (
+              <li key={v.id}>
+                <strong>{v.label}</strong> <small className="muted">{new Date(v.createdAt).toLocaleDateString()}</small>
+                {list.version?.id === v.id ? <span className="tag-chip">{list.following ? "You're on this one" : "Showing"}</span> : list.following ? (
+                  <button type="button" className="ghost" disabled={busy} onClick={() => void follow(v.id)}>Use this version</button>
+                ) : null}
+                {v.changelog ? <p>{v.changelog}</p> : null}
+              </li>
+            ))}
+          </ul>
+        </Section>
+      ) : null}
+
+      {changes && list.latestVersion ? (
+        <ChangesDialog
+          changes={changes}
+          from={list.version!.label}
+          to={list.latestVersion.label}
+          changelog={versions.filter((v) => v.number > (list.version?.number ?? 0)).map((v) => `${v.label}: ${v.changelog ?? "(no notes)"}`)}
+          mine={homebrew.items.filter((i) => i.owned && i.sourceId).map((i) => ({ name: i.name, sourceId: i.sourceId! }))}
+          busy={busy}
+          onUpdate={() => void follow(list.latestVersion!.id)}
+          onClose={() => setChanges(null)}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function ChangesDialog(props: {
+  changes: ModuleChanges;
+  from: string;
+  to: string;
+  changelog: string[];
+  mine: Array<{ name: string; sourceId: string }>;
+  busy: boolean;
+  onUpdate: () => void;
+  onClose: () => void;
+}) {
+  const { changes } = props;
+  const touched = new Set([...changes.changed, ...changes.removed].map((c) => c.id));
+  const yours = props.mine.filter((m) => touched.has(m.sourceId));
+  const group = (label: string, items: ModuleChanges["added"]) =>
+    items.length ? (
+      <div>
+        <strong>{label}</strong>
+        <ul>{items.map((i) => <li key={`${i.type}:${i.id}`}>{i.name}</li>)}</ul>
+      </div>
+    ) : null;
+  return (
+    <Modal title={`What changed: ${props.from} → ${props.to}`} onClose={props.onClose}>
+      <div className="module-changes">
+        {props.changelog.length ? <ul className="muted">{props.changelog.map((c) => <li key={c}>{c}</li>)}</ul> : null}
+        {group("New", changes.added)}
+        {group("Changed", changes.changed)}
+        {group("Removed", changes.removed)}
+        {changes.sectionsChanged ? <p className="muted">The sections were rearranged or their notes changed.</p> : null}
+        {yours.length ? (
+          <p className="notice">
+            You have your own version of {yours.map((y) => y.name).join(", ")}, which the author changed or removed. Yours stays as it is; discard yours to use the new one.
+          </p>
+        ) : null}
+        <div className="inline">
+          <button type="button" disabled={props.busy} onClick={props.onUpdate}>Update to {props.to}</button>
+          <button type="button" className="ghost" onClick={props.onClose}>Stay on {props.from}</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}

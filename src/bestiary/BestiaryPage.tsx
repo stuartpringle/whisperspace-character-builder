@@ -126,7 +126,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate }:
   const [following, setFollowing] = useState<CommunityNpcList[]>([]);
   const [otherList, setOtherList] = useState<CommunityNpcList | null>(null);
   /** The "Community lists" view (browse public lists) instead of NPCs. */
-  const [browseLists, setBrowseLists] = useState(false);
+  const [browseLists, setBrowseLists] = useState(() => new URLSearchParams(window.location.search).has("browse"));
   const activeListId = listId;
   /** Your own list, when the open list is yours (null for someone else's). */
   const activeList = lists.find((l) => l.id === activeListId) ?? null;

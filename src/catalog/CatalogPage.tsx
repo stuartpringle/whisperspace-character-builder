@@ -252,7 +252,8 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
   };
   const copy = async (item: HomebrewItem) => {
     if (!requireLogin()) return;
-    const result = await platformClient.copyHomebrew(item.id, csrfToken());
+    // From a module you follow: the entry as your version of the module has it.
+    const result = await platformClient.copyHomebrew(item.id, csrfToken(), item.lists?.[0] ? { list: item.lists[0].id } : undefined);
     if (!result.ok) {
       await alertDialog({ title: "Couldn't copy it", message: describeHomebrewError(result) });
       return;

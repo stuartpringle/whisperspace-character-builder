@@ -6,3 +6,4 @@ export const FEATS_PATH = "/feats";
 export const MODERATION_PATH = "/moderation";
 export const PREGENS_PATH = "/pregens";
 export const ENCOUNTERS_PATH = "/encounters";
+export const MODULES_PATH = "/modules";

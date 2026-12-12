@@ -112,6 +112,28 @@ button.site-bar-button.current {
   margin-left: auto;
 }
 
+/* Mid widths: tighter links so they fit on one line; narrower still, the phone menu. */
+@media (max-width: 1420px) {
+  .site-bar {
+    gap: 8px 12px;
+  }
+
+  .site-section {
+    padding: 7px 8px;
+  }
+}
+
+@media (max-width: 1120px) {
+  .site-sections,
+  .site-bar-end {
+    display: none;
+  }
+
+  .site-bar-phone {
+    display: block;
+  }
+}
+
 @media (max-width: 760px) {
   .site-sections,
   .site-bar-end {
@@ -3882,4 +3904,118 @@ button.gear-catalog-name:hover {
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(255, 255, 255, 0.03);
+}
+
+/* Modules (/modules) */
+.module-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+}
+
+.module-card {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 12px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: inherit;
+  text-decoration: none;
+}
+
+.module-card:hover {
+  border-color: rgba(120, 170, 255, 0.5);
+}
+
+.module-card img,
+.module-card-cover-empty {
+  width: 96px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.module-card > div {
+  display: grid;
+  gap: 2px;
+  align-content: start;
+}
+
+.module-card p {
+  margin: 4px 0 0;
+  font-size: 0.9em;
+}
+
+.module-new {
+  margin-top: 12px;
+}
+
+.module-section {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.module-section-title {
+  flex: 1;
+  min-width: 200px;
+  font-weight: 600;
+}
+
+.module-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.module-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.module-versions {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.module-versions p {
+  margin: 4px 0 0;
+  white-space: pre-line;
+}
+
+.module-cover {
+  display: block;
+  width: 100%;
+  max-height: 320px;
+  object-fit: cover;
+  border-radius: 14px;
+  margin-bottom: 12px;
+}
+
+.module-blurb,
+.module-notes {
+  white-space: pre-line;
+}
+
+.module-changes {
+  display: grid;
+  gap: 10px;
+}
+
+.notice {
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(120, 170, 255, 0.35);
+  background: rgba(60, 110, 220, 0.12);
 }

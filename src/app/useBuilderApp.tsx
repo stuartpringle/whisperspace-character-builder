@@ -44,6 +44,7 @@ export function useBuilderApp() {
     if (path === "/feats" || path.startsWith("/feats/")) return "feats";
     if (path === "/pregens" || path.startsWith("/pregens/")) return "pregens";
     if (path === "/encounters" || path.startsWith("/encounters/")) return "encounters";
+    if (path === "/modules" || path.startsWith("/modules/")) return "modules";
     if (path === "/moderation") return "moderation";
     return "builder";
   };

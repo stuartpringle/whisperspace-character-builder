@@ -1,6 +1,6 @@
 import type { MouseEvent } from "react";
 import { Menu, type MenuHeading, type MenuItem } from "../../ui/Menu";
-import { BESTIARY_PATH, ENCOUNTERS_PATH, FEATS_PATH, GEAR_PATH, MODERATION_PATH, PREGENS_PATH } from "../paths";
+import { BESTIARY_PATH, ENCOUNTERS_PATH, FEATS_PATH, GEAR_PATH, MODERATION_PATH, MODULES_PATH, PREGENS_PATH } from "../paths";
 import type { BuilderApp } from "../useBuilderApp";
 
 // The site bar at the top of every page: the brand, the builder's sections, the main
@@ -15,6 +15,7 @@ export function SiteHeader({ app }: { app: BuilderApp }) {
     { id: "builder", label: "Builder", href: "/" },
     { id: "characters", label: "My Characters", href: "/characters" },
     { id: "bestiary", label: "Bestiary", href: BESTIARY_PATH },
+    { id: "modules", label: "Modules", href: MODULES_PATH },
     { id: "encounters", label: "Encounters", href: ENCOUNTERS_PATH },
     { id: "gear", label: "Gear", href: GEAR_PATH },
     { id: "feats", label: "Feats", href: FEATS_PATH },
