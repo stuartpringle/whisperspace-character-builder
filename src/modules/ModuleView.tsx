@@ -16,6 +16,18 @@ export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId
   const { members, reload: reloadMembers } = useModuleMembers(client, listId);
   const [changes, setChanges] = useState<ModuleChanges | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Your own NPCs copied from somewhere (sourceNpcId): "my version" of this module's NPCs. */
+  const [myNpcCopies, setMyNpcCopies] = useState<Array<{ name: string; sourceId: string }>>([]);
+  useEffect(() => {
+    if (!user) return setMyNpcCopies([]);
+    let active = true;
+    void client.listNpcs("mine").then((r) => {
+      if (active && r.ok) setMyNpcCopies(r.data.items.filter((n) => n.sourceNpcId).map((n) => ({ name: n.name, sourceId: n.sourceNpcId! })));
+    });
+    return () => {
+      active = false;
+    };
+  }, [client, user]);
 
   const load = useCallback(async () => {
     const [got, vs] = await Promise.all([client.getCommunityList(listId), client.getModuleVersions(listId)]);
@@ -117,7 +129,7 @@ export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId
           from={list.version!.label}
           to={list.latestVersion.label}
           changelog={versions.filter((v) => v.number > (list.version?.number ?? 0)).map((v) => `${v.label}: ${v.changelog ?? "(no notes)"}`)}
-          mine={homebrew.items.filter((i) => i.owned && i.sourceId).map((i) => ({ name: i.name, sourceId: i.sourceId! }))}
+          mine={[...homebrew.items.filter((i) => i.owned && i.sourceId).map((i) => ({ name: i.name, sourceId: i.sourceId! })), ...myNpcCopies]}
           busy={busy}
           onUpdate={() => void follow(list.latestVersion!.id)}
           onClose={() => setChanges(null)}

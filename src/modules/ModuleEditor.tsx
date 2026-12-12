@@ -61,7 +61,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
     await onChanged();
   };
   const unmake = async () => {
-    if (!(await confirmDialog({ title: `Turn ${list.name} back into a plain list?`, message: "Its cover, blurb and sections go. Its NPCs and homebrew stay in the list; published versions stay for people on them.", confirmLabel: "Make it a plain list", danger: true }))) return;
+    if (!(await confirmDialog({ title: `Turn ${list.name} back into a plain list?`, message: "Its cover, blurb and sections go. Its NPCs and homebrew stay in the list. Followers see the list as it is now instead of a version (versions are kept and come back if you make it a module again).", confirmLabel: "Make it a plain list", danger: true }))) return;
     const result = await client.setListModule(list.id, null, readCsrfCookie());
     if (result.ok) {
       await onChanged();

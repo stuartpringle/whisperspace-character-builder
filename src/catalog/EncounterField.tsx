@@ -23,7 +23,7 @@ export function EncounterField({
 }) {
   const [npcs, setNpcs] = useState<NpcSummary[] | null>(null);
   // NPCs in your lists and lists you follow (others' public NPCs among them), by list.
-  const [listed, setListed] = useState<Array<{ name: string; npcs: NpcSummary[] }>>([]);
+  const [listed, setListed] = useState<Array<{ id: string; name: string; npcs: NpcSummary[] }>>([]);
   const [picking, setPicking] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -35,16 +35,18 @@ export function EncounterField({
       if (!live) return;
       if (!own.ok) return setError("Couldn't load your NPCs.");
       setNpcs([...own.data.items].sort(byName));
-      const known = new Set(own.data.items.map((n) => n.id));
+      // Your own NPCs, and the ones your copies stand in for ("my version"), aren't listed again.
+      const known = new Set(own.data.items.flatMap((n) => (n.owned && n.sourceNpcId ? [n.id, n.sourceNpcId] : [n.id])));
       const all = lists.ok ? [...lists.data.items, ...(lists.data.following ?? [])] : [];
-      const out: Array<{ name: string; npcs: NpcSummary[] }> = [];
-      for (const list of all) {
-        const r = await client.listNpcs("default", { list: list.id });
-        if (!r.ok) continue;
+      const results = await Promise.all(all.map((list) => client.listNpcs("default", { list: list.id })));
+      const out: Array<{ id: string; name: string; npcs: NpcSummary[] }> = [];
+      all.forEach((list, i) => {
+        const r = results[i];
+        if (!r.ok) return;
         const fresh = r.data.items.filter((n) => !known.has(n.id));
         fresh.forEach((n) => known.add(n.id));
-        if (fresh.length) out.push({ name: list.name, npcs: fresh.sort(byName) });
-      }
+        if (fresh.length) out.push({ id: list.id, name: list.name, npcs: fresh.sort(byName) });
+      });
       if (live) setListed(out);
     })();
     return () => {
@@ -62,7 +64,9 @@ export function EncounterField({
     if (!id) return;
     const existing = value.groups.findIndex((g) => g.npc.id === id);
     if (existing >= 0) return setGroup(existing, { count: Math.min(ENCOUNTER_MAX_COUNT, value.groups[existing].count + 1) });
-    const r = await client.getNpc(id);
+    // From a list you follow: the NPC as your version of that module has it.
+    const fromList = listed.find((l) => l.npcs.some((n) => n.id === id))?.id;
+    const r = await client.getNpc(id, fromList ? { list: fromList } : undefined);
     if (!r.ok) return setError("Couldn't load that NPC.");
     setError(null);
     onChange({ ...value, groups: [...value.groups, { npc: { id, record: r.data.record }, count: 1 }] });

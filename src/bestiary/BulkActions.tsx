@@ -18,6 +18,8 @@ type Props = {
   lists: NpcList[];
   /** The list being viewed, if any (its "Remove from" action). */
   activeList: NpcList | null;
+  /** Someone else's list being viewed (a followed module): copies are taken from the version you see. */
+  viewedList?: string;
   /** After an action: refresh the bestiary (and lists). */
   onChanged: () => void;
   onClear: () => void;
@@ -47,7 +49,7 @@ async function eachNpc(
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-export function BulkActions({ client, selected, isAdmin, lists, activeList, onChanged, onClear, onStatus }: Props) {
+export function BulkActions({ client, selected, isAdmin, lists, activeList, viewedList, onChanged, onClear, onStatus }: Props) {
   const [busy, setBusy] = useState("");
   const [listPicker, setListPicker] = useState(false);
 
@@ -103,7 +105,7 @@ export function BulkActions({ client, selected, isAdmin, lists, activeList, onCh
 
   const copy = () =>
     act("copy", async () => {
-      const { done, failures } = await eachNpc(notOwned, (n) => client.copyNpc(n.id, csrfToken()));
+      const { done, failures } = await eachNpc(notOwned, (n) => client.copyNpc(n.id, csrfToken(), viewedList ? { list: viewedList } : undefined));
       return { message: `Copied ${plural(done, "NPC")} to your NPCs.`, failures };
     });
 

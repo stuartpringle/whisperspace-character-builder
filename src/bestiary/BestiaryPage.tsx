@@ -4,6 +4,7 @@ import { hideEntry, reportEntry, type ReportTarget } from "../ui/reportDialog";
 import { useDocumentTitle } from "../ui/useDocumentTitle";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CommunityNpcList, NpcList } from "@whisperspace/sdk/platform-client";
+import { withMyNpcVersions } from "@whisperspace/sdk/platform-client";
 import {
   NPC_AI_DRAFT_TAG,
   NPC_FAMILY_TAG_PREFIX,
@@ -130,6 +131,8 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate }:
   const activeListId = listId;
   /** Your own list, when the open list is yours (null for someone else's). */
   const activeList = lists.find((l) => l.id === activeListId) ?? null;
+  /** Someone else's list being viewed (a followed module): NPCs are read and copied as its version has them. */
+  const viewedList = activeListId && !activeList ? activeListId : undefined;
   /** "New NPC" from inside a list: the NPC joins it when first saved. */
   const newNpcList = useRef<string | null>(null);
 
@@ -174,10 +177,16 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate }:
   };
 
   const deleteList = async (list: NpcList) => {
+    const kind = list.module ? "module" : "list";
+    const followers = list.followers ?? 0;
+    const lost = [
+      followers ? `${followers === 1 ? "1 person follows" : `${followers} people follow`} it and will lose it` : "",
+      list.latestVersion ? `its published versions (latest: ${list.latestVersion.label}) are deleted too, for everyone on them` : "",
+    ].filter(Boolean);
     const ok = await confirmDialog({
-      title: `Delete the list "${list.name}"?`,
-      message: "Only the list goes: its NPCs stay in your bestiary.",
-      confirmLabel: "Delete list",
+      title: `Delete the ${kind} "${list.name}"?`,
+      message: `Only the ${kind} goes: its NPCs and homebrew stay in your bestiary.${lost.length ? ` But ${lost.join(", and ")}. This can't be undone.` : ""}`,
+      confirmLabel: `Delete ${kind}`,
       danger: true,
     });
     if (!ok) return;
@@ -241,10 +250,14 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate }:
 
   const refreshList = useCallback(async () => {
     setLoading(true);
-    const result = await client.listNpcs(effectiveScope, activeListId ? { list: activeListId } : undefined);
+    const [result, mine] = await Promise.all([
+      client.listNpcs(effectiveScope, activeListId ? { list: activeListId } : undefined),
+      // Someone else's list: your own copies of its NPCs stand in for them ("my version").
+      viewedList && user ? client.listNpcs("mine") : null,
+    ]);
     setLoading(false);
     if (result.ok) {
-      setItems(result.data.items);
+      setItems(mine?.ok ? withMyNpcVersions(result.data.items, mine.data.items) : result.data.items);
       setListError("");
     } else if (result.error === "list_not_found") {
       selectList(null);
@@ -255,7 +268,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate }:
       setListError(describeNpcError(result));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, effectiveScope, activeListId]);
+  }, [client, effectiveScope, activeListId, viewedList, user?.id]);
 
   useEffect(() => {
     if (route.kind === "list") void refreshList();
@@ -337,7 +350,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate }:
     let active = true;
     setNpcError("");
     setCurrent(null);
-    client.getNpc(routeId).then((result) => {
+    client.getNpc(routeId, viewedList ? { list: viewedList } : undefined).then((result) => {
       if (!active) return;
       if (result.ok) setCurrent(result.data);
       else setNpcError(describeNpcError(result));
@@ -345,6 +358,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate }:
     return () => {
       active = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, routeId, current?.record.id, user?.id]);
 
   const [npcLists, setNpcLists] = useState<NpcList[]>([]);
@@ -361,7 +375,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate }:
 
   const copyNpc = async (id: string) => {
     if (!user) return onRequestLogin();
-    const result = await client.copyNpc(id, csrfToken());
+    const result = await client.copyNpc(id, csrfToken(), viewedList ? { list: viewedList } : undefined);
     if (!result.ok) return alertDialog({ title: "Something went wrong", message: describeNpcError(result) });
     setCurrent(result.data);
     go(`${BESTIARY_PATH}/${encodeURIComponent(result.data.record.id)}/edit`);
@@ -765,6 +779,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate }:
                 isAdmin={Boolean(user.isAdmin)}
                 lists={lists}
                 activeList={activeList}
+                viewedList={viewedList}
                 onChanged={() => { void refreshList(); void refreshLists(); }}
                 onClear={clearSelection}
                 onStatus={setBulkStatus}
@@ -836,6 +851,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate }:
                       <span className="muted npc-card-meta">
                         Tier {item.tier} · {NPC_TYPE_LABELS[item.type]}
                         {item.faction ? ` · ${item.faction}` : ""}
+                        {item.versionOf ? ` · My version (of ${item.versionOf.name}${item.versionOf.author ? ` by ${item.versionOf.author}` : ""})${item.versionOf.updated ? " · original updated since" : ""}` : ""}
                         {!item.owned && item.author ? ` · by ${item.author}` : ""}
                       </span>
                       <CardChips item={item} familySize={familySize} />
