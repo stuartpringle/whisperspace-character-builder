@@ -130,10 +130,7 @@ export const HOMEBREW_HAS_EFFECTS: Record<HomebrewKind, boolean> = {
   weapon: true, armour: true, item: true, cyberware: true, narcotic: true, rig: false, software: false, feat: true, nanomancy: false, empathy: false, pregen: false, loottable: false, encounter: false, handout: false,
 };
 
-export const HOMEBREW_KIND_LABEL: Record<HomebrewKind, string> = {
-  weapon: "Weapon", armour: "Armour", item: "Item", cyberware: "Cyberware", narcotic: "Narcotic", rig: "Hacking rig", software: "Software", feat: "Feat",
-  nanomancy: "Nanomantic effect", empathy: "Empathic ability", pregen: "Pregen", loottable: "Loot table", encounter: "Encounter", handout: "Handout",
-};
+export { HOMEBREW_KIND_LABEL } from "@whisperspace/sdk/platform-client";
 
 /** The official entries of a kind, as plain records (homebrew left out). */
 export function officialEntries(data: CatalogData | null, kind: HomebrewKind): Array<Record<string, unknown>> {

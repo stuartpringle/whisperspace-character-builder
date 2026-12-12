@@ -32,15 +32,4 @@ export function useModuleMembers(client: PlatformClient, listId: string | null) 
   return { members, loading, reload: load };
 }
 
-export function rangeText(min?: number, max?: number, unit = ""): string | null {
-  if (min == null && max == null) return null;
-  if (min != null && max != null && min !== max) return `${min}–${max}${unit}`;
-  return `${min ?? max}${unit}`;
-}
-
-/** "Tier 1–3 · 3–5 players" */
-export function moduleFacts(module: { tierMin?: number; tierMax?: number; playersMin?: number; playersMax?: number }): string {
-  const tier = rangeText(module.tierMin, module.tierMax);
-  const players = rangeText(module.playersMin, module.playersMax);
-  return [tier ? `Tier ${tier}` : null, players ? `${players} players` : null].filter(Boolean).join(" · ");
-}
+export { rangeText, moduleFacts } from "@whisperspace/sdk/platform-client";

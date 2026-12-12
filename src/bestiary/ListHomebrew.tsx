@@ -1,22 +1,12 @@
 import { useEffect, useState } from "react";
-import type { HomebrewItem } from "@whisperspace/sdk/platform-client";
+import { HOMEBREW_KIND_LABEL, type HomebrewItem } from "@whisperspace/sdk/platform-client";
 import { homebrewEntryPath } from "../catalog/catalogLinks";
 import { alertDialog } from "../ui/dialogs";
 import { csrfToken, describeNpcError, type PlatformClient } from "./client";
 
-// A list's homebrew gear and feats, under its NPCs in the bestiary. Others see only the shared
+// A list's homebrew (gear, feats, encounters, handouts, loot tables…), under its NPCs in the bestiary. Others see only the shared
 // entries; the owner can take entries out (they're added from the Gear and Feats pages).
 
-const KIND_LABEL: Record<string, string> = {
-  weapon: "Weapon",
-  armour: "Armour",
-  item: "Item",
-  cyberware: "Cyberware",
-  narcotic: "Narcotic",
-  rig: "Hacking rig",
-  software: "Software",
-  feat: "Feat",
-};
 
 export function ListHomebrew({
   client,
@@ -52,14 +42,14 @@ export function ListHomebrew({
 
   if (!items?.length) return null;
   return (
-    <section className="list-homebrew" aria-label="Gear and feats in this list">
-      <h3>Gear and feats</h3>
+    <section className="list-homebrew" aria-label="Homebrew in this list">
+      <h3>Homebrew</h3>
       <ul>
         {items.map((item) => {
           const path = homebrewEntryPath(item.kind, item.id);
           return (
             <li key={item.id}>
-              <span className="tag-chip">{KIND_LABEL[item.kind] ?? item.kind}</span>
+              <span className="tag-chip">{HOMEBREW_KIND_LABEL[item.kind] ?? item.kind}</span>
               {path ? (
                 <a
                   href={path}
@@ -84,7 +74,7 @@ export function ListHomebrew({
           );
         })}
       </ul>
-      {owned ? <p className="muted">Add more from the Gear and Feats pages (Add to list…).</p> : null}
+      {owned ? <p className="muted">Add more with Add to list… on the Gear, Feats, Encounters & handouts and Pregens pages.</p> : null}
     </section>
   );
 }

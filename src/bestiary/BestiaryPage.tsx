@@ -790,7 +790,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate }:
                 ? (activeList ?? otherList)?.homebrewCount
                   ? "No NPCs in this list."
                   : activeList
-                  ? "This list is empty. Tick NPCs in another view and use Add to list, make a New NPC while this list is open, or add gear and feats from the Gear and Feats pages."
+                  ? "This list is empty. Tick NPCs in another view and use Add to list, make a New NPC while this list is open, or add homebrew with Add to list… on the Gear, Feats, Encounters & handouts and Pregens pages."
                   : activeListId
                   ? "Nothing here you can see yet."
                   : effectiveScope === "official" || (effectiveScope === "default" && !user)
