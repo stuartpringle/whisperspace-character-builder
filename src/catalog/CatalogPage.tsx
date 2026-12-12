@@ -2,21 +2,8 @@ import { Fragment, useCallback, useEffect, useMemo, useState, type MouseEvent, t
 import { PageShell } from "../app/chrome/PageShell";
 import type { BuilderApp } from "../app/useBuilderApp";
 import { csrfToken } from "../bestiary/client";
-import type { GearData } from "../model/gearCatalog";
-import { empathPathKeyForFeat, withMyVersions } from "@whisperspace/sdk";
-import {
-  homebrewLabel,
-  mergeHomebrew,
-  mergeHomebrewEmpathy,
-  mergeHomebrewFeats,
-  mergeHomebrewNanomancy,
-  mergePregens,
-  mergeLootTables,
-  mergeEncounters,
-  mergeHandouts,
-  homebrewCatalogId,
-  type HomebrewItem,
-} from "../model/homebrew";
+import { withMyVersions } from "@whisperspace/sdk";
+import { homebrewLabel, homebrewCatalogId, type HomebrewItem } from "../model/homebrew";
 import { findKeywordText, type KeywordTable } from "../model/keywords";
 import { confirmDialog, alertDialog } from "../ui/dialogs";
 import { hideEntry, reportEntry } from "../ui/reportDialog";
@@ -24,9 +11,9 @@ import { ListPickerDialog, type ListTarget } from "../bestiary/NpcLists";
 import { parseGameplayEffect } from "../ui/GameplayEffectEditor";
 import { PageHeader } from "../ui/PageHeader";
 import { useDocumentTitle } from "../ui/useDocumentTitle";
-import type { CatalogData, CatalogKind, CatalogRow } from "./catalogTypes";
+import type { CatalogKind, CatalogRow } from "./catalogTypes";
 import { HomebrewEditor, type EditorStart } from "./HomebrewEditor";
-import { lootItemOptions } from "./lootTableItems";
+import { useCatalogData } from "./useCatalogData";
 import { describeHomebrewError } from "./homebrewForm";
 
 // A catalog page (Gear, Feats): official entries from the rules data plus homebrew (your own and
@@ -60,14 +47,6 @@ export type CatalogConfig = {
   status: (app: BuilderApp) => { ready: boolean; message?: string };
 };
 
-const NO_GEAR: GearData = {
-  weapons: { weapons: [] },
-  armour: { armor: [] },
-  items: { items: [] },
-  cyberware: { cyberware: [] },
-  narcotics: { narcotics: [] },
-  hacking: { rigs: [], software: [] },
-};
 
 type Route = { kind: string; id: string | null };
 type Source = "" | "official" | "mine" | "community" | "lists";
@@ -95,7 +74,7 @@ const matchesSource = (row: CatalogRow, source: Source) =>
   !source || (source === "lists" ? Boolean(row.homebrew?.lists?.length) : rowSource(row) === source);
 
 export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogConfig }) {
-  const { gearData, featOptions, skillLabelById, weaponKeywordTooltips, armourKeywords, homebrew, platformClient, user } = app;
+  const { skillLabelById, weaponKeywordTooltips, armourKeywords, homebrew, platformClient, user } = app;
   const { kinds } = config;
   const [route, setRoute] = useState<Route>(() => parseRoute(kinds, window.location.pathname, config.bareFirstKind));
   useEffect(() => {
@@ -131,31 +110,7 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
   const items = useMemo(() => withMyVersions([...homebrew.items, ...community.filter((c) => !c.owned)]), [homebrew.items, community]);
   const itemById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const status = config.status(app);
-  // Official only (the editor's choices and stat ranges), and official + homebrew (the lists).
-  const official = useMemo<CatalogData>(
-    () => ({ gear: gearData ?? NO_GEAR, feats: featOptions, nanomancy: mergeHomebrewNanomancy([]), empathy: mergeHomebrewEmpathy([]), pregens: [], lootTables: [], encounters: [], handouts: [] }),
-    [gearData, featOptions]
-  );
-  const all = useMemo<CatalogData>(
-    () => ({
-      gear: mergeHomebrew(official.gear, items),
-      feats: mergeHomebrewFeats(official.feats, items),
-      nanomancy: mergeHomebrewNanomancy(items),
-      empathy: mergeHomebrewEmpathy(items),
-      pregens: mergePregens(items),
-      lootTables: mergeLootTables(items),
-      encounters: mergeEncounters(items),
-      handouts: mergeHandouts(items),
-    }),
-    [official, items]
-  );
-  // What loot table rows can name: official gear, then homebrew gear (own, lists, community).
-  const lootOptions = useMemo(() => lootItemOptions(official.gear, items), [official.gear, items]);
-  // Homebrew Empath paths (feats named "Empath: <Path>") that abilities can belong to.
-  const homebrewPaths = useMemo(
-    () => [...new Set(all.feats.filter((f) => f.homebrew).map((f) => empathPathKeyForFeat(f.name)).filter((k): k is string => Boolean(k)))],
-    [all.feats]
-  );
+  const { all, editorSetup } = useCatalogData(app, items);
 
   const kind = kinds.find((k) => k.id === route.kind) ?? kinds[0];
   const rows = useMemo(() => (status.ready ? kind.rows(all, { skillLabelById }) : []), [status.ready, all, kind, skillLabelById]);
@@ -415,17 +370,8 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
       ) : null}
       {editor ? (
         <HomebrewEditor
+          {...editorSetup}
           start={editor}
-          client={platformClient}
-          official={official}
-          extraChoices={{ path: homebrewPaths }}
-          isAdmin={Boolean(user?.isAdmin)}
-          lootOptions={lootOptions}
-          lootTables={all.lootTables}
-          skillLabelById={skillLabelById}
-          keywordTables={{ weapon: weaponKeywordTooltips, armour: armourKeywords }}
-          gameplayTargets={app.gameplayTargets}
-          gameplayLabel={app.gameplayLabel}
           onSaved={saved}
           onClose={() => setEditor(null)}
         />

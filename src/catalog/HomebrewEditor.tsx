@@ -6,6 +6,7 @@ import type { HomebrewEntry, HomebrewItem, HomebrewKind } from "../model/homebre
 import { findKeywordText, splitKeywords, type KeywordTable } from "../model/keywords";
 import { GameplayEffectEditor, type GameplayTargets } from "../ui/GameplayEffectEditor";
 import { Modal } from "../ui/Modal";
+import { useChangedSince, useGuardedClose } from "../ui/useGuardedClose";
 import { balanceReport, outOfRange } from "./balance";
 import { PregenCharacterField } from "./PregenCharacterField";
 import { LootRowsField } from "./LootRowsField";
@@ -171,9 +172,13 @@ export function HomebrewEditor({
     onSaved(result.data.item);
   };
 
+  // Ask before closing on unsaved work (Esc or a stray click outside would lose it).
+  const dirty = useChangedSince(JSON.stringify([kind, values, effects, description, share, lootRows, encounter, image, snapshot, isOfficial]));
+  const guardedClose = useGuardedClose(dirty, onClose);
+  const close = () => void guardedClose();
   const title = `${start.existing ? "Edit" : "New"} homebrew ${HOMEBREW_KIND_LABEL[kind].toLowerCase()}`;
   return (
-    <Modal title={title} onClose={onClose} closeDisabled={saving} cardClassName="homebrew-editor-card">
+    <Modal title={title} onClose={close} closeDisabled={saving} cardClassName="homebrew-editor-card">
       <form
         className="homebrew-editor"
         onSubmit={(e) => {
@@ -330,7 +335,7 @@ export function HomebrewEditor({
         ) : null}
         <div className="inline wrap homebrew-actions">
           <button type="submit" disabled={saving}>{saving ? "Saving…" : start.existing ? "Save changes" : "Create"}</button>
-          <button type="button" className="ghost" onClick={onClose} disabled={saving}>Cancel</button>
+          <button type="button" className="ghost" onClick={close} disabled={saving}>Cancel</button>
         </div>
       </form>
     </Modal>

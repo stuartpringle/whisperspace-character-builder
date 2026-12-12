@@ -72,6 +72,25 @@ export function EncounterField({
     onChange({ ...value, groups: [...value.groups, { npc: { id, record: r.data.record }, count: 1 }] });
   };
 
+  // The table it carries: by the id it was taken from (older encounters: by name).
+  const currentLoot = value.loot ? lootTables.find((t) => (value.loot?.sourceId ? t.id === value.loot.sourceId : t.name === value.loot?.name)) : undefined;
+  const lootChanged = !!(value.loot && currentLoot && JSON.stringify({ n: currentLoot.name, r: currentLoot.rolls, rows: currentLoot.rows }) !== JSON.stringify({ n: value.loot.name, r: value.loot.rolls, rows: value.loot.rows }));
+  // Each NPC is a snapshot from when it was added: offer to refresh it when the NPC has changed since.
+  const summaryById = useMemo(() => new Map([...(npcs ?? []), ...listed.flatMap((l) => l.npcs)].map((n) => [n.id, n])), [npcs, listed]);
+  const isStale = (g: EncounterParts["groups"][number]) => {
+    const now = summaryById.get(g.npc.id)?.updatedAt;
+    const then = (g.npc.record as { updatedAt?: string }).updatedAt;
+    return !!(now && then && Date.parse(now) > Date.parse(then));
+  };
+  const refresh = async (i: number) => {
+    const g = value.groups[i];
+    const fromList = listed.find((l) => l.npcs.some((n) => n.id === g.npc.id))?.id;
+    const r = await client.getNpc(g.npc.id, fromList ? { list: fromList } : undefined);
+    if (!r.ok) return setError("Couldn't load that NPC.");
+    setError(null);
+    setGroup(i, { npc: { id: g.npc.id, record: r.data.record } });
+  };
+
   const setAmbush = (ambush: EncounterAmbush | undefined) => onChange({ ...value, ambush });
   const option = (n: NpcSummary) => <option key={n.id} value={n.id}>{n.name} (Tier {n.tier})</option>;
 
@@ -90,7 +109,12 @@ export function EncounterField({
           <tbody>
             {value.groups.map((g, i) => (
               <tr key={g.npc.id}>
-                <td>{g.npc.record.name} <span className="muted">Tier {g.npc.record.tier}</span></td>
+                <td>
+                  {g.npc.record.name} <span className="muted">Tier {g.npc.record.tier}</span>
+                  {isStale(g) ? (
+                    <> <small className="balance-flag">changed since added</small> <button type="button" className="link-button" onClick={() => void refresh(i)}>Refresh</button></>
+                  ) : null}
+                </td>
                 <td>
                   <input type="number" min={1} max={ENCOUNTER_MAX_COUNT} aria-label={`How many ${g.npc.record.name}`} value={g.count}
                     onChange={(e) => setGroup(i, { count: Math.max(1, Math.min(ENCOUNTER_MAX_COUNT, Math.trunc(Number(e.target.value) || 1))) })} />
@@ -122,17 +146,23 @@ export function EncounterField({
           <span>Loot</span>
           <select
             aria-label="Loot table"
-            value={value.loot ? lootTables.find((t) => t.name === value.loot?.name)?.id ?? "current" : ""}
+            value={value.loot ? currentLoot?.id ?? "current" : ""}
             onChange={(e) => {
               const t = lootTables.find((x) => x.id === e.target.value);
-              onChange({ ...value, loot: t ? { name: t.name, rolls: t.rolls, rows: t.rows } : e.target.value === "current" ? value.loot : undefined });
+              onChange({ ...value, loot: t ? { name: t.name, rolls: t.rolls, rows: t.rows, sourceId: t.id } : e.target.value === "current" ? value.loot : undefined });
             }}
           >
             <option value="">No loot table</option>
-            {value.loot && !lootTables.some((t) => t.name === value.loot?.name) ? <option value="current">{value.loot.name}</option> : null}
+            {value.loot && !currentLoot ? <option value="current">{value.loot.name}</option> : null}
             {lootTables.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
           </select>
         </label>
+        {lootChanged && currentLoot ? (
+          <p className="muted">
+            <small className="balance-flag">{currentLoot.name} has changed since it was added.</small>{" "}
+            <button type="button" className="link-button" onClick={() => onChange({ ...value, loot: { name: currentLoot.name, rolls: currentLoot.rolls, rows: currentLoot.rows, sourceId: currentLoot.id } })}>Refresh</button>
+          </p>
+        ) : null}
         <label>
           <span>Ambush</span>
           <select

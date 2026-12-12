@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { NPC_AI_DRAFT_TAG, buildNpcImagePrompt, type NpcSummary } from "@whisperspace/sdk";
-import type { NpcList } from "@whisperspace/sdk/platform-client";
+import { ENCOUNTER_MAX_GROUPS, NPC_AI_DRAFT_TAG, buildNpcImagePrompt, type NpcSummary } from "@whisperspace/sdk";
+import { homebrewEntryPath } from "../catalog/catalogLinks";
+import type { HomebrewItem, NpcList } from "@whisperspace/sdk/platform-client";
 import { alertDialog, confirmDialog } from "../ui/dialogs";
 import { Menu } from "../ui/Menu";
 import { Modal } from "../ui/Modal";
@@ -25,6 +26,10 @@ type Props = {
   onClear: () => void;
   /** What the last action did, shown by the page (it outlives the selection). */
   onStatus: (message: string) => void;
+  /** Open another page of the app (e.g. the encounter just made). */
+  onOpen?: (path: string) => void;
+  /** Homebrew an action made (e.g. an encounter), so the app's homebrew has it at once. */
+  onHomebrewMade?: (item: HomebrewItem) => void;
 };
 
 type Failure = { name: string; error: string };
@@ -49,7 +54,7 @@ async function eachNpc(
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-export function BulkActions({ client, selected, isAdmin, lists, activeList, viewedList, onChanged, onClear, onStatus }: Props) {
+export function BulkActions({ client, selected, isAdmin, lists, activeList, viewedList, onChanged, onClear, onStatus, onOpen, onHomebrewMade }: Props) {
   const [busy, setBusy] = useState("");
   const [listPicker, setListPicker] = useState(false);
 
@@ -120,6 +125,27 @@ export function BulkActions({ client, selected, isAdmin, lists, activeList, view
       return { message: `Made ${plural(done, "NPC")} ${visibility === "public" ? "public (community)" : "private"}.`, failures };
     });
 
+  // One of each selected NPC (their stat blocks as they are now), as a new private encounter to tune.
+  const makeEncounter = () =>
+    act("encounter", async () => {
+      const groups: Array<{ npc: { id: string; record: unknown }; count: number }> = [];
+      const failures: Failure[] = [];
+      for (const n of selected.slice(0, ENCOUNTER_MAX_GROUPS)) {
+        const got = await client.getNpc(n.id, viewedList ? { list: viewedList } : undefined);
+        if (got.ok) groups.push({ npc: { id: n.id, record: got.data.record }, count: 1 });
+        else failures.push({ name: n.name, error: describeNpcError(got) });
+      }
+      if (!groups.length) return { message: "", failures };
+      const name = selected.slice(0, ENCOUNTER_MAX_GROUPS).map((n) => n.name).join(", ").slice(0, 80);
+      const made = await client.createHomebrew({ kind: "encounter", entry: { name, groups } as never }, csrfToken());
+      if (!made.ok) return { message: "", failures: [{ name, error: describeNpcError(made) }] };
+      onHomebrewMade?.(made.data.item);
+      onClear();
+      const path = homebrewEntryPath("encounter", made.data.item.id);
+      if (path && onOpen) onOpen(path);
+      return { message: `Made the encounter "${name}" (private). Set how many of each on its page.`, failures };
+    });
+
   const markChecked = () =>
     act("checked", async () => {
       const { done, failures } = await eachNpc(drafts, async (n) => {
@@ -184,6 +210,7 @@ export function BulkActions({ client, selected, isAdmin, lists, activeList, view
         label="More ▾"
         disabled={disabled}
         items={[
+          { label: "Make an encounter", hint: selected.length > ENCOUNTER_MAX_GROUPS ? `From the first ${ENCOUNTER_MAX_GROUPS}` : "One of each, to tune", onSelect: () => void makeEncounter() },
           notOwned.length > 0 && { label: `Copy to my NPCs${of(notOwned.length)}`, hint: "Your own editable copies", onSelect: () => void copy() },
           ownedShared.some((n) => n.visibility !== "public") && { label: "Make public", hint: "Share in Community", onSelect: () => void setVisibility("public") },
           ownedShared.some((n) => n.visibility !== "private") && { label: "Make private", hint: "Only you can see them", onSelect: () => void setVisibility("private") },

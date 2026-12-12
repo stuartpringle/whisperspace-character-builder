@@ -1,10 +1,12 @@
+import { shareNpcList } from "./shareList";
+import { addToModuleSection } from "../modules/moduleMembers";
 import { clearLeaveGuard, confirmLeave } from "../ui/leaveGuard";
 import { alertDialog, confirmDialog } from "../ui/dialogs";
 import { hideEntry, reportEntry, type ReportTarget } from "../ui/reportDialog";
 import { useDocumentTitle } from "../ui/useDocumentTitle";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CommunityNpcList, NpcList } from "@whisperspace/sdk/platform-client";
-import { withMyNpcVersions } from "@whisperspace/sdk/platform-client";
+import { withMyNpcVersions, type HomebrewItem } from "@whisperspace/sdk/platform-client";
 import {
   NPC_AI_DRAFT_TAG,
   NPC_FAMILY_TAG_PREFIX,
@@ -20,7 +22,7 @@ import {
   type NpcType,
   type NpcGearData,
 } from "@whisperspace/sdk";
-import { csrfToken, describeNpcError, withDisplayName, type PlatformClient } from "./client";
+import { csrfToken, describeNpcError, type PlatformClient } from "./client";
 import { CommunityListsView, listByline, toggleFollow } from "./CommunityLists";
 import { blankNpc } from "./draft";
 import { NpcEditor } from "./NpcEditor";
@@ -40,9 +42,11 @@ type Props = {
   onRequestLogin: () => void;
   /** Opens another builder page (a list's gear and feats link to the Gear and Feats pages). */
   onNavigate?: (path: string) => void;
+  /** Homebrew made here (an encounter from selected NPCs), for the app's homebrew. */
+  onHomebrewMade?: (item: HomebrewItem) => void;
 };
 
-import { BESTIARY_PATH } from "../app/paths";
+import { BESTIARY_PATH, MODULES_PATH } from "../app/paths";
 
 export { BESTIARY_PATH };
 
@@ -70,6 +74,12 @@ const SCOPES: Array<{ id: NpcListScope; label: string; title: string; about: str
 
 const VISIBILITY_BADGE: Record<string, string> = { official: "Official", public: "Public", private: "Private" };
 
+/** /bestiary/new?module=<list id>&section=<section id>: a module's "+ New NPC" (goes back there when done). */
+const moduleTarget = () => {
+  const params = new URLSearchParams(window.location.search);
+  const listId = params.get("module");
+  return listId ? { listId, sectionId: params.get("section") } : null;
+};
 const listFromUrl = () => new URLSearchParams(window.location.search).get("list");
 const listLink = (id: string) => `${window.location.origin}${BESTIARY_PATH}?list=${encodeURIComponent(id)}`;
 
@@ -90,8 +100,14 @@ function groupFamilies<T extends { tier: number; tags?: string[] }>(items: T[]):
   return out;
 }
 
-export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate }: Props) {
+export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, onHomebrewMade }: Props) {
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.pathname));
+  // Another page of the app (e.g. back to the module an NPC was made for).
+  const leaveTo = async (path: string) => {
+    if (!(await confirmLeave())) return;
+    if (onNavigate) onNavigate(path);
+    else window.location.assign(path);
+  };
   const go = useCallback(async (path: string) => {
     if (!(await confirmLeave())) return;
     window.history.pushState({}, "", path);
@@ -198,25 +214,9 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate }:
 
   const [listNote, setListNote] = useState("");
   const shareList = async (list: NpcList, share: boolean) => {
-    if (share) {
-      const ok = await confirmDialog({
-        title: `Share "${list.name}" publicly?`,
-        message: (
-          <>
-            Anyone can see it in Community lists and follow it, credited to your display name. They see its public and
-            official NPCs; your private NPCs in it stay hidden.{list.hiddenCount ? ` (${list.hiddenCount} of them are private now.)` : ""}
-          </>
-        ),
-        confirmLabel: "Share publicly",
-      });
-      if (!ok) return;
-    }
-    const result = await withDisplayName(
-      () => client.updateNpcList(list.id, { visibility: share ? "public" : "private" }, csrfToken()),
-      "Shared lists are credited to your display name. Choose one to share this list."
-    );
-    if (!result.ok) return alertDialog({ title: "Something went wrong", message: describeNpcError(result) });
-    setListNote(share ? "Shared. Anyone can find it in Community lists." : "This list is private again. Followers no longer see it.");
+    const note = await shareNpcList(client, list, share);
+    if (!note) return;
+    setListNote(note);
     void refreshLists();
   };
   const copyListLink = async (id: string) => {
@@ -449,7 +449,11 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate }:
         isAdmin={Boolean(user.isAdmin)}
         onSaved={(envelope) => {
           setCurrent(envelope);
-          if (route.kind === "new" && newNpcList.current) {
+          // From a module's "+ New NPC": into its list and the section it came from.
+          const fromModule = route.kind === "new" ? moduleTarget() : null;
+          if (fromModule) {
+            void addToModuleSection(client, fromModule.listId, fromModule.sectionId, [{ type: "npc", id: envelope.record.id }], csrfToken()).then(() => void refreshLists());
+          } else if (route.kind === "new" && newNpcList.current) {
             const list = newNpcList.current;
             newNpcList.current = null;
             void client.addNpcToList(list, envelope.record.id, csrfToken()).then(() => void refreshLists());
@@ -459,7 +463,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate }:
           }
         }}
         onDiscard={editing ? () => deleteNpc(editing, true) : undefined}
-        onClose={() => go(editing || current ? `${BESTIARY_PATH}/${encodeURIComponent((editing ?? current)!.record.id)}` : BESTIARY_PATH)}
+        onClose={() => (moduleTarget() ? leaveTo(`${MODULES_PATH}/${encodeURIComponent(moduleTarget()!.listId)}`) : go(editing || current ? `${BESTIARY_PATH}/${encodeURIComponent((editing ?? current)!.record.id)}` : BESTIARY_PATH))}
       />
     );
   }
@@ -783,6 +787,8 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate }:
                 onChanged={() => { void refreshList(); void refreshLists(); }}
                 onClear={clearSelection}
                 onStatus={setBulkStatus}
+                onOpen={(path) => void leaveTo(path)}
+                onHomebrewMade={onHomebrewMade}
               />
             ) : (
               <>

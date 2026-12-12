@@ -12,6 +12,7 @@ export function BestiaryRoute({ app }: { app: BuilderApp }) {
         user={user}
         gear={{ weapons: gearData?.weapons.weapons ?? [], armour: gearData?.armour.armor ?? [] }}
         onNavigate={(path) => void navigate(path)}
+        onHomebrewMade={app.homebrew.upsert}
         onRequestLogin={() => {
           setAuthPostLoginAction("none");
           setAuthDialogOpen(true);

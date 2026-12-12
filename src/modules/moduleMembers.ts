@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { HomebrewItem, HomebrewKind, NpcSummary, PlatformClient } from "@whisperspace/sdk/platform-client";
+import type { HomebrewItem, HomebrewKind, ModuleDetails, NpcSummary, PlatformClient } from "@whisperspace/sdk/platform-client";
 import { HOMEBREW_KIND_LABEL } from "../catalog/homebrewForm";
 import { homebrewEntryPath } from "../catalog/catalogLinks";
 import { BESTIARY_PATH } from "../app/paths";
@@ -33,3 +33,40 @@ export function useModuleMembers(client: PlatformClient, listId: string | null) 
 }
 
 export { rangeText, moduleFacts } from "@whisperspace/sdk/platform-client";
+
+/**
+ * Put content in one of your module's sections (adding it to the module's list first when it isn't
+ * in it yet). Used by the module editor's Add dialog and by "+ New NPC" coming back from the Bestiary.
+ */
+export async function addToModuleSection(
+  client: PlatformClient,
+  listId: string,
+  sectionId: string | null,
+  items: Array<{ type: "npc" | "homebrew"; id: string }>,
+  csrfToken: string | undefined,
+  module?: ModuleDetails
+): Promise<{ ok: boolean; module?: ModuleDetails }> {
+  const npcIds = items.filter((i) => i.type === "npc").map((i) => i.id);
+  const homebrewIds = items.filter((i) => i.type === "homebrew").map((i) => i.id);
+  const results = await Promise.all([
+    ...(npcIds.length ? [client.changeNpcListMembers(listId, { add: npcIds }, csrfToken)] : []),
+    ...homebrewIds.map((id) => client.addHomebrewToList(listId, id, csrfToken)),
+  ]);
+  if (results.some((r) => !r.ok)) return { ok: false };
+  if (!sectionId) return { ok: true };
+  let current = module;
+  if (!current) {
+    const lists = await client.listNpcLists();
+    current = lists.ok ? lists.data.items.find((l) => l.id === listId)?.module ?? undefined : undefined;
+  }
+  if (!current) return { ok: true };
+  const next: ModuleDetails = {
+    ...current,
+    sections: current.sections.map((s) =>
+      s.id === sectionId ? { ...s, items: [...s.items, ...items.filter((i) => !s.items.some((x) => memberKey(x) === memberKey(i)))] } : s
+    ),
+  };
+  if (module) return { ok: true, module: next };
+  const saved = await client.setListModule(listId, next, csrfToken);
+  return { ok: saved.ok, module: saved.ok ? saved.data.list.module ?? next : undefined };
+}

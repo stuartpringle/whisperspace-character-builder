@@ -15,6 +15,7 @@ import {
 } from "@whisperspace/sdk";
 import type { NpcList } from "@whisperspace/sdk/platform-client";
 import { Modal } from "../ui/Modal";
+import { useChangedSince, useGuardedClose } from "../ui/useGuardedClose";
 import { AiResults } from "./AiResults";
 import { csrfToken, describeNpcError, type PlatformClient } from "./client";
 
@@ -140,6 +141,11 @@ export function AiGenerateDialog({ client, gear, onClose, onSaved, onOpen, lists
 
   const toggleTier = (tier: NpcTier) =>
     patch({ tiers: form.tiers.includes(tier) ? form.tiers.filter((t) => t !== tier) : [...form.tiers, tier].sort() });
+
+  // Unsent work (the request being written, or answers being typed) asks before the dialog closes.
+  const formChanged = useChangedSince(JSON.stringify(form));
+  const answering = job?.status === "done" && job.result?.kind === "questions" && Object.values(answers).some((a) => a.trim());
+  const guardedClose = useGuardedClose(job ? !!answering : formChanged, onClose, "Close without generating? What you've written is lost.");
 
   let body: JSX.Element;
   if (job && pending) {
@@ -308,7 +314,7 @@ export function AiGenerateDialog({ client, gear, onClose, onSaved, onOpen, lists
   }
 
   return (
-    <Modal title="Generate NPCs with AI" onClose={onClose} cardClassName="ai-gen-card">
+    <Modal title="Generate NPCs with AI" onClose={() => void guardedClose()} cardClassName="ai-gen-card">
       {body}
     </Modal>
   );
