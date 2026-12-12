@@ -17,6 +17,8 @@ const PregensPage = named(() => import("./pregens/PregensPage"), "PregensPage");
 const EncountersPage = named(() => import("./encounters/EncountersPage"), "EncountersPage");
 const ModulesPage = named(() => import("./modules/ModulesPage"), "ModulesPage");
 const ModerationPage = named(() => import("./moderation/ModerationPage"), "ModerationPage");
+const ConnectPage = named(() => import("./app/pages/ConnectPage"), "ConnectPage");
+const OwlbearPage = named(() => import("./app/pages/OwlbearPage"), "OwlbearPage");
 
 /** Routes between the builder's pages; state and actions live in useBuilderApp. */
 export default function App() {
@@ -43,5 +45,7 @@ export default function App() {
   if (page === "moderation") return lazyPage(<ModerationPage app={app} />);
   if (page === "settings") return lazyPage(<SettingsPage app={app} />);
   if (page === "characters") return lazyPage(<CharactersPage app={app} />);
+  if (page === "connect") return lazyPage(<ConnectPage app={app} />);
+  if (page === "owlbear") return lazyPage(<OwlbearPage app={app} />);
   return <BuilderPage app={app} />;
 }

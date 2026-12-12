@@ -1,3 +1,4 @@
+import { confirmDialog } from "../../ui/dialogs";
 import { useDocumentTitle } from "../../ui/useDocumentTitle";
 import { PageShell } from "../chrome/PageShell";
 import { BuilderStatus } from "../chrome/BuilderStatus";
@@ -94,7 +95,21 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
     downloadCharacterPdf,
     openSaveMenu,
     resetToLastSaved,
+    beginEditorAction,
+    isDirty,
   } = app;
+  // A draft restored on load counts as unchanged, so name it before starting over.
+  const newCharacter = async () => {
+    if (!isDirty && sheet.name?.trim()) {
+      const ok = await confirmDialog({
+        title: "Start a new character?",
+        message: `${sheet.name.trim()} closes. If you haven't saved it (Save, or Save options… for this device), it's lost.`,
+        confirmLabel: "New character",
+      });
+      if (!ok) return;
+    }
+    beginEditorAction({ type: "add" });
+  };
   useDocumentTitle(sheet.name?.trim() || "New character");
   return (
     <PageShell app={app}>
@@ -114,6 +129,7 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
               label="More ▾"
               align="end"
               items={[
+                { label: "New character", hint: "Start a blank one (asks first if this one has unsaved changes)", onSelect: () => void newCharacter() },
                 { label: "Save options…", hint: "Your account or this device; visibility", onSelect: () => void openSaveMenu() },
                 { label: "Export…", hint: "JSON file or print PDF", onSelect: () => setExportMenuOpen(true) },
                 { label: "Import…", hint: "Open a character file", onSelect: () => setImportDialogOpen(true) },

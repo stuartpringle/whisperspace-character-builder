@@ -46,6 +46,8 @@ export function useBuilderApp() {
     if (path === "/encounters" || path.startsWith("/encounters/")) return "encounters";
     if (path === "/modules" || path.startsWith("/modules/")) return "modules";
     if (path === "/moderation") return "moderation";
+    if (path === "/connect") return "connect";
+    if (path === "/owlbear") return "owlbear";
     return "builder";
   };
   const [page, setPage] = useState<AppPage>(() => detectPage());
@@ -1092,7 +1094,8 @@ export function useBuilderApp() {
         setAuthDialogOpen(false);
         if (postLoginAction === "save") {
           setSaveMenuOpen(true);
-        } else if (settingsLandingPage === "characters" && page === "builder") {
+        } else if (settingsLandingPage === "characters" && page === "builder" && !isDirty && !sheet.name?.trim()) {
+          // Only from an empty builder: a character in progress stays open.
           navigate("/characters");
         }
         setAuthPostLoginAction("none");
@@ -1465,6 +1468,9 @@ export function useBuilderApp() {
     creditsAdjustAmount,
     setCreditsAdjustAmount,
     user,
+    /** The session check at load has finished (user is null for "signed out", not "not known yet"). */
+    sessionChecked,
+    isDirty,
     saveMenuOpen,
     setSaveMenuOpen,
     randomWizardOpen,

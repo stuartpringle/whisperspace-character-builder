@@ -7,3 +7,7 @@ export const MODERATION_PATH = "/moderation";
 export const PREGENS_PATH = "/pregens";
 export const ENCOUNTERS_PATH = "/encounters";
 export const MODULES_PATH = "/modules";
+export const OWLBEAR_PATH = "/owlbear";
+export const CONNECT_PATH = "/connect";
+/** The Whisperspace extension for Owlbear Rodeo: the address to add it by. */
+export const OWLBEAR_MANIFEST_URL = "https://obr.whisperspace.com/manifest.json";

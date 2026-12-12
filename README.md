@@ -99,6 +99,11 @@ bash scripts/check-mcp.sh
 - Pick-lists (Specials, Tactics, manifestations) come from the published rules chapter via `extractNpcRuleTables`; weapons/armour from the builder's gear data, referenced by `gearId`.
 - Portrait/token uploads are available once the NPC is saved. Admins (session `user.isAdmin`) can set visibility to Official.
 
+## Owlbear Rodeo
+
+- `/owlbear` (`app/pages/OwlbearPage.tsx`, header "Play in Owlbear", and "Play it in Owlbear" after a save): adding the extension (manifest URL with Copy), Dice+, bringing a character in, what GMs use.
+- `/connect?code=…` (`app/pages/ConnectPage.tsx`): confirms Owlbear's Sign in (the session link, rules-api `session-link.php`): log in if needed (you stay on the page; Google sign-in returns here too), check the code, Connect.
+
 ## Gear and Feats
 
 Both pages are one catalog page (`src/catalog/CatalogPage.tsx`, configured by `gear/GearPage.tsx` and `feats/FeatsPage.tsx`; kinds in `gear/gearKinds.ts`, `feats/featKinds.ts`). `/feats` ("Feats & abilities") has three tabs: the rules' feats plus homebrew feats (`/feats/<id>`, `bareFirstKind` keeps those links), nanomantic effects (`/feats/nanomantic-effects/<id>`) and empathic abilities (`/feats/empathic-abilities/<id>`), each with homebrew. A homebrew feat named "Empath: <Path>" is a homebrew Empath path (the ability editor's Path choices include them). The Feats step's picker offers your homebrew feats in a group of their own, effects included. The Nanomancy step's Add effect offers homebrew effects (kept on the character as copies in `nanomancy.customEffects`, counted toward known effects); the Empathy step lists official abilities per path automatically and lets you add homebrew abilities per path (copies in `empathy.abilities`; abilities whose path feat was removed show under "Without their path").

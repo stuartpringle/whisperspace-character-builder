@@ -1,6 +1,7 @@
 import { rememberCloudRevision } from "../../storage/local";
 import { confirmDialog } from "../../ui/dialogs";
 import type { BuilderApp } from "../useBuilderApp";
+import { OWLBEAR_PATH } from "../paths";
 
 /** The builder's save state: last save, import errors, validation problems and save conflicts. */
 export function BuilderStatus({ app }: { app: BuilderApp }) {
@@ -30,6 +31,8 @@ export function BuilderStatus({ app }: { app: BuilderApp }) {
             <>
               {" · "}
               <a href={`/character/${sheet.id}`}>View character sheet</a>
+              {" · "}
+              <a href={OWLBEAR_PATH}>Play it in Owlbear</a>
             </>
           ) : null}
         </p>

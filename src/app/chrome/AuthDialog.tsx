@@ -94,8 +94,9 @@ export function AuthDialog({ app }: { app: BuilderApp }) {
               <button
                 className="ghost"
                 onClick={() =>
+                  // Back to this page afterwards (the API only returns to builder addresses).
                   (window.location.href = `${apiBase}/auth/oauth/google?state=${encodeURIComponent(
-                    window.location.origin
+                    window.location.href
                   )}`)
                 }
               >
