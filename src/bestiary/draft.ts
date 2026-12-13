@@ -72,7 +72,12 @@ export function cleanNpc(npc: NpcRecordV1): NpcRecordV1 {
 }
 
 /** Stable comparison key for unsaved-changes detection (ignores timestamps and images). */
-export function npcFingerprint(npc: NpcRecordV1): string {
+/** The fields Save changes: the cleaned record without its timestamps and images (those are saved on their own). */
+export function npcSavedFields(npc: NpcRecordV1): Record<string, unknown> {
   const { createdAt: _c, updatedAt: _u, images: _i, ...rest } = cleanNpc(npc);
-  return JSON.stringify(rest);
+  return rest;
+}
+
+export function npcFingerprint(npc: NpcRecordV1): string {
+  return JSON.stringify(npcSavedFields(npc));
 }

@@ -346,7 +346,7 @@ Modules (`/modules`, `src/modules/`): adventures and campaigns. A module is one 
 - The builder step is in the URL (`/?step=equipment`); moving between steps adds history entries, so Back returns to the previous step.
 - Feats: the Feats step lists the feats from the rules (`archetypes-and-feats` table, parsed in `src/model/rulesTables.ts`) plus custom entry. The Archetype step is intentionally blank until archetypes are written.
 - Random and Import ask before replacing a character with unsaved changes; Reset restores this character's saved copy (cloud, then device) and only blanks a never-saved character.
-- NPC editor: unsaved changes are guarded on Back, in-app links and tab close (`src/ui/leaveGuard.ts`).
+- NPC editor: saves with the save bar (one change per field, per attack/armour/special row, and visibility; images upload on their own and Discard keeps them); unsaved changes are guarded on Back, in-app links, Done and tab close (`src/ui/leaveGuard.ts`). The last step is Images & Sharing.
 
 ## Integration Gotchas
 - Rules/skills/gear data are cached in `localStorage`; UI can run in cached/offline mode with stale data.

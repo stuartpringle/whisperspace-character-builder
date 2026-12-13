@@ -46,16 +46,18 @@ import {
   type NanomancyField,
 } from "@whisperspace/sdk";
 import { csrfToken, describeNpcError, withDisplayName, type PlatformClient } from "./client";
-import { canBeWhisperTouched, cleanNpc, isUntouchedIntegrationDraft, npcFingerprint } from "./draft";
+import { canBeWhisperTouched, cleanNpc, isUntouchedIntegrationDraft, npcFingerprint, npcSavedFields } from "./draft";
 import { NpcStatBlock } from "./StatBlock";
 import { Menu } from "../ui/Menu";
 import { Stepper } from "../ui/Stepper";
 import { HouseStyleEditor, describeImageJob, useNpcAiImages } from "./AiImages";
-import { confirmLeave, setLeaveGuard } from "../ui/leaveGuard";
+import { confirmLeave } from "../ui/leaveGuard";
+import { SaveBar } from "../ui/SaveBar";
+import { countChanges } from "../ui/countChanges";
 
-const STEPS = ["Basics", "Competencies", "Attacks & Armour", "Specials & Tactics", "Images & Save"] as const;
+const STEPS = ["Basics", "Competencies", "Attacks & Armour", "Specials & Tactics", "Images & Sharing"] as const;
 
-// The open step is kept in the URL (?step=images-and-save) so a reload stays on it.
+// The open step is kept in the URL (?step=images-and-sharing) so a reload stays on it.
 const STEP_PARAM = "step";
 const STEP_SLUGS = STEPS.map((label) => label.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-"));
 
@@ -121,7 +123,9 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
   const [npc, setNpc] = useState<NpcRecordV1>(initial);
   const [meta, setMeta] = useState<NpcMeta | null>(initialMeta);
   const [visibility, setVisibility] = useState<NpcVisibility>(initialMeta?.visibility ?? "private");
-  const [savedFingerprint, setSavedFingerprint] = useState(() => npcFingerprint(initial));
+  // The last saved record; changes against it wait in the save bar.
+  const [saved, setSaved] = useState<NpcRecordV1>(initial);
+  const savedFingerprint = useMemo(() => npcFingerprint(saved), [saved]);
   const [savedVisibility, setSavedVisibility] = useState(initialMeta?.visibility ?? "private");
   const [step, setStep] = useState(stepFromUrl);
   useEffect(() => {
@@ -131,13 +135,20 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
     if (url.href !== window.location.href) window.history.replaceState(window.history.state, "", url);
   }, [step]);
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ kind: "error" | "ok"; text: string } | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [conflict, setConflict] = useState<NpcRecordV1 | null>(null);
 
   const cleaned = useMemo(() => cleanNpc(npc), [npc]);
   const validation = useMemo(() => validateNpcRecordV1(cleaned), [cleaned]);
-  // A new NPC nobody has touched yet leaves without asking.
-  const dirty = npcFingerprint(npc) !== savedFingerprint || visibility !== savedVisibility;
+  // One per field changed, and per attack, armour or special added, removed or changed. A new NPC
+  // nobody has touched yet has none, so it leaves without asking.
+  const changes = useMemo(
+    () => countChanges({ ...npcSavedFields(saved), visibility: savedVisibility }, { ...npcSavedFields(npc), visibility }),
+    [saved, savedVisibility, npc, visibility]
+  );
+  const dirty = changes > 0;
   const rules = NPC_TIER_RULES[npc.tier];
 
   const patch = (changes: Partial<NpcRecordV1>) => setNpc((prev) => ({ ...prev, ...changes }));
@@ -147,17 +158,19 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
     setMeta(envelope.meta);
     setVisibility(envelope.meta.visibility);
     setSavedVisibility(envelope.meta.visibility);
-    setSavedFingerprint(npcFingerprint(envelope.record));
+    setSaved(envelope.record);
     onSaved(envelope);
   };
 
   const save = async () => {
     if (!validation.ok) {
-      setMessage({ kind: "error", text: `Fix these first: ${validation.errors.join("; ")}` });
+      setSaveError(`Fix these first: ${validation.errors.join("; ")}`);
       return;
     }
     setBusy(true);
+    setSaving(true);
     setMessage(null);
+    setSaveError(null);
     setConflict(null);
     const options = { csrfToken: csrfToken(), visibility };
     const result = await withDisplayName(
@@ -167,13 +180,22 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
       "Public NPCs are credited to your display name. Choose one to share this NPC."
     );
     setBusy(false);
+    setSaving(false);
     if (result.ok) {
       applySaved(result.data);
       setMessage({ kind: "ok", text: "Saved." });
       return;
     }
     if (result.error === "conflict" && result.current) setConflict(result.current);
-    setMessage({ kind: "error", text: describeNpcError(result) });
+    setSaveError(describeNpcError(result));
+  };
+
+  // Back to the last save; images are saved as they're uploaded, so they stay.
+  const discardChanges = () => {
+    setNpc((prev) => ({ ...saved, images: prev.images, updatedAt: prev.updatedAt }));
+    setVisibility(savedVisibility);
+    setSaveError(null);
+    setConflict(null);
   };
 
   const [frameToken, setFrameToken] = useState(true);
@@ -216,9 +238,7 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
     setNpc((prev) => ({ ...prev, images: result.data.record.images, updatedAt: result.data.record.updatedAt }));
   };
 
-  // While there are unsaved changes, leaving (Back, header links, Cancel, closing the tab) asks first.
-  useEffect(() => (dirty ? setLeaveGuard("Discard unsaved changes to this NPC?") : undefined), [dirty]);
-
+  // While there are unsaved changes, leaving (Back, header links, Done, closing the tab) asks first: the save bar sees to it.
   const close = async () => {
     if (!(await confirmLeave())) return;
     onClose();
@@ -848,17 +868,13 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
       <div className="npc-editor-head">
         <h2>{meta ? `Edit ${npc.name || "NPC"}` : "New NPC"}</h2>
         <div className="inline wrap">
-          {dirty && <span className="muted">Unsaved changes</span>}
-          <button type="button" className="primary" disabled={busy} onClick={() => void save()}>
-            {busy ? "Saving…" : "Save"}
-          </button>
           {discardable && (
             <button type="button" className="ghost danger" disabled={busy} onClick={() => void discard()}>
               Discard draft
             </button>
           )}
           <button type="button" className="ghost" onClick={close}>
-            {dirty || !meta ? "Cancel" : discardable ? "Keep for later" : "Done"}
+            {!meta ? "Cancel" : discardable ? "Keep for later" : "Done"}
           </button>
         </div>
       </div>
@@ -877,9 +893,9 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
             className="ghost"
             onClick={() => {
               setNpc(conflict);
-              setSavedFingerprint(npcFingerprint(conflict));
+              setSaved(conflict);
               setConflict(null);
-              setMessage(null);
+              setSaveError(null);
             }}
           >
             Load the latest version (discards your changes)
@@ -910,6 +926,14 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
           <NpcStatBlock npc={cleaned} gear={gear} />
         </aside>
       </div>
+      <SaveBar
+        count={changes}
+        saving={saving}
+        error={saveError}
+        onSave={() => void save()}
+        onDiscard={discardChanges}
+        leaveMessage="Discard unsaved changes to this NPC?"
+      />
     </section>
   );
 }
