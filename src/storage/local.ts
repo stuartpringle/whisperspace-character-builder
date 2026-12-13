@@ -3,6 +3,8 @@ import type { CharacterSheet } from "../model/character";
 import { createBlankCharacter } from "../model/character";
 
 const DRAFT_KEY = "ws_character_builder_draft_v1";
+/** The open character as last saved (or loaded), kept beside the draft so a reload can tell the draft's unsaved changes. */
+const DRAFT_SAVED_KEY = "ws_character_builder_draft_saved_v1";
 const LOCAL_SAVED_KEY = "ws_character_saved_local_v1";
 const LAST_SAVED_KEY = "ws_character_last_saved_v1";
 
@@ -319,6 +321,18 @@ export function loadDraft(): CharacterSheet | null {
 export function saveDraft(sheet: CharacterSheet) {
   try {
     writeStoredCharacter(DRAFT_KEY, sheet);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function loadDraftSaved(): CharacterSheet | null {
+  return readStoredCharacter(DRAFT_SAVED_KEY);
+}
+
+export function saveDraftSaved(sheet: CharacterSheet) {
+  try {
+    writeStoredCharacter(DRAFT_SAVED_KEY, sheet);
   } catch {
     // ignore storage errors
   }

@@ -17,7 +17,7 @@ Uses the authoritative storage schema from the SDK:
 
 ## Persistence
 
-- Auto-saves to localStorage as a draft.
+- Keeps the open character as a draft in localStorage as you edit (beside its saved copy); a reload with unsaved changes asks "Pick up where you left off?" (`app/draftResume.ts`).
 - Export/Import JSON for manual backups.
 - Cloud sync via `https://rules-api.whisperspace.com/character-api`.
 
@@ -40,7 +40,7 @@ The dev server proxies `/character-api` to the live API (`vite.config.ts`, with 
 
 - `src/App.tsx` only routes between pages.
 - `src/app/useBuilderApp.tsx`: the app's core state (page, character, step, accounts, derived stats) and the object pages and steps receive as `app`. It composes domain hooks:
-  - `useRulesData` (Rules API data and caches), `useCharacterList` (My Characters: list, groups, sort, visibility, duplicate), `useSave` (save, save options, conflicts, local saves, Reset), `useGear` (equipment and credits), `useNanomancy`, `useRandomCharacter`.
+  - `useRulesData` (Rules API data and caches), `useCharacterList` (My Characters: list, groups, sort, visibility, duplicate), `useSave` (save, save options, conflicts, local saves), `useGear` (equipment and credits), `useNanomancy`, `useRandomCharacter`.
 - `src/app/chrome/`: shared page parts used by several pages (`AppHeader`, `AccountMenu`, `AppFooter`, `AuthDialog`, `UnsavedPrompt`, `PrintPreviewModal`, `SkillRow`, `SkillPips`, `SkillIcon`).
 - `src/app/pages/`: `BuilderPage` (header, step tabs), `CharactersPage`, `ViewPage`, `SettingsPage`, `BestiaryRoute`.
 - `src/app/steps/`: one component per builder step (`OriginStep` … `ReviewStep`).
@@ -48,7 +48,7 @@ The dev server proxies `/character-api` to the live API (`vite.config.ts`, with 
 - `src/model/`: character shape, skills and rank caps, nanomancy data, gear catalog types, labels, random names, rules tables.
 - `src/platform/`: character API (`characterApi.ts`) and derived stats (`derive.ts`).
 - `src/ui/`: shared components (`Modal`, `GameplayEffectEditor`, `leaveGuard`, `SaveBar` + `countChanges`, dice).
-  - Saving convention: a page that edits something uses the save bar (`SaveBar`: "N unsaved changes · Discard · Save changes", floating at the bottom while there are any; it guards leaving), counted with `countChanges` (one per field, one per row added/removed/changed, one for a reorder). Not autosave, not a Save button in the header. Actions with consequences of their own (share, publish, make public) stay separate buttons. Dialogs keep their own Save and use `useGuardedClose`.
+  - Saving convention: a page that edits something uses the save bar (`SaveBar`: "N unsaved changes · Discard · Save changes", floating at the bottom while there are any; it guards leaving, unless the changes are kept elsewhere like the builder's draft), counted with `countChanges` (one per field, one per row added/removed/changed, one for a reorder). Not autosave, not a Save button in the header. Actions with consequences of their own (share, publish, make public) stay separate buttons. Dialogs keep their own Save and use `useGuardedClose`.
 
 ## Codex MCP Prerequisites
 
@@ -345,7 +345,7 @@ Modules (`/modules`, `src/modules/`): adventures and campaigns. A module is one 
 - `Save options…` opens the menu (`Save`, `Save (LocalStorage)`, `Export (JSON)`, PDF), whose per-target options modal offers visibility and "Save as new character".
 - The builder step is in the URL (`/?step=equipment`); moving between steps adds history entries, so Back returns to the previous step.
 - Feats: the Feats step lists the feats from the rules (`archetypes-and-feats` table, parsed in `src/model/rulesTables.ts`) plus custom entry. The Archetype step is intentionally blank until archetypes are written.
-- Random and Import ask before replacing a character with unsaved changes; Reset restores this character's saved copy (cloud, then device) and only blanks a never-saved character.
+- Saving: the save bar (no header Save, no Save at the end of the steps; Review ends with View character sheet once it's saved to your account). Changes count one per field, skill rank, Nanomantic Effect known and feat/weapon/armour/item/ability (`sheetChangeFields` in `app/constants.ts`; not the timestamps or derived attributes and Cool Under Fire). Save changes saves to your account when logged in, else opens the save choices (this device, or log in); Save options… (More ▾) keeps save as new, visibility and this device. Discard returns to the saved copy (replaces Revert to saved). Leaving isn't guarded: the draft keeps the changes, and a reload offers them back ("Yes, pick up where I left off" / "No, start from the saved one"; nothing overwrites the draft until you answer). Random and Import ask before replacing a character with unsaved changes; switching characters offers Save / Discard changes.
 - NPC editor: saves with the save bar (one change per field, per attack/armour/special row, and visibility; images upload on their own and Discard keeps them); unsaved changes are guarded on Back, in-app links, Done and tab close (`src/ui/leaveGuard.ts`). The last step is Images & Sharing.
 
 ## Integration Gotchas

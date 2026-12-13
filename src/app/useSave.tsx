@@ -1,7 +1,6 @@
 import { useState } from "react";
-import type { BuilderStep, CharacterSheet } from "../model/character";
-import { createBlankCharacter } from "../model/character";
-import { loadLastSaved, loadLocalSaves, cloudRevision, rememberCloudRevision, saveDraft, saveLastSaved, saveLocalSaves } from "../storage/local";
+import type { CharacterSheet } from "../model/character";
+import { loadLocalSaves, cloudRevision, rememberCloudRevision, saveDraft, saveLastSaved, saveLocalSaves } from "../storage/local";
 import { fetchCharacter, listCharacters, saveCharacter, type AuthUser } from "../platform/characterApi";
 import { clampInt, describeCharacterSaveError, type SaveTarget, type EditorAction } from "./constants";
 import type { Dispatch, SetStateAction } from "react";
@@ -9,7 +8,6 @@ import { confirmDialog } from "../ui/dialogs";
 
 /** Saving: one-click save, the save options dialog, cloud saves with conflict handling, local saves on this device, and Reset. */
 export function useSave(deps: {
-  setStep: Dispatch<SetStateAction<BuilderStep>>;
   writeCharacterVisibilityPreference: (id: string, visibility: "private" | "public") => void;
   sheet: CharacterSheet;
   setSheet: Dispatch<SetStateAction<CharacterSheet>>;
@@ -25,7 +23,7 @@ export function useSave(deps: {
   fetchSession: () => Promise<void>;
   applyEditorAction: (action: EditorAction) => Promise<void>;
 }) {
-  const { setStep, writeCharacterVisibilityPreference, sheet, setSheet, user, setAuthError, characterLimit, pendingEditorAction, setPendingEditorAction, setBaselineSheetJson, settingsVisibilityDefault, setDeriveManualTick, readCharacterVisibilityPreferences, fetchSession, applyEditorAction } = deps;
+  const { writeCharacterVisibilityPreference, sheet, setSheet, user, setAuthError, characterLimit, pendingEditorAction, setPendingEditorAction, setBaselineSheetJson, settingsVisibilityDefault, setDeriveManualTick, readCharacterVisibilityPreferences, fetchSession, applyEditorAction } = deps;
   const [saveStatus, setSaveStatus] = useState<string>("");
   const [conflictSheet, setConflictSheet] = useState<CharacterSheet | null>(null);
   /** Id of the character last saved to the account, for the "View character sheet" link. */
@@ -268,59 +266,5 @@ export function useSave(deps: {
     }
   };
 
-  /**
-   * Throw away unsaved changes: go back to this character's saved copy (cloud first when logged
-   * in, else this device). Only a character that was never saved anywhere resets to blank.
-   */
-  const resetToLastSaved = async () => {
-    const discard = await confirmDialog({
-      title: "Discard unsaved changes?",
-      message: "The character goes back to its last saved copy.",
-      confirmLabel: "Discard changes",
-      danger: true,
-    });
-    if (!discard) return;
-    const restore = (saved: CharacterSheet, status: string) => {
-      setSheet(saved);
-      setBaselineSheetJson(JSON.stringify(saved));
-      setSaveStatus(status);
-    };
-    if (user) {
-      try {
-        const remote = await fetchCharacter(sheet.id);
-        rememberCloudRevision(remote.id, remote.updatedAt);
-        saveLastSaved(remote);
-        restore(remote, "reset to cloud saved copy");
-        return;
-      } catch (err) {
-        const notInCloud = err instanceof Error && /\) 40[34]:/.test(err.message);
-        if (!notInCloud) {
-          setSaveError("Couldn't load the saved copy right now, so nothing was reset. Try again in a moment.");
-          return;
-        }
-      }
-    }
-    const localMatch = loadLocalSaves()[sheet.id];
-    if (localMatch) {
-      restore(localMatch, "reset to local saved copy");
-      return;
-    }
-    const lastSaved = loadLastSaved();
-    if (lastSaved?.id === sheet.id) {
-      restore(lastSaved, "reset to last saved copy");
-      return;
-    }
-    const blankOk = await confirmDialog({
-      title: "Start a blank character?",
-      message: "This character was never saved, so resetting starts a blank character.",
-      confirmLabel: "Start blank",
-      danger: true,
-    });
-    if (!blankOk) return;
-    const blank = createBlankCharacter();
-    restore(blank, "reset to blank sheet");
-    setStep("origin");
-  };
-
-  return { conflictSheet, deleteLocalSave, executeSave, handleCloudSave, lastCloudSavedId, localSaveList, openSaveMenu, openSaveOptions, quickSave, refreshLocalSaveList, resetToLastSaved, saveError, saveMenuOpen, saveNew, saveNewAvailable, saveOptionsOpen, saveStatus, saveTarget, saveVisibility, setConflictSheet, setSaveError, setSaveMenuOpen, setSaveNew, setSaveOptionsOpen, setSaveStatus, setSaveVisibility, validationErrors };
+  return { conflictSheet, deleteLocalSave, executeSave, handleCloudSave, lastCloudSavedId, localSaveList, openSaveMenu, openSaveOptions, quickSave, refreshLocalSaveList, saveError, saveMenuOpen, saveNew, saveNewAvailable, saveOptionsOpen, saveStatus, saveTarget, saveVisibility, setConflictSheet, setSaveError, setSaveMenuOpen, setSaveNew, setSaveOptionsOpen, setSaveStatus, setSaveVisibility, validationErrors };
 }

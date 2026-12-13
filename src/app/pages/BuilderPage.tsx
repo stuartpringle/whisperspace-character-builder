@@ -1,4 +1,3 @@
-import { confirmDialog } from "../../ui/dialogs";
 import { useDocumentTitle } from "../../ui/useDocumentTitle";
 import { PageShell } from "../chrome/PageShell";
 import { BuilderStatus } from "../chrome/BuilderStatus";
@@ -20,6 +19,8 @@ import { EmpathyStep } from "../steps/EmpathyStep";
 import { SkillsStep } from "../steps/SkillsStep";
 import { EquipmentStep } from "../steps/EquipmentStep";
 import { ReviewStep } from "../steps/ReviewStep";
+import { SaveBar } from "../../ui/SaveBar";
+import { cloudRevision } from "../../storage/local";
 
 /** The character builder: header, step tabs and the current step. */
 export function BuilderPage({ app }: { app: BuilderApp }) {
@@ -94,22 +95,18 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
     openRandomWizard,
     downloadCharacterPdf,
     openSaveMenu,
-    resetToLastSaved,
     beginEditorAction,
     isDirty,
+    changeCount,
+    discardChanges,
+    resumeOffer,
+    resumeDraft,
+    saveStatus,
+    navigate,
   } = app;
-  // A draft restored on load counts as unchanged, so name it before starting over.
-  const newCharacter = async () => {
-    if (!isDirty && sheet.name?.trim()) {
-      const ok = await confirmDialog({
-        title: "Start a new character?",
-        message: `${sheet.name.trim()} closes. If you haven't saved it (Save, or Save options… for this device), it's lost.`,
-        confirmLabel: "New character",
-      });
-      if (!ok) return;
-    }
-    beginEditorAction({ type: "add" });
-  };
+  // Unsaved changes are always counted now (a reload offers to pick them up), so a clean character is saved.
+  const newCharacter = () => beginEditorAction({ type: "add" });
+  const savedToAccount = Boolean(user && cloudRevision(sheet.id));
   useDocumentTitle(sheet.name?.trim() || "New character");
   return (
     <PageShell app={app}>
@@ -134,12 +131,8 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
                 { label: "Export…", hint: "JSON file or print PDF", onSelect: () => setExportMenuOpen(true) },
                 { label: "Import…", hint: "Open a character file", onSelect: () => setImportDialogOpen(true) },
                 { label: "Random character…", hint: "Roll a whole character", onSelect: openRandomWizard },
-                { label: "Revert to saved", hint: "Discard unsaved changes", danger: true, onSelect: () => void resetToLastSaved() },
               ]}
             />
-            <button className="primary" onClick={() => void quickSave()} title={user ? "Save to your account" : "Save on this device or log in"}>
-              Save
-            </button>
           </>
         }
       />
@@ -177,20 +170,45 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
           <button className="ghost" onClick={goPrev} disabled={currentStepIndex === 0}>
             Back
           </button>
-          <button
-            className="primary"
-            onClick={() => {
-              if (currentStepIndex === visibleSteps.length - 1) {
-                void quickSave();
-                return;
-              }
-              goNext();
-            }}
-          >
-            {currentStepIndex === visibleSteps.length - 1 ? "Save" : `Next: ${visibleSteps[currentStepIndex + 1]?.label}`}
-          </button>
+          {currentStepIndex < visibleSteps.length - 1 ? (
+            <button className="primary" onClick={goNext}>
+              Next: {visibleSteps[currentStepIndex + 1]?.label}
+            </button>
+          ) : savedToAccount && !isDirty ? (
+            <button className="primary" onClick={() => void navigate(`/character/${sheet.id}`)}>
+              View character sheet
+            </button>
+          ) : null}
         </div>
       </section>
+
+      {/* Saving: the save bar. Logged in, Save changes saves to your account; logged out it offers the choice
+          (this device, or log in). No leave guard: the draft keeps the changes, and a reload offers them back. */}
+      <SaveBar
+        count={changeCount}
+        saving={saveStatus === "saving..."}
+        onSave={() => void quickSave()}
+        onDiscard={discardChanges}
+        guardLeave={false}
+      />
+
+      {resumeOffer ? (
+        <Modal title="Pick up where you left off?" onClose={() => undefined} closeDisabled>
+          <p>
+            You have {resumeOffer.changes} unsaved change{resumeOffer.changes === 1 ? "" : "s"} to{" "}
+            {resumeOffer.draft.name?.trim() || "your new character"} from{" "}
+            {new Date(resumeOffer.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}.
+          </p>
+          <div className="inline wrap dialog-actions">
+            <button className="ghost" onClick={() => resumeDraft(false)}>
+              {sheet.name?.trim() ? "No, start from the saved one" : "No, start over"}
+            </button>
+            <button className="primary" onClick={() => resumeDraft(true)}>
+              Yes, pick up where I left off
+            </button>
+          </div>
+        </Modal>
+      ) : null}
 
 
       {randomWizardOpen ? (

@@ -14,11 +14,13 @@ type Props = {
   onDiscard: () => void;
   /** What leaving asks, e.g. "Discard your unsaved changes to this module?" */
   leaveMessage?: string;
+  /** False where leaving loses nothing (the changes are kept elsewhere, like the builder's draft). */
+  guardLeave?: boolean;
 };
 
-export function SaveBar({ count, saving = false, error, onSave, onDiscard, leaveMessage = "Discard your unsaved changes?" }: Props) {
+export function SaveBar({ count, saving = false, error, onSave, onDiscard, leaveMessage = "Discard your unsaved changes?", guardLeave = true }: Props) {
   const dirty = count > 0;
-  useEffect(() => (dirty ? setLeaveGuard(leaveMessage) : undefined), [dirty, leaveMessage]);
+  useEffect(() => (dirty && guardLeave ? setLeaveGuard(leaveMessage) : undefined), [dirty, guardLeave, leaveMessage]);
   if (!dirty && !saving) return null;
   return (
     <>

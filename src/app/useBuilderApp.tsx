@@ -16,7 +16,8 @@ import { createPlatformClient } from "@whisperspace/sdk/platform-client";
 import type { AttributeKey, BuilderStep, CharacterSheet } from "../model/character";
 import { createBlankCharacter, startingCreditsFor, updateTimestamp } from "../model/character";
 import { MAX_RANK_INHERENT, MAX_RANK_OFF_FOCUS, MAX_RANK_ON_FOCUS, type LearningFocus, type SkillEntry } from "../model/skills";
-import { clearDraft, loadDraft, loadLocalSaves, rememberCloudRevision, saveDraft } from "../storage/local";
+import { clearDraft, loadDraft, loadDraftSaved, loadLocalSaves, rememberCloudRevision, saveDraft, saveDraftSaved } from "../storage/local";
+import { sheetChanges, startFromDraft, type ResumeOffer } from "./draftResume";
 import { exportCharacterPdf, readCharacterFile } from "../storage/transfer";
 import { onDisplayNameChanged } from "../ui/displayName";
 import { CHARACTER_API_URL, authenticate, fetchCharacter, getAuthSession, listCharacters, logout, requestPasswordReset, resetPassword as resetAccountPassword, type AuthUser } from "../platform/characterApi";
@@ -26,7 +27,7 @@ import { hasNanomancyFeat } from "../model/nanomancy";
 import { mergeHomebrew, mergeHomebrewFeats } from "../model/homebrew";
 import { useHomebrew } from "./useHomebrew";
 import { activeArmour as findActiveArmour, armourList } from "../model/armour";
-import { STEPS, STEP_KEY, STEP_PARAM, isBuilderStep, initialBuilderStep, CHARACTER_LIMIT, SHARED_NAV_SRC, SHARED_NAV_FALLBACK, editableSheetKey, type AppPage, type SharedNavItem, type EditorAction } from "./constants";
+import { STEPS, STEP_KEY, STEP_PARAM, isBuilderStep, initialBuilderStep, CHARACTER_LIMIT, SHARED_NAV_SRC, SHARED_NAV_FALLBACK, type AppPage, type SharedNavItem, type EditorAction } from "./constants";
 
 /**
  * All of the builder app's state and actions (the former body of App): rules data, the
@@ -74,7 +75,10 @@ export function useBuilderApp() {
       }),
     [apiBase, calcBase, rulesBase]
   );
-  const [sheet, setSheet] = useState<CharacterSheet>(() => loadDraft() ?? createBlankCharacter());
+  const [start] = useState(() => startFromDraft(loadDraft(), loadDraftSaved(), createBlankCharacter));
+  const [sheet, setSheet] = useState<CharacterSheet>(start.sheet);
+  /** Unsaved changes found on load, waiting for "pick up where you left off?" (app/draftResume.ts). */
+  const [resumeOffer, setResumeOffer] = useState<ResumeOffer | null>(start.offer);
   const [step, setStep] = useState<BuilderStep>(initialBuilderStep);
   /** Set by goToStep so the next URL update adds a history entry (Back = previous step). */
   const stepPushRef = useRef(false);
@@ -156,7 +160,7 @@ export function useBuilderApp() {
   const [pendingEditorAction, setPendingEditorAction] = useState<
     null | EditorAction
   >(null);
-  const [baselineSheetJson, setBaselineSheetJson] = useState<string>("");
+  const [baselineSheetJson, setBaselineSheetJson] = useState<string>(() => JSON.stringify(start.saved));
   const [settingsVisibilityDefault, setSettingsVisibilityDefault] = useState<"private" | "public">(
     () => ((localStorage.getItem("ws_pref_visibility") as "private" | "public") || "private")
   );
@@ -361,11 +365,14 @@ export function useBuilderApp() {
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
+  // The saved copy is kept beside the draft, so a reload can tell the draft's unsaved changes.
   useEffect(() => {
-    if (!baselineSheetJson) {
-      setBaselineSheetJson(JSON.stringify(sheet));
+    try {
+      saveDraftSaved(JSON.parse(baselineSheetJson) as CharacterSheet);
+    } catch {
+      // ignore
     }
-  }, [baselineSheetJson, sheet]);
+  }, [baselineSheetJson]);
 
   useEffect(() => {
     if (!motivationOptions.length) return;
@@ -433,8 +440,15 @@ export function useBuilderApp() {
   }, [apiBase]);
 
   useEffect(() => {
-    saveDraft(sheet);
-  }, [sheet]);
+    // Opening another character answers the offer: start from the saved one.
+    if (resumeOffer && sheet.id !== resumeOffer.draft.id) setResumeOffer(null);
+    // Nothing is written over unsaved changes found on load until they're picked up or dropped.
+    else if (!resumeOffer) saveDraft(sheet);
+  }, [sheet, resumeOffer]);
+  const resumeDraft = (pickUp: boolean) => {
+    if (pickUp && resumeOffer) setSheet(resumeOffer.draft);
+    setResumeOffer(null);
+  };
 
   // Cloud sync is now handled through the Save dialog and authenticated sessions.
 
@@ -611,14 +625,12 @@ export function useBuilderApp() {
     return Math.max(0, Math.min(MAX_RANK_INHERENT, base + delta));
   };
   const gameplaySkillDelta = (id: string) => gameplaySkillDeltas[id] ?? 0;
-  const isDirty = useMemo(() => {
-    if (!baselineSheetJson) return false;
-    try {
-      return editableSheetKey(sheet) !== editableSheetKey(JSON.parse(baselineSheetJson) as CharacterSheet);
-    } catch {
-      return true;
-    }
-  }, [sheet, baselineSheetJson]);
+  const savedSheet = useMemo(() => JSON.parse(baselineSheetJson) as CharacterSheet, [baselineSheetJson]);
+  /** Unsaved changes, as the save bar counts them. */
+  const changeCount = useMemo(() => sheetChanges(savedSheet, sheet), [savedSheet, sheet]);
+  const isDirty = changeCount > 0;
+  /** The save bar's Discard: back to the saved copy. */
+  const discardChanges = () => setSheet(savedSheet);
   const inherentSkillGroups = useMemo(() => {
     const grouped: Record<AttributeKey, SkillEntry[]> = {
       phys: [],
@@ -1001,7 +1013,6 @@ export function useBuilderApp() {
     openSaveOptions,
     quickSave,
     refreshLocalSaveList,
-    resetToLastSaved,
     saveError,
     saveMenuOpen,
     saveNew,
@@ -1019,7 +1030,6 @@ export function useBuilderApp() {
     setSaveVisibility,
     validationErrors,
   } = useSave({
-    setStep,
     writeCharacterVisibilityPreference,
     sheet,
     setSheet,
@@ -1471,6 +1481,10 @@ export function useBuilderApp() {
     /** The session check at load has finished (user is null for "signed out", not "not known yet"). */
     sessionChecked,
     isDirty,
+    changeCount,
+    discardChanges,
+    resumeOffer,
+    resumeDraft,
     saveMenuOpen,
     setSaveMenuOpen,
     randomWizardOpen,
@@ -1680,7 +1694,6 @@ export function useBuilderApp() {
     setSheet,
     importError,
     saveStatus,
-    resetToLastSaved,
     setSaveStatus,
     setSaveError,
     openRandomWizard,

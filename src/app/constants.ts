@@ -89,11 +89,20 @@ export type EditorAction = { type: "add" } | { type: "edit"; id: string; name: s
 export const clampInt = (value: number, min: number, max: number) => Math.max(min, Math.min(max, Math.round(value)));
 
 /**
- * What counts as an unsaved change: everything except the edit timestamp and the values the
- * rules API calculates from the rest (attributes, Cool Under Fire), which can update on their own.
+ * The character as the save bar counts it (ui/countChanges.ts): one change per field, per skill rank,
+ * per Nanomantic Effect known and per feat, weapon, armour, item or ability added, removed or changed.
+ * Not counted: the timestamps and the values the rules API calculates from the rest (attributes, Cool
+ * Under Fire), which can update on their own.
  */
-export function editableSheetKey(sheet: CharacterSheet): string {
-  return JSON.stringify({ ...sheet, updatedAt: undefined, attributes: undefined, stress: { ...sheet.stress, cuf: undefined } });
+export function sheetChangeFields(sheet: CharacterSheet): Record<string, unknown> {
+  const { updatedAt: _u, createdAt: _c, attributes: _a, skills, nanomancy, empathy, stress, ...rest } = sheet;
+  const { knownEffects, customEffects, ...nano } = nanomancy ?? {};
+  const fields: Record<string, unknown> = { ...rest, stress: { ...stress, cuf: undefined }, nanomancy: nano };
+  for (const [id, rank] of Object.entries(skills ?? {})) if (rank) fields[`skill:${id}`] = rank;
+  for (const id of knownEffects ?? []) fields[`nanomancy:${id}`] = true;
+  fields.customEffects = customEffects ?? [];
+  fields.empathyAbilities = empathy?.abilities ?? [];
+  return fields;
 }
 
 /** A readable message for a failed cloud save (the API's error code is in `error`). */
