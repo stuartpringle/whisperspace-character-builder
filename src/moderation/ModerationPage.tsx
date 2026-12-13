@@ -84,7 +84,7 @@ export function ModerationPage({ app }: { app: BuilderApp }) {
     return (
       <PageShell app={app}>
         <PageHeader title="Moderation" />
-        <section className="card cut-corner-padded"><p>{user ? "Only admins can moderate." : "Log in as an admin to moderate."}</p></section>
+        <section data-aos="fade-up" className="card cut-corner-padded"><p>{user ? "Only admins can moderate." : "Log in as an admin to moderate."}</p></section>
       </PageShell>
     );
   }
@@ -92,7 +92,7 @@ export function ModerationPage({ app }: { app: BuilderApp }) {
   return (
     <PageShell app={app}>
       <PageHeader title="Moderation" subtitle="Community NPCs, homebrew and lists that players reported." />
-      <section className="card cut-corner-padded moderation">
+      <section data-aos="fade-up" className="card cut-corner-padded moderation">
         <div className="inline wrap bestiary-filters">
           <select aria-label="Show" value={status} onChange={(e) => setStatus(e.target.value as "open" | "closed")}>
             <option value="open">Waiting ({openCount})</option>

@@ -64,7 +64,7 @@ export function ViewPage({ app }: { app: BuilderApp }) {
         }
       />
       {viewError ? <p className="error">{viewError}</p> : null}
-      <section className="card cut-corner-padded">
+      <section data-aos="fade-up" className="card cut-corner-padded">
         {viewSheet ? (
           <div className="stack review-layout">
             <div className="review-metrics">

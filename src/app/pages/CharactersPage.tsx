@@ -208,7 +208,7 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
 
 
   const localSavesCard = localSaveList.length ? (
-    <section className="card cut-corner-padded">
+    <section data-aos="fade-up" className="card cut-corner-padded">
       <h3>Saved on this device</h3>
       <p className="muted">
         Kept in this browser only. Open one and save it to your account to keep it safe and use it elsewhere.
@@ -238,11 +238,11 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
       <PageShell app={app}>
         <PageHeader title="My Characters" subtitle="Saved on this device" />
         {localSavesCard ?? (
-          <section className="card cut-corner-padded">
+          <section data-aos="fade-up" className="card cut-corner-padded">
             <p className="muted">No characters saved on this device yet.</p>
           </section>
         )}
-        <section className="card cut-corner-padded">
+        <section data-aos="fade-up" className="card cut-corner-padded">
           <p className="muted">Log in to save characters to your account and open them anywhere.</p>
           <div className="inline wrap">
             <button
@@ -284,7 +284,7 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
           </button>
         }
       />
-      <section className="card cut-corner-padded">
+      <section data-aos="fade-up" className="card cut-corner-padded">
         <div className="character-list-toolbar">
           <input
             type="search"

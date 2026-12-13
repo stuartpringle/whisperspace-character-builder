@@ -419,7 +419,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
   if (route.kind === "new" || route.kind === "edit") {
     if (!user) {
       return (
-        <section className="card cut-corner-padded">
+        <section data-aos="fade-up" className="card cut-corner-padded">
           <h2>Bestiary</h2>
           <p>Log in to create and edit NPCs. They're saved to your account and available in the Owlbear Rodeo extension.</p>
           <button type="button" className="primary" onClick={onRequestLogin}>Log in / Sign up</button>
@@ -427,11 +427,11 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
       );
     }
     if (route.kind === "edit" && !current) {
-      return <section className="card cut-corner-padded"><p>{npcError || "Loading…"}</p></section>;
+      return <section data-aos="fade-up" className="card cut-corner-padded"><p>{npcError || "Loading…"}</p></section>;
     }
     if (route.kind === "edit" && current && !current.meta.editable) {
       return (
-        <section className="card cut-corner-padded">
+        <section data-aos="fade-up" className="card cut-corner-padded">
           <p>You can't edit this NPC, but you can copy it to your own NPCs and edit the copy.</p>
           <button type="button" className="primary" onClick={() => void copyNpc(current.record.id)}>Copy to my NPCs</button>
         </section>
@@ -470,7 +470,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
 
   if (route.kind === "view") {
     return (
-      <section className="card cut-corner-padded npc-view">
+      <section data-aos="fade-up" className="card cut-corner-padded npc-view">
         <div className="npc-editor-head">
           <button type="button" className="ghost" onClick={() => go(BESTIARY_PATH)}>← Bestiary</button>
           {current && (
@@ -557,7 +557,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
   const countText = filtersOn ? `${filtered.length} of ${plural(total, "NPC")}` : plural(filtered.length, "NPC");
 
   return (
-    <section className="card cut-corner-padded npc-list-page">
+    <section data-aos="fade-up" className="card cut-corner-padded npc-list-page">
       <div className="bestiary-layout">
         <nav className="bestiary-side" aria-label="Bestiary views">
           <p className="side-heading">Browse</p>

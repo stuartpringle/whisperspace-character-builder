@@ -1,9 +1,9 @@
-@import url("https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=Unbounded:wght@500;700&display=swap");
-
+/* The Whisperspace look (fonts, colours, the site header) comes from the shared theme,
+   whisperspace.com/shared/v1/ws-theme.css (index.html). */
 :root {
   color-scheme: dark;
-  font-family: "Space Grotesk", "Segoe UI", sans-serif;
-  color: #d9e2f1;
+  font-family: var(--ws-font-body, Inter, system-ui, sans-serif);
+  color: var(--ws-text, #e2e8f0);
   background: #04060d;
 }
 
@@ -15,11 +15,18 @@ html {
   box-sizing: border-box;
 }
 
+/* whisperspace.com's star field (12 KB as AVIF), dimmed so text and panels stay readable. */
 body {
   margin: 0;
   min-height: 100vh;
   min-height: 100dvh;
-  background: radial-gradient(circle at 20% -10%, #1a2a49 0%, #090d19 40%, #04060d 100%);
+  background:
+    linear-gradient(rgba(5, 10, 26, 0.55), rgba(5, 10, 26, 0.8)),
+    image-set(
+      url("https://whisperspace.com/assets/backgrounds/blue-stars-background.avif") type("image/avif"),
+      url("https://whisperspace.com/assets/backgrounds/blue-stars-background.webp") type("image/webp")
+    ) center top / cover fixed,
+    #050a1a;
 }
 
 #root {
@@ -31,7 +38,7 @@ body {
   position: relative;
   max-width: 1100px;
   margin: 0 auto;
-  padding: 16px 24px 48px;
+  padding: 32px 24px 48px;
   display: grid;
   gap: 24px;
 }
@@ -42,108 +49,45 @@ body {
   min-width: 0;
 }
 
-/* Site bar (chrome/SiteHeader.tsx): brand, builder sections, whisperspace.com and account menus. */
-.site-bar {
-  position: relative;
+/* The account button at the end of the shared header (chrome/SiteHeader.tsx). */
+.site-account {
   display: flex;
   align-items: center;
-  gap: 8px 20px;
-  padding: 10px 14px 10px 20px;
-  border: 1px solid rgba(106, 141, 208, 0.32);
-  border-radius: 16px;
-  background: linear-gradient(160deg, rgba(10, 20, 42, 0.95), rgba(7, 15, 31, 0.86));
-  box-shadow: 0 16px 40px rgba(2, 5, 14, 0.45);
-  /* Its menus open over the page, including sticky bars. */
-  z-index: 30;
 }
 
-.site-brand {
-  font-family: "Unbounded", "Space Grotesk", sans-serif;
-  font-size: 0.8rem;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-  color: #9ec4ff;
-  text-decoration: none;
-  white-space: nowrap;
+button.site-account-button {
+  min-height: 40px;
+  padding: 5px 16px 5px 5px;
 }
 
-.site-sections {
-  display: flex;
-  gap: 4px;
+button.site-account-button:not(:has(.site-avatar)) {
+  padding: 8px 18px;
 }
 
-.site-section {
-  padding: 7px 12px;
+.site-avatar {
+  width: 30px;
+  height: 30px;
   border-radius: 999px;
-  color: #b7c9e8;
-  text-decoration: none;
-  font-size: 0.92rem;
-  white-space: nowrap;
+  background: #1d4ed8;
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 600;
 }
 
-.site-section:hover {
-  color: #eef4ff;
-  background: rgba(37, 60, 110, 0.45);
-}
-
-.site-section[aria-current="page"] {
-  color: #f4f8ff;
-  background: rgba(37, 99, 235, 0.32);
-  box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.55);
-}
-
-.site-bar-end {
-  margin-left: auto;
-  display: flex;
-  gap: 6px;
-}
-
-button.site-bar-button {
-  padding: 7px 12px;
-  font-size: 0.88rem;
-}
-
-button.site-bar-button.current {
-  border-color: rgba(96, 165, 250, 0.7);
-}
-
-.site-bar-phone {
-  display: none;
-  margin-left: auto;
-}
-
-/* Mid widths: tighter links so they fit on one line; narrower still, the phone menu. */
-@media (max-width: 1420px) {
-  .site-bar {
-    gap: 8px 12px;
-  }
-
-  .site-section {
-    padding: 7px 8px;
-  }
-}
-
-@media (max-width: 1120px) {
-  .site-sections,
-  .site-bar-end {
+@media (max-width: 480px) {
+  .site-account-name {
     display: none;
   }
+}
 
-  .site-bar-phone {
-    display: block;
-  }
+button.site-account-button.current {
+  border-color: var(--ws-accent-hover, #3b82f6);
 }
 
 @media (max-width: 760px) {
-  .site-sections,
-  .site-bar-end {
-    display: none;
-  }
-
-  .site-bar-phone {
-    display: block;
-  }
-
   .app {
     padding: 12px 14px 40px;
     gap: 18px;
@@ -168,9 +112,10 @@ button.site-bar-button.current {
 
 .page-header h1 {
   margin: 0;
-  font-family: "Unbounded", "Space Grotesk", sans-serif;
-  font-size: clamp(1.4rem, 3vw, 1.9rem);
-  line-height: 1.2;
+  font-family: var(--ws-font-heading, Antonio, sans-serif);
+  font-weight: 700;
+  font-size: clamp(2rem, 4.5vw, 2.8rem);
+  line-height: 1.1;
   overflow-wrap: anywhere;
 }
 
@@ -192,7 +137,8 @@ button.site-bar-button.current {
 }
 
 .page-header.hero h1 {
-  font-size: clamp(2.2rem, 6vw, 3.6rem);
+  font-size: clamp(2.8rem, 8vw, 4rem);
+  line-height: 1;
 }
 
 .page-header .eyebrow {
@@ -658,20 +604,28 @@ div.homebrew-field > span,
   font-size: 0.85rem;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: #8ea4cc;
+  color: var(--ws-label, #93c5fd);
 }
 
 input,
 textarea,
 select {
   width: 100%;
-  border-radius: 12px;
-  border: 1px solid rgba(80, 102, 149, 0.55);
+  border-radius: 8px;
+  border: 1px solid var(--ws-edge, #334155);
   padding: 10px 12px;
   font-family: inherit;
   font-size: 1rem;
-  background: rgba(7, 14, 30, 0.9);
-  color: #dce7fb;
+  background: var(--ws-field, #0b1220);
+  color: var(--ws-strong, #fff);
+}
+
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--ws-accent-hover, #3b82f6);
+  outline-offset: 0;
+  border-color: transparent;
 }
 
 textarea {
@@ -690,10 +644,10 @@ label.ghost {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: rgba(23, 36, 67, 0.88);
-  color: #d5e4ff;
-  border: 1px solid rgba(96, 126, 182, 0.42);
-  transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+  background: rgba(15, 23, 42, 0.6);
+  color: var(--ws-text, #e2e8f0);
+  border: 1px solid var(--ws-edge-strong, #475569);
+  transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
 }
 
 label.ghost input {
@@ -703,14 +657,21 @@ label.ghost input {
 button:hover,
 label.ghost:hover {
   transform: translateY(-1px);
-  border-color: rgba(146, 179, 241, 0.78);
+  border-color: var(--ws-muted, #94a3b8);
+  color: #fff;
 }
 
 button.primary {
   position: relative;
-  background: linear-gradient(130deg, #2563eb, #1d4ed8);
-  color: #f4f8ff;
-  border-color: rgba(140, 176, 243, 0.72);
+  background: var(--ws-accent, #2563eb);
+  color: #fff;
+  border-color: var(--ws-accent, #2563eb);
+  font-weight: 600;
+}
+
+button.primary:hover {
+  background: var(--ws-accent-hover, #3b82f6);
+  border-color: var(--ws-accent-hover, #3b82f6);
 }
 
 button.ghost.danger {
@@ -745,7 +706,7 @@ button:disabled {
 }
 
 .muted {
-  color: #a6b8d8;
+  color: var(--ws-muted, #94a3b8);
 }
 
 .inline {
@@ -1555,14 +1516,14 @@ button:disabled {
    bottom-right) stays ~10px clear of the angle rather than touching it. Phones use a smaller
    angle so the sides can stay narrow. */
 :root {
-  --cut-corner: 50px;
+  --cut-corner: var(--ws-bevel, 28px);
   --cut-pad-y: 32px;
-  --cut-pad-x: 32px;
+  --cut-pad-x: 36px;
 }
 
 @media (max-width: 640px) {
   :root {
-    --cut-corner: 36px;
+    --cut-corner: 20px;
     --cut-pad-x: 22px;
   }
 }
@@ -3211,7 +3172,8 @@ button.bulk-list-choice {
 
 .section-head h2 {
   margin: 0;
-  font-size: 1.15rem;
+  font-size: 1.6rem;
+  line-height: 1.15;
 }
 
 .section-head p {

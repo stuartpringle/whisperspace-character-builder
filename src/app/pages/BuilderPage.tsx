@@ -146,6 +146,7 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
       />
 
       <section
+        data-aos="fade-up"
         className="card cut-corner-padded builder-step-card"
         ref={stepCardRef}
         tabIndex={-1}

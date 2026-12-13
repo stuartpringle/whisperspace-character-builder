@@ -27,7 +27,7 @@ import { hasNanomancyFeat } from "../model/nanomancy";
 import { mergeHomebrew, mergeHomebrewFeats } from "../model/homebrew";
 import { useHomebrew } from "./useHomebrew";
 import { activeArmour as findActiveArmour, armourList } from "../model/armour";
-import { STEPS, STEP_KEY, STEP_PARAM, isBuilderStep, initialBuilderStep, CHARACTER_LIMIT, SHARED_NAV_SRC, SHARED_NAV_FALLBACK, type AppPage, type SharedNavItem, type EditorAction } from "./constants";
+import { STEPS, STEP_KEY, STEP_PARAM, isBuilderStep, initialBuilderStep, CHARACTER_LIMIT, type AppPage, type EditorAction } from "./constants";
 
 /**
  * All of the builder app's state and actions (the former body of App): rules data, the
@@ -174,7 +174,6 @@ export function useBuilderApp() {
   const [viewOwnedByUser, setViewOwnedByUser] = useState<boolean>(false);
   const [viewExportOpen, setViewExportOpen] = useState<boolean>(false);
   const [printPreview, setPrintPreview] = useState<null | { sheet: CharacterSheet; speed: number; title: string }>(null);
-  const [sharedNavItems, setSharedNavItems] = useState<SharedNavItem[]>(SHARED_NAV_FALLBACK);
   const [skillValidation, setSkillValidation] = useState<{
     valid: boolean;
     errors: string[];
@@ -393,24 +392,6 @@ export function useBuilderApp() {
     const matched = backgroundOptions.find((opt) => opt.name === normalized)?.name;
     if (matched && matched !== backgroundPick) setBackgroundPick(matched);
   }, [backgroundOptions, backgroundPick, sheet.background]);
-
-  useEffect(() => {
-    let active = true;
-    fetch(SHARED_NAV_SRC)
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("bad response"))))
-      .then((payload) => {
-        if (!active) return;
-        const items = Array.isArray(payload?.items) ? (payload.items as SharedNavItem[]) : null;
-        if (items?.length) setSharedNavItems(items);
-      })
-      .catch(() => {
-        if (!active) return;
-        setSharedNavItems(SHARED_NAV_FALLBACK);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   // A display name chosen anywhere (Settings, or when sharing asks for one) updates the user.
   useEffect(() => onDisplayNameChanged((displayName) => setUser((u) => (u ? { ...u, displayName } : u))), []);
@@ -1278,22 +1259,6 @@ export function useBuilderApp() {
   }, [page, sessionChecked, user]);
 
   const activeMenuPage = page === "view" ? "builder" : page;
-  const normalizeHost = (host: string) => host.toLowerCase().replace(/^www\./, "");
-  const normalizePath = (path: string) => {
-    const trimmed = path.replace(/\/+$/, "");
-    return trimmed || "/";
-  };
-  const isSharedNavActive = (item: SharedNavItem) => {
-    const currentHost = normalizeHost(window.location.hostname || "");
-    const currentPath = normalizePath(window.location.pathname || "/");
-    const currentHash = window.location.hash || "";
-    const hosts = (item.hosts ?? []).map(normalizeHost);
-    if (hosts.length && !hosts.includes(currentHost)) return false;
-    if (item.id === "builder" && hosts.includes(currentHost)) return true;
-    if (item.path && normalizePath(item.path) !== currentPath) return false;
-    if (item.hash) return item.hash === currentHash;
-    return Boolean(hosts.length && hosts.includes(currentHost));
-  };
   /** No skill points left (per the rules API's last check), so ranks can't go up. */
   const outOfSkillPoints = typeof skillValidation?.remaining === "number" && skillValidation.remaining <= 0;
   /** Steps with problems to fix, shown as a badge on the step tab. */
@@ -1685,11 +1650,9 @@ export function useBuilderApp() {
     validationErrors,
     handleCloudSave,
     conflictSheet,
-    sharedNavItems,
     setConflictSheet,
     lastCloudSavedId,
     setBaselineSheetJson,
-    isSharedNavActive,
     setStep,
     setSheet,
     importError,

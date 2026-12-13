@@ -281,7 +281,7 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
         subtitle={config.subtitle}
         actions={<button type="button" onClick={() => startNew()}>{config.newLabel ?? "+ New homebrew"}</button>}
       />
-      <section className="card cut-corner-padded gear-catalog">
+      <section data-aos="fade-up" className="card cut-corner-padded gear-catalog">
         {kinds.length > 1 ? (
           <>
         <nav className="gear-kind-tabs" aria-label="Kinds of gear">

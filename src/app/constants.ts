@@ -37,31 +37,9 @@ export const CHARACTER_VISIBILITY_PREFS_KEY = "ws_character_visibility_preferenc
 
 export const CHARACTER_GROUPS_KEY = "ws_character_groups_v1";
 
-export const SHARED_NAV_SRC = "https://whisperspace.com/nav/main-menu.v1.json";
-
-export const SHARED_NAV_FALLBACK: SharedNavItem[] = [
-  { id: "home", label: "Home", href: "https://whisperspace.com/#home" },
-  { id: "about", label: "About", href: "https://whisperspace.com/#about" },
-  { id: "rules", label: "Rules", href: "https://whisperspace.com/#system" },
-  { id: "archetypes", label: "Archetypes", href: "https://whisperspace.com/#archetypes" },
-  { id: "faq", label: "FAQ", href: "https://whisperspace.com/#faq" },
-  { id: "builder", label: "Builder", href: "https://builder.whisperspace.com/", hosts: ["builder.whisperspace.com"] },
-  { id: "contact", label: "Get In Touch", href: "https://whisperspace.com/#contact", cta: true },
-];
-
 export type SaveTarget = "cloud" | "local";
 
 export type AppPage = "builder" | "view" | "characters" | "settings" | "bestiary" | "gear" | "feats" | "pregens" | "encounters" | "modules" | "moderation" | "connect" | "owlbear";
-
-export type SharedNavItem = {
-  id: string;
-  label: string;
-  href: string;
-  hosts?: string[];
-  path?: string;
-  hash?: string;
-  cta?: boolean;
-};
 
 export type SortDirection = "asc" | "desc";
 

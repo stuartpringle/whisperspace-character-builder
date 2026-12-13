@@ -13,7 +13,7 @@ type Props = {
 
 export function PageHeader({ title, subtitle, actions, hero = false }: Props) {
   return (
-    <div className={`page-header${hero ? " hero" : ""}`}>
+    <div className={`page-header${hero ? " hero" : ""}`} data-aos="fade-up">
       <div className="page-header-text">
         <h1>{title}</h1>
         {subtitle ? <p className="page-header-subtitle">{subtitle}</p> : null}

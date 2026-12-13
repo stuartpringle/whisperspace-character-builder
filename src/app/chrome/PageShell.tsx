@@ -6,16 +6,19 @@ import { UnsavedPrompt } from "./UnsavedPrompt";
 import { PrintPreviewModal } from "./PrintPreviewModal";
 import type { BuilderApp } from "../useBuilderApp";
 
-/** Every page's frame: the site bar, the page, the footer, and the app-wide dialogs. */
+/** Every page's frame: the shared site header (full width), the page, the footer, and the
+ *  app-wide dialogs. */
 export function PageShell({ app, children }: { app: BuilderApp; children: ReactNode }) {
   return (
-    <div className="app">
+    <>
       <SiteHeader app={app} />
-      <main className="page-main">{children}</main>
-      <AppFooter app={app} />
-      <AuthDialog app={app} />
-      <UnsavedPrompt app={app} />
-      <PrintPreviewModal app={app} />
-    </div>
+      <div className="app">
+        <main className="page-main">{children}</main>
+        <AppFooter app={app} />
+        <AuthDialog app={app} />
+        <UnsavedPrompt app={app} />
+        <PrintPreviewModal app={app} />
+      </div>
+    </>
   );
 }

@@ -864,7 +864,7 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
   const bodies = [basics, competencies, attacksStep, specialsStep, imagesStep];
 
   return (
-    <section className="card cut-corner-padded npc-editor">
+    <section data-aos="fade-up" className="card cut-corner-padded npc-editor">
       <div className="npc-editor-head">
         <h2>{meta ? `Edit ${npc.name || "NPC"}` : "New NPC"}</h2>
         <div className="inline wrap">

@@ -1,15 +1,26 @@
-import type { MouseEvent } from "react";
-import { Menu, type MenuHeading, type MenuItem } from "../../ui/Menu";
-import { BESTIARY_PATH, ENCOUNTERS_PATH, FEATS_PATH, GEAR_PATH, MODERATION_PATH, MODULES_PATH, OWLBEAR_PATH, PREGENS_PATH } from "../paths";
+import type { DetailedHTMLProps, HTMLAttributes, MouseEvent } from "react";
+import { Menu, type MenuItem } from "../../ui/Menu";
+import { BESTIARY_PATH, ENCOUNTERS_PATH, FEATS_PATH, GEAR_PATH, MODERATION_PATH, MODULES_PATH, PREGENS_PATH } from "../paths";
 import type { BuilderApp } from "../useBuilderApp";
 
-// The site bar at the top of every page: the brand, the builder's sections, the main
-// whisperspace.com pages and the account. On phones it all folds into one menu.
+// The site header at the top of every page: the shared Whisperspace header (shared-ui's
+// <ws-header>, loaded in index.html), whose top row is the Whisperspace sites (with Play ▾ → In
+// Owlbear Rodeo, the builder's /owlbear page). Its second row is the builder's sections; the
+// account sits at its end. On phones the sites and sections fold into the header's menu.
+
+declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace
+  namespace JSX {
+    interface IntrinsicElements {
+      "ws-header": DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement> & { sticky?: string; site?: string };
+    }
+  }
+}
 
 const plainClick = (event: MouseEvent) => event.button === 0 && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
 
 export function SiteHeader({ app }: { app: BuilderApp }) {
-  const { user, navigate, activeMenuPage, sharedNavItems, handleLogout, setAuthDialogOpen, setAuthPostLoginAction } = app;
+  const { user, navigate, activeMenuPage, handleLogout, setAuthDialogOpen, setAuthPostLoginAction } = app;
 
   const sections = [
     { id: "builder", label: "Builder", href: "/" },
@@ -20,7 +31,6 @@ export function SiteHeader({ app }: { app: BuilderApp }) {
     { id: "gear", label: "Gear", href: GEAR_PATH },
     { id: "feats", label: "Feats", href: FEATS_PATH },
     { id: "pregens", label: "Pregens", href: PREGENS_PATH },
-    { id: "owlbear", label: "Play in Owlbear", href: OWLBEAR_PATH },
   ];
   const go = (href: string) => (event: MouseEvent) => {
     if (!plainClick(event)) return;
@@ -31,8 +41,7 @@ export function SiteHeader({ app }: { app: BuilderApp }) {
     setAuthPostLoginAction("none");
     setAuthDialogOpen(true);
   };
-  // whisperspace.com's own pages; the builder is this site, so it's left out.
-  const siteLinks: MenuItem[] = sharedNavItems.filter((item) => item.id !== "builder").map((item) => ({ label: item.label, href: item.href }));
+  const accountName = user ? user.displayName?.trim() || user.email : "";
   const accountItems: MenuItem[] = user
     ? [
         { label: "Settings", href: "/settings", current: activeMenuPage === "settings", onSelect: () => navigate("/settings") },
@@ -41,43 +50,35 @@ export function SiteHeader({ app }: { app: BuilderApp }) {
           : []),
         { label: "Log out", danger: true, onSelect: () => void handleLogout() },
       ]
-    : [{ label: "Log in / Sign up", onSelect: logIn }];
-  const phoneItems: Array<MenuItem | MenuHeading> = [
-    ...sections.map((s) => ({ label: s.label, href: s.href, current: activeMenuPage === s.id, onSelect: () => navigate(s.href) })),
-    { heading: user ? `Account · ${user.email}` : "Account" },
-    ...accountItems,
-    { heading: "whisperspace.com" },
-    ...siteLinks,
-  ];
+    : [];
 
   return (
-    <header className="site-bar">
-      <a className="site-brand" href="https://whisperspace.com/" title="whisperspace.com">
-        Whisperspace
-      </a>
-      <nav className="site-sections" aria-label="Builder sections">
+    <ws-header sticky="" site="builder">
+      <nav slot="local" aria-label="Builder">
         {sections.map((s) => (
-          <a key={s.id} href={s.href} className="site-section" aria-current={activeMenuPage === s.id ? "page" : undefined} onClick={go(s.href)}>
+          <a key={s.id} href={s.href} aria-current={activeMenuPage === s.id ? "page" : undefined} onClick={go(s.href)}>
             {s.label}
           </a>
         ))}
       </nav>
-      <div className="site-bar-end">
-        <Menu label="whisperspace.com ▾" buttonClassName="ghost site-bar-button" align="end" items={siteLinks} />
+      <div slot="actions" className="site-account">
         {user ? (
           <Menu
-            label="Account ▾"
-            buttonClassName={`ghost site-bar-button${activeMenuPage === "settings" ? " current" : ""}`}
+            label={
+              <>
+                <span className="site-avatar" aria-hidden="true">{accountName.slice(0, 1).toUpperCase()}</span>
+                <span className="site-account-name">{accountName}</span> ▾
+              </>
+            }
+            ariaLabel={`Account: ${accountName}`}
+            buttonClassName={`ws-btn site-account-button${activeMenuPage === "settings" || activeMenuPage === "moderation" ? " current" : ""}`}
             align="end"
             items={[{ heading: user.email }, ...accountItems]}
           />
         ) : (
-          <button type="button" className="ghost site-bar-button" onClick={logIn}>Log in</button>
+          <button type="button" className="ws-btn site-account-button" onClick={logIn}>Log in</button>
         )}
       </div>
-      <div className="site-bar-phone">
-        <Menu label="☰" ariaLabel="Menu" buttonClassName="ghost site-bar-button" align="end" items={phoneItems} />
-      </div>
-    </header>
+    </ws-header>
   );
 }

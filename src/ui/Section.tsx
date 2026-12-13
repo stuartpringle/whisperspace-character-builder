@@ -13,7 +13,7 @@ type Props = {
 
 export function Section({ title, description, actions, children, className }: Props) {
   return (
-    <section className={`card cut-corner-padded section${className ? ` ${className}` : ""}`}>
+    <section data-aos="fade-up" className={`card cut-corner-padded section${className ? ` ${className}` : ""}`}>
       <div className="section-head">
         <div className="section-head-text">
           <h2>{title}</h2>

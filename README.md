@@ -44,7 +44,8 @@ The dev server proxies `/character-api` to the live API (`vite.config.ts`, with 
 - `src/app/chrome/`: shared page parts used by several pages (`AppHeader`, `AccountMenu`, `AppFooter`, `AuthDialog`, `UnsavedPrompt`, `PrintPreviewModal`, `SkillRow`, `SkillPips`, `SkillIcon`).
 - `src/app/pages/`: `BuilderPage` (header, step tabs), `CharactersPage`, `ViewPage`, `SettingsPage`, `BestiaryRoute`.
 - `src/app/steps/`: one component per builder step (`OriginStep` … `ReviewStep`).
-- `src/app/constants.ts`: steps, pages, storage keys, shared nav, save-error messages.
+- `src/app/constants.ts`: steps, pages, storage keys, save-error messages.
+- `src/app/chrome/SiteHeader.tsx`: the shared Whisperspace header (`<ws-header>` from shared-ui, loaded in `index.html` with `?v=` = shared-ui's version): the sites row (Play ▾ → In Owlbear Rodeo is this builder's `/owlbear`), the builder's sections as its second row, and the account menu (name + initial) or Log in at its end. The theme (Inter/Antonio, colours, the star background) comes from shared-ui's `ws-theme.css`; page headers and main cards fade up (`data-aos`). Cards keep `corner-shape: bevel` (angled in Chromium, rounded elsewhere) rather than clip-path, which would cut off menus and pickers that open past a card's edge.
 - `src/model/`: character shape, skills and rank caps, nanomancy data, gear catalog types, labels, random names, rules tables.
 - `src/platform/`: character API (`characterApi.ts`) and derived stats (`derive.ts`).
 - `src/ui/`: shared components (`Modal`, `GameplayEffectEditor`, `leaveGuard`, `SaveBar` + `countChanges`, dice).
@@ -226,7 +227,7 @@ Modules (`/modules`, `src/modules/`): adventures and campaigns. A module is one 
 - [done] Drag-and-drop flicker reduction: live reordering on hover is now rate-limited and deduped per target index to avoid rapid jitter.
 - [done] Builder right-column account menu now includes `Save`, `Import`, and `Reset`; menu frame border was removed.
 - [done] Account label now shows full user email.
-- [done] Builder header now integrates shared Whisperspace nav JSON from `https://whisperspace.com/nav/main-menu.v1.json` with fallback data and active-link styling.
+- [done] Builder header is the shared `<ws-header>` (shared-ui, 2026-12-13); the older `main-menu.v1.json` nav fetch is gone.
 - [done] Derive calls are now de-duplicated by request signature and in-flight gated to avoid repeat calc polling / rate-limit loops.
 - [done] Derive trigger matrix now runs on: entering `Skills & Attributes` / `Review`, skill-rank changes, gameplay-effect field changes (weapons/items/armour/feats), and save actions.
 - [done] Added `429` handling with cooldown backoff (15s) plus visible debug error messaging to avoid repeated rate-limit hammering.
