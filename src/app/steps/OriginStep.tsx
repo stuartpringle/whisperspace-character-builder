@@ -39,8 +39,18 @@ export function OriginStep({ app }: { app: BuilderApp }) {
           </button>
         </div>
       </div>
-      {conceptIntro ? <p className="muted span-2">{conceptIntro}</p> : null}
-      {creditsIntro ? <p className="muted span-2">{creditsIntro}</p> : null}
+      {/* The two intros come with the rules data; until then their space is held, so the fields
+          below don't jump down when the text arrives. */}
+      {conceptIntro ? (
+        <p className="muted span-2">{conceptIntro}</p>
+      ) : rulesStatus === "loading" ? (
+        <p className="muted span-2 intro-placeholder intro-concept" aria-hidden="true" />
+      ) : null}
+      {creditsIntro ? (
+        <p className="muted span-2">{creditsIntro}</p>
+      ) : rulesStatus === "loading" ? (
+        <p className="muted span-2 intro-placeholder intro-credits" aria-hidden="true" />
+      ) : null}
       <div className="span-2">
         <label>Credits</label>
         <input aria-label="Credits"

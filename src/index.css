@@ -34,12 +34,8 @@ body {
     #050a1a;
 }
 
-#root {
-  min-height: 100vh;
-  min-height: 100dvh;
-}
-
-/* Header, page, shared footer: the footer sits at the bottom of the window on short pages. */
+/* Header, page, shared footer. The page fills at least the rest of the first screen, so the footer
+   starts below the fold and isn't pushed down (a layout shift) when the page's data arrives. */
 #root {
   min-height: 100vh;
   min-height: 100dvh;
@@ -50,6 +46,8 @@ body {
 #root > .app {
   flex: 1 0 auto;
   width: 100%;
+  min-height: calc(100vh - var(--ws-header-h, 72px));
+  min-height: calc(100dvh - var(--ws-header-h, 72px));
 }
 
 .app {
@@ -59,12 +57,15 @@ body {
   padding: 32px 24px 48px;
   display: grid;
   gap: 24px;
+  /* Rows keep their own height: the spare height of a short page goes below them, not into them. */
+  align-content: start;
 }
 
 .page-main {
   display: grid;
   gap: 24px;
   min-width: 0;
+  align-content: start;
 }
 
 /* The account button at the end of the shared header (chrome/SiteHeader.tsx). */
@@ -4173,4 +4174,18 @@ button.gear-catalog-name:hover {
 
 .save-bar-error {
   font-size: 0.9rem;
+}
+
+/* Origin step: room for the rules' two intro paragraphs while they load (about their height at
+   each width; 20px lines). */
+.intro-placeholder { margin: 16px 0; }
+.intro-concept { min-height: 80px; }
+.intro-credits { min-height: 40px; }
+@media (max-width: 700px) {
+  .intro-concept { min-height: 140px; }
+  .intro-credits { min-height: 60px; }
+}
+@media (max-width: 460px) {
+  .intro-concept { min-height: 220px; }
+  .intro-credits { min-height: 80px; }
 }
