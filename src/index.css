@@ -15,6 +15,11 @@ html {
   box-sizing: border-box;
 }
 
+/* Scrolling to something (a step, a gear entry) keeps it clear of the sticky shared header. */
+html {
+  scroll-padding-top: calc(var(--ws-header-h, 0px) + 12px);
+}
+
 /* whisperspace.com's star field (12 KB as AVIF), dimmed so text and panels stay readable. */
 body {
   margin: 0;
@@ -1226,7 +1231,8 @@ button:disabled {
     max(24px, env(safe-area-inset-right))
     max(24px, env(safe-area-inset-bottom))
     max(24px, env(safe-area-inset-left));
-  z-index: 40;
+  /* Above the shared sticky header (z-index 50). */
+  z-index: 100;
 }
 
 .modal-card {
@@ -1844,7 +1850,7 @@ label.stepper-select.npc-stepper {
 
 .npc-editor-preview {
   position: sticky;
-  top: 16px;
+  top: calc(var(--ws-header-h, 0px) + 16px);
   display: grid;
   gap: 12px;
 }
@@ -2384,7 +2390,7 @@ input.npc-card-check:checked,
 /* Skill budget stays in view while scrolling the skill list. */
 .skill-points-panel {
   position: sticky;
-  top: 8px;
+  top: calc(var(--ws-header-h, 0px) + 8px);
   z-index: 5;
   background: rgba(10, 20, 39, 0.96);
 }
@@ -2837,7 +2843,7 @@ button.npc-list-chip:hover {
 
 .bestiary-side {
   position: sticky;
-  top: 16px;
+  top: calc(var(--ws-header-h, 0px) + 16px);
   display: grid;
   gap: 4px;
 }
@@ -2992,7 +2998,7 @@ label.bestiary-picker {
 /* With a selection, the results line becomes the action bar and stays in view. */
 .bestiary-results.selecting {
   position: sticky;
-  top: 8px;
+  top: calc(var(--ws-header-h, 0px) + 8px);
   z-index: 5;
   border-color: rgba(122, 163, 234, 0.55);
   background: rgba(8, 16, 34, 0.97);

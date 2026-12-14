@@ -27,11 +27,14 @@ export function AuthDialog({ app }: { app: BuilderApp }) {
     authPassword,
     setAuthError,
     resetPassword,
+    loginReturnTo,
   } = app;
   return authDialogOpen ? (
         <Modal title="Log In / Sign Up" onClose={() => {
               setAuthDialogOpen(false);
               setAuthPostLoginAction("none");
+              // Came to log in for another Whisperspace site: closing goes back there.
+              if (loginReturnTo) window.location.assign(loginReturnTo);
             }}>
           {resetToken ? (
             <div className="stack">

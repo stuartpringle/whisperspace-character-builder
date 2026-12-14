@@ -20,6 +20,7 @@ import { clearDraft, loadDraft, loadDraftSaved, loadLocalSaves, rememberCloudRev
 import { sheetChanges, startFromDraft, type ResumeOffer } from "./draftResume";
 import { exportCharacterPdf, readCharacterFile } from "../storage/transfer";
 import { onDisplayNameChanged } from "../ui/displayName";
+import { readLoginRequest, withoutLoginRequest } from "./loginReturn";
 import { CHARACTER_API_URL, authenticate, fetchCharacter, getAuthSession, listCharacters, logout, requestPasswordReset, resetPassword as resetAccountPassword, type AuthUser } from "../platform/characterApi";
 import { buildDerivedCalcPayloads, deriveCharacterStats } from "../platform/derive";
 import { createMathRollProvider, ModularDiceRoller, type DiceRollRequest, type DiceRollResult } from "../ui/dice";
@@ -143,6 +144,8 @@ export function useBuilderApp() {
   const [resetToken, setResetToken] = useState<string>("");
   const [authDialogOpen, setAuthDialogOpen] = useState<boolean>(false);
   const [authPostLoginAction, setAuthPostLoginAction] = useState<"none" | "save">("none");
+  // Logging in for another Whisperspace site (loginReturn.ts): the page to go back to.
+  const [loginReturnTo, setLoginReturnTo] = useState<string | null>(null);
   const [creditsModalOpen, setCreditsModalOpen] = useState<boolean>(false);
   const [skillGroupsCollapsed, setSkillGroupsCollapsed] = useState<Record<string, boolean>>({
     "inherent-phys": false,
@@ -663,7 +666,9 @@ export function useBuilderApp() {
     window.requestAnimationFrame(() => {
       const card = stepCardRef.current;
       if (!card) return;
-      if (card.getBoundingClientRect().top < 0) card.scrollIntoView({ block: "start" });
+      // Its top is under the sticky shared header (or above the screen): bring it into view.
+      const headerBottom = document.querySelector("ws-header")?.getBoundingClientRect().bottom ?? 0;
+      if (card.getBoundingClientRect().top < headerBottom) card.scrollIntoView({ block: "start" });
       card.focus({ preventScroll: true });
     });
   };
@@ -1083,6 +1088,10 @@ export function useBuilderApp() {
         localStorage.setItem("ws_auth_session", JSON.stringify({ user: payload.user ?? null }));
         localStorage.setItem("ws_auth_session_at", String(Date.now()));
         setAuthDialogOpen(false);
+        if (loginReturnTo) {
+          window.location.assign(loginReturnTo);
+          return;
+        }
         if (postLoginAction === "save") {
           setSaveMenuOpen(true);
         } else if (settingsLandingPage === "characters" && page === "builder" && !isDirty && !sheet.name?.trim()) {
@@ -1247,6 +1256,27 @@ export function useBuilderApp() {
     clearDraft();
     setSaveStatus("signed out; unsaved cloud draft removed");
   }, [user, page, sheet.id]);
+
+  useEffect(() => {
+    if (!sessionChecked) return;
+    const request = readLoginRequest(window.location.search);
+    if (!request) return;
+    if (user && request.returnTo) {
+      window.location.replace(request.returnTo);
+      return;
+    }
+    // The request stays in the address while there's somewhere to go back to: "Continue with
+    // Google" returns to this address, signed in, and lands here again.
+    if (user || !request.returnTo) {
+      window.history.replaceState(window.history.state, "", `${window.location.pathname}${withoutLoginRequest(window.location.search)}${window.location.hash}`);
+    }
+    if (user) return;
+    setLoginReturnTo(request.returnTo);
+    setAuthPostLoginAction("none");
+    setAuthDialogOpen(true);
+    // Once, when the session is first known.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionChecked]);
 
   useEffect(() => {
     // Public pages: builder + character view.
@@ -1445,6 +1475,7 @@ export function useBuilderApp() {
     user,
     /** The session check at load has finished (user is null for "signed out", not "not known yet"). */
     sessionChecked,
+    loginReturnTo,
     isDirty,
     changeCount,
     discardChanges,
