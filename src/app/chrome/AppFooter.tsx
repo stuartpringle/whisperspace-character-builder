@@ -1,23 +1,20 @@
 import type { BuilderApp } from "../useBuilderApp";
 
-/** Site footer with rules version and cache note. */
+/** The shared Whisperspace footer (shared-ui <ws-footer>), with the builder's rules version and
+ *  cache note as its small print. */
 export function AppFooter({ app }: { app: BuilderApp }) {
-  const {
-    rulesVersion,
-    rulesFetchedAt,
-    rulesCacheNote,
-  } = app;
+  const { rulesVersion, rulesFetchedAt, rulesCacheNote } = app;
   return (
-    <footer className="footer">
-      <div className="footer-info">
-        {rulesCacheNote ? <span className="muted">{rulesCacheNote}</span> : null}
+    <ws-footer site="builder">
+      <div slot="meta" className="footer-info">
+        {rulesCacheNote ? <span>{rulesCacheNote}</span> : null}
         {rulesVersion || rulesFetchedAt ? (
-          <span className="muted">
+          <span>
             {rulesVersion ? `Rules version: ${rulesVersion}` : "Rules version: unknown"}
             {rulesFetchedAt ? ` · Cached: ${new Date(rulesFetchedAt).toLocaleString()}` : ""}
           </span>
         ) : null}
       </div>
-    </footer>
+    </ws-footer>
   );
 }

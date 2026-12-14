@@ -1,4 +1,4 @@
-import type { DetailedHTMLProps, HTMLAttributes, MouseEvent } from "react";
+import type { MouseEvent } from "react";
 import { Menu, type MenuItem } from "../../ui/Menu";
 import { BESTIARY_PATH, ENCOUNTERS_PATH, FEATS_PATH, GEAR_PATH, MODERATION_PATH, MODULES_PATH, PREGENS_PATH } from "../paths";
 import type { BuilderApp } from "../useBuilderApp";
@@ -7,15 +7,6 @@ import type { BuilderApp } from "../useBuilderApp";
 // <ws-header>, loaded in index.html), whose top row is the Whisperspace sites (with Play ▾ → In
 // Owlbear Rodeo, the builder's /owlbear page). Its second row is the builder's sections; the
 // account sits at its end. On phones the sites and sections fold into the header's menu.
-
-declare global {
-  // eslint-disable-next-line @typescript-eslint/no-namespace
-  namespace JSX {
-    interface IntrinsicElements {
-      "ws-header": DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement> & { sticky?: string; site?: string };
-    }
-  }
-}
 
 const plainClick = (event: MouseEvent) => event.button === 0 && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
 
