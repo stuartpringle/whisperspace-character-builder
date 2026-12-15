@@ -48,9 +48,8 @@ import {
 import { csrfToken, describeNpcError, withDisplayName, type PlatformClient } from "./client";
 import { canBeWhisperTouched, cleanNpc, isUntouchedIntegrationDraft, npcFingerprint, npcSavedFields } from "./draft";
 import { NpcStatBlock } from "./StatBlock";
-import { Menu } from "../ui/Menu";
 import { Stepper } from "../ui/Stepper";
-import { HouseStyleEditor, describeImageJob, useNpcAiImages } from "./AiImages";
+import { NpcImagePanel } from "./NpcImages";
 import { confirmLeave } from "../ui/leaveGuard";
 import { SaveBar } from "../ui/SaveBar";
 import { countChanges } from "../ui/countChanges";
@@ -198,45 +197,8 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
     setConflict(null);
   };
 
-  const [frameToken, setFrameToken] = useState(true);
-  const uploadImage = async (kind: "portrait" | "token", file: File | null | undefined) => {
-    if (!file || !meta) return;
-    setBusy(true);
-    setMessage(null);
-    const result = await client.uploadNpcImage(npc.id, kind, file, csrfToken(), { frame: kind !== "token" || frameToken });
-    setBusy(false);
-    if (!result.ok) {
-      setMessage({ kind: "error", text: describeNpcError(result) });
-      return;
-    }
-    // Keep unsaved edits; only take the new images and timestamp from the server.
-    setNpc((prev) => ({ ...prev, images: result.data.record.images, updatedAt: result.data.record.updatedAt }));
-    setMessage({ kind: "ok", text: `${kind === "portrait" ? "Portrait" : "Token"} uploaded.` });
-  };
-
-  // Admin-only AI images: take only the new images and timestamp, like an upload.
-  const ai = useNpcAiImages({
-    client,
-    npcId: meta ? npc.id : null,
-    enabled: isAdmin,
-    savedAt: meta ? savedFingerprint : "",
-    onImagesChanged: (record) => setNpc((prev) => ({ ...prev, images: record.images, updatedAt: record.updatedAt })),
-  });
-  const [aiPrompt, setAiPrompt] = useState<string | null>(null);
-  const draftPrompt = buildNpcImagePrompt(cleaned);
-  const promptText = aiPrompt ?? draftPrompt;
-
-  const removeImage = async (kind: "portrait" | "token") => {
-    if (!meta) return;
-    setBusy(true);
-    const result = await client.deleteNpcImage(npc.id, kind, csrfToken());
-    setBusy(false);
-    if (!result.ok) {
-      setMessage({ kind: "error", text: describeNpcError(result) });
-      return;
-    }
-    setNpc((prev) => ({ ...prev, images: result.data.record.images, updatedAt: result.data.record.updatedAt }));
-  };
+  // Images are saved as they're uploaded or drawn: take only the new images and timestamp, keeping unsaved edits.
+  const takeImages = (record: NpcRecordV1) => setNpc((prev) => ({ ...prev, images: record.images, updatedAt: record.updatedAt }));
 
   // While there are unsaved changes, leaving (Back, header links, Done, closing the tab) asks first: the save bar sees to it.
   const close = async () => {
@@ -778,84 +740,17 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
       {!meta ? (
         <p className="muted">Save the NPC first, then you can add a portrait and a token image.</p>
       ) : (
-        <>
-        <div className="npc-image-slots">
-          {(["portrait", "token"] as const).map((kind) => {
-            const status = isAdmin ? describeImageJob(ai.jobs[kind]) : null;
-            const has = Boolean(npc.images?.[kind]);
-            return (
-              <div key={kind} className={`npc-image-slot ${kind}`}>
-                <span className="npc-image-label">{kind === "portrait" ? "Portrait" : "Token"}</span>
-                {has ? (
-                  <img src={npc.images![kind]} alt={`${npc.name} ${kind}`} className={`npc-image-preview ${kind}`} />
-                ) : (
-                  <div className={`npc-image-empty ${kind}`}>None yet</div>
-                )}
-                <div className="inline npc-image-actions">
-                  <label className="ghost" title={kind === "portrait" ? "Up to 800px" : "Square, up to 512px"}>
-                    Upload…
-                    <input
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp,image/gif"
-                      disabled={busy}
-                      onChange={(e) => {
-                        void uploadImage(kind, e.target.files?.[0]);
-                        e.target.value = "";
-                      }}
-                    />
-                  </label>
-                  <Menu
-                    label="⋯"
-                    ariaLabel={`More for the ${kind}`}
-                    buttonClassName="ghost icon-button"
-                    align="end"
-                    items={[
-                      isAdmin && {
-                        label: ai.isPending(kind) ? "Generating…" : has ? "Regenerate with AI" : "Generate with AI",
-                        hint: promptText.trim() === "" ? "Write an AI image description first" : "From the description below",
-                        disabled: busy || ai.submitting !== null || ai.isPending(kind) || promptText.trim() === "",
-                        onSelect: () => void ai.generate(kind, promptText.trim()),
-                      },
-                      has && { label: "Remove", danger: true, disabled: busy, onSelect: () => void removeImage(kind) },
-                    ]}
-                  />
-                </div>
-                {kind === "token" && (
-                  <label className="npc-check">
-                    <input type="checkbox" checked={frameToken} onChange={(e) => setFrameToken(e.target.checked)} />
-                    Make uploads round with a border
-                  </label>
-                )}
-                {status && <p className={status.kind === "error" ? "npc-error" : status.kind === "ok" ? "npc-ok" : "muted"}>{status.text}</p>}
-              </div>
-            );
-          })}
-        </div>
-        {isAdmin && (
-          <div className="stack npc-ai-image">
-            <Field
-              label="AI image description"
-              hint={
-                `${aiPrompt === null ? "Drafted from the stat block; edit it before generating." : "Edited."} The art style, setting` +
-                (ai.factionLook ? `, the ${ai.factionLook} faction look` : "") +
-                " and framing are added for you" +
-                (dirty ? " (faction from the last save)." : ".")
-              }
-            >
-              <textarea value={promptText} maxLength={2000} onChange={(e) => setAiPrompt(e.target.value)} />
-            </Field>
-            {aiPrompt !== null && aiPrompt !== draftPrompt && (
-              <div className="inline wrap">
-                <button type="button" className="ghost" onClick={() => setAiPrompt(null)}>
-                  Redraft from the stat block
-                </button>
-              </div>
-            )}
-            {ai.error && <p className="npc-error">{ai.error}</p>}
-            <HouseStyleEditor client={client} />
-          </div>
-        )}
-        </>
+        <NpcImagePanel
+          client={client}
+          npc={npc}
+          draftPrompt={buildNpcImagePrompt(cleaned)}
+          isAdmin={isAdmin}
+          savedAt={savedFingerprint}
+          dirty={dirty}
+          disabled={busy}
+          onImagesChanged={takeImages}
+          showHouseStyle
+        />
       )}
       </div>
     </div>

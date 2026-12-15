@@ -100,7 +100,23 @@ export function useNpcAiImages({ client, npcId, enabled, savedAt, onImagesChange
     setJobs((prev) => ({ ...prev, [kind]: result.data.job }));
   };
 
-  return { jobs, factionLook, error, submitting, generate, isPending: (kind: NpcImageKind) => isPending(jobs[kind]) };
+  /** Draws whatever the NPC lacks: a portrait then a token from it, or the one picture missing. */
+  const generateMissing = async (prompt: string) => {
+    if (!npcId) return;
+    setSubmitting("portrait");
+    setError(null);
+    const result = await client.generateMissingNpcImages(npcId, prompt, csrfToken());
+    setSubmitting(null);
+    if (!result.ok) {
+      setError(generationError(result));
+      return;
+    }
+    const started = Object.fromEntries(result.data.jobs.map((job) => [job.kind, job]));
+    previous.current = { ...previous.current, ...started };
+    setJobs((prev) => ({ ...prev, ...started }));
+  };
+
+  return { jobs, factionLook, error, submitting, generate, generateMissing, isPending: (kind: NpcImageKind) => isPending(jobs[kind]) };
 }
 
 type FactionDraft = { name: string; aliases: string; notes: string };

@@ -217,6 +217,12 @@ export function AiGenerateDialog({ client, gear, onClose, onSaved, onOpen, lists
   } else {
     body = (
       <form className="stack" onSubmit={(e) => { e.preventDefault(); void submit(inputFromForm(form)); }}>
+        <div>
+          <label htmlFor="ai-description">What should it be? (optional)</label>
+          <textarea id="ai-description" rows={4} value={form.description} maxLength={2000} autoFocus
+            placeholder="Leave empty for a surprise. E.g. a dock gang that smuggles nanite cultures off Ceres Station."
+            onChange={(e) => patch({ description: e.target.value })} />
+        </div>
         <div className="grid two">
           <div>
             <label htmlFor="ai-type">Type</label>
@@ -228,9 +234,9 @@ export function AiGenerateDialog({ client, gear, onClose, onSaved, onOpen, lists
           <div>
             <label htmlFor="ai-naming">Names</label>
             <select id="ai-naming" value={form.naming} onChange={(e) => patch({ naming: e.target.value as NpcGenerateNaming })}>
-              <option value="auto">AI decides (generic grunts, named leaders)</option>
+              <option value="auto" title="Generic grunts, named leaders">AI decides</option>
               <option value="named">Named individuals</option>
-              <option value="generic">Generic (e.g. Claims Authority Thug)</option>
+              <option value="generic" title="E.g. Claims Authority Thug">Generic types</option>
             </select>
           </div>
           <div>
@@ -258,12 +264,6 @@ export function AiGenerateDialog({ client, gear, onClose, onSaved, onOpen, lists
               ? `One Tier ${form.tiers[0]} NPC (${NPC_TIER_RULES[form.tiers[0]].typical.toLowerCase()}).`
               : "No tier ticked: the AI picks one. Tick several for a family of variations."}
         </p>
-        <div>
-          <label htmlFor="ai-description">Description (optional)</label>
-          <textarea id="ai-description" rows={4} value={form.description} maxLength={2000}
-            placeholder="Leave empty for a surprise. E.g. a dock gang that smuggles nanite cultures off Ceres Station."
-            onChange={(e) => patch({ description: e.target.value })} />
-        </div>
         <label className="npc-check">
           <input type="checkbox" checked={form.allowQuestions} onChange={(e) => patch({ allowQuestions: e.target.checked })} />
           Ask me a few questions first (answering is optional)

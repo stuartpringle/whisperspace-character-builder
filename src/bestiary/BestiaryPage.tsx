@@ -14,8 +14,10 @@ import {
   NPC_TIERS,
   NPC_TYPES,
   NPC_TYPE_LABELS,
+  buildNpcImagePrompt,
   extractNpcRuleTables,
   type NpcEnvelope,
+  type NpcRecordV1,
   type NpcListScope,
   type NpcRuleTables,
   type NpcSummary,
@@ -27,6 +29,7 @@ import { CommunityListsView, listByline, toggleFollow } from "./CommunityLists";
 import { blankNpc } from "./draft";
 import { NpcEditor } from "./NpcEditor";
 import { NpcStatBlock } from "./StatBlock";
+import { NpcImagePanel } from "./NpcImages";
 import { AiGenerateDialog } from "./AiGenerate";
 import { ListFormDialog, ListPickerDialog } from "./NpcLists";
 import { ListHomebrew } from "./ListHomebrew";
@@ -248,8 +251,9 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
   const effectiveScope: NpcListScope =
     (scope === "mine" && !user) || (scope === "all" && !user?.isAdmin) ? "default" : scope;
 
-  const refreshList = useCallback(async () => {
-    setLoading(true);
+  /** quiet: a background re-check (images being drawn) that leaves the list on screen. */
+  const refreshList = useCallback(async (quiet = false) => {
+    if (!quiet) setLoading(true);
     const [result, mine] = await Promise.all([
       client.listNpcs(effectiveScope, activeListId ? { list: activeListId } : undefined),
       // Someone else's list: your own copies of its NPCs stand in for them ("my version").
@@ -273,6 +277,13 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
   useEffect(() => {
     if (route.kind === "list") void refreshList();
   }, [route.kind, refreshList, user?.id]);
+  // While AI pictures are being drawn, look again now and then so they appear without a reload.
+  const drawing = route.kind === "list" && items.some((i) => i.imagesPending);
+  useEffect(() => {
+    if (!drawing) return;
+    const timer = window.setInterval(() => void refreshList(true), 15000);
+    return () => window.clearInterval(timer);
+  }, [drawing, refreshList]);
   useEffect(() => {
     if (route.kind === "list" && activeListId && listFromUrl() !== activeListId) selectList(activeListId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -380,6 +391,10 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
     setCurrent(result.data);
     go(`${BESTIARY_PATH}/${encodeURIComponent(result.data.record.id)}/edit`);
   };
+
+  /** An image uploaded or drawn on the NPC's page: take only the new images and timestamp. */
+  const takeImages = (record: NpcRecordV1) =>
+    setCurrent((prev) => (prev && prev.record.id === record.id ? { ...prev, record: { ...prev.record, images: record.images, updatedAt: record.updatedAt } } : prev));
 
   /** Drops the "ai-draft" tag once someone has checked a generated NPC. */
   const markChecked = async (envelope: NpcEnvelope) => {
@@ -525,6 +540,19 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
             onClose={() => setPickerOpen(false)}
             onChanged={() => { void refreshNpcLists(); void refreshLists(); }}
           />
+        ) : null}
+        {current && current.meta.editable && user ? (
+          <details className="npc-view-images" open={!current.record.images?.portrait || !current.record.images?.token}>
+            <summary>Portrait and token</summary>
+            <NpcImagePanel
+              client={client}
+              npc={current.record}
+              draftPrompt={buildNpcImagePrompt(current.record)}
+              isAdmin={Boolean(user.isAdmin)}
+              savedAt={current.record.updatedAt}
+              onImagesChanged={takeImages}
+            />
+          </details>
         ) : null}
         {current ? <NpcStatBlock npc={current.record} gear={gear} /> : <p>{npcError || "Loading…"}</p>}
       </section>
@@ -850,7 +878,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
                     {item.images.token || item.images.portrait ? (
                       <img src={item.images.token || item.images.portrait} alt="" className="npc-card-image" />
                     ) : (
-                      <span className="npc-card-image placeholder" aria-hidden="true">{item.name.slice(0, 1).toUpperCase() || "?"}</span>
+                      <span className={`npc-card-image placeholder${item.imagesPending ? " drawing" : ""}`} aria-hidden="true">{item.name.slice(0, 1).toUpperCase() || "?"}</span>
                     )}
                     <span className="npc-card-text">
                       <strong>{item.name}</strong>
@@ -938,6 +966,7 @@ function CardChips({ item, familySize }: { item: NpcSummary; familySize: number 
   const chips = [
     owner && <span key="o" className="tag-chip" title={owner.title}>{owner.label}</span>,
     item.whisperTouched && <span key="w" className="tag-chip npc-whisper-chip">Whisper-Touched</span>,
+    item.imagesPending && <span key="d" className="tag-chip npc-drawing-chip" title="The AI is drawing its portrait and token">Drawing images…</span>,
     item.tags?.includes(NPC_AI_DRAFT_TAG) && <span key="a" className="tag-chip npc-ai-chip" title="AI-written; not yet checked">AI draft</span>,
     familySize > 1 && <span key="f" className="tag-chip" title="Generated together as tiers of one NPC">Family of {familySize}</span>,
     item.visibility === "public" && (item.uses ?? 0) > 0 && (

@@ -2022,11 +2022,19 @@ label.stepper-select.npc-stepper {
   color: #ecd9ff;
 }
 
+/* Boxes share the row but each is at least as wide as its value ("4L / 2M / 1H" stays on one line). */
 .npc-vitals {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin: 0;
+}
+.npc-vitals > div {
+  flex: 1 1 0;
+  min-width: max-content;
+}
+.npc-vitals dd {
+  white-space: nowrap;
 }
 
 .npc-vitals div {
@@ -2106,13 +2114,18 @@ label.stepper-select.npc-stepper {
   width: 100%;
   height: auto;
 }
+/* Full size: as big as the image itself, never past it, and always within the window. */
 .modal-card.npc-portrait-card {
-  width: min(900px, 100%);
+  width: fit-content;
+  max-width: 100%;
 }
 .npc-portrait-full {
   display: block;
-  width: 100%;
+  width: auto;
   height: auto;
+  max-width: 100%;
+  max-height: calc(100dvh - 170px);
+  margin-inline: auto;
   border-radius: 10px;
 }
 /* Wide enough: the portrait beside the text. */
@@ -2141,6 +2154,37 @@ label.stepper-select.npc-stepper {
   height: 64px;
   flex: none;
   object-fit: contain;
+}
+
+/* Phones: the name beside the token, the tier line underneath at full width. */
+@media (max-width: 520px) {
+  .npc-statblock-head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 12px;
+    row-gap: 4px;
+  }
+  .npc-statblock-head > div {
+    display: contents;
+  }
+  .npc-statblock-head h2 {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .npc-statblock-head .npc-subline {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+  .npc-statblock-token {
+    width: 48px;
+    height: 48px;
+  }
+  .npc-vitals {
+    gap: 6px;
+  }
+  .npc-vitals > div {
+    padding: 6px 8px;
+  }
 }
 
 .link-button {
@@ -2325,6 +2369,35 @@ input.npc-card-check:checked,
   font-size: 1.4rem;
   font-weight: 700;
   background: rgba(37, 99, 235, 0.3);
+}
+
+/* AI pictures on the way: the placeholder pulses until they arrive. */
+.npc-card-image.placeholder.drawing {
+  animation: npc-drawing 1.6s ease-in-out infinite;
+}
+@keyframes npc-drawing {
+  50% { background: rgba(37, 99, 235, 0.6); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .npc-card-image.placeholder.drawing { animation: none; }
+}
+.npc-drawing-chip {
+  border-color: rgba(96, 165, 250, 0.6);
+}
+
+/* The NPC's own page: portrait and token, folded away once both are there. */
+.npc-view-images {
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border: 1px solid rgba(96, 124, 180, 0.3);
+  border-radius: 10px;
+}
+.npc-view-images > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.npc-view-images[open] > summary {
+  margin-bottom: 12px;
 }
 
 .npc-card-text {
