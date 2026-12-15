@@ -3,18 +3,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { parseRulesTables, type BackgroundOption, type FeatOption, type MotivationOption } from "../model/rulesTables";
 import { type SkillsData } from "../model/skills";
 import { type ItemsData, type CyberwareData, type NarcoticsData, type HackingGearData, type WeaponsData, type ArmourData, type GearData, type SkillTooltips, type WeaponKeywordsData } from "../model/gearCatalog";
-import type { Dispatch, SetStateAction } from "react";
 import type { PlatformClient } from "@whisperspace/sdk/platform-client";
 
 /** Rules data from the Rules API (cached in localStorage): skills, tooltips, gear catalogs, background/motivation/feat tables and intro texts. */
-export function useRulesData(deps: {
-  platformClient: PlatformClient;
-  backgroundPick: string;
-  setBackgroundPick: Dispatch<SetStateAction<string>>;
-  setMotivationPick: Dispatch<SetStateAction<string>>;
-  motivationPick: string;
-}) {
-  const { platformClient, backgroundPick, setBackgroundPick, setMotivationPick, motivationPick } = deps;
+export function useRulesData(deps: { platformClient: PlatformClient }) {
+  const { platformClient } = deps;
   const [rulesVersion, setRulesVersion] = useState<string>("");
   const [rulesFetchedAt, setRulesFetchedAt] = useState<string>("");
   const [skillsData, setSkillsData] = useState<SkillsData | null>(null);
@@ -150,12 +143,6 @@ export function useRulesData(deps: {
         setBackgroundOptions(backgroundRows);
         setMotivationOptions(motivationRows);
         setFeatOptions(featRows);
-        if (!backgroundPick && backgroundRows.length) {
-          setBackgroundPick(backgroundRows[0].name);
-        }
-        if (!motivationPick && motivationRows.length) {
-          setMotivationPick(motivationRows[0].name);
-        }
         setRulesStatus("ready");
         setRulesCacheNote("");
       })

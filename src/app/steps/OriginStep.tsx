@@ -12,9 +12,7 @@ export function OriginStep({ app }: { app: BuilderApp }) {
     rulesStatus,
     rulesError,
     backgroundPick,
-    setBackgroundPick,
     motivationPick,
-    setMotivationPick,
     diceBusy,
     updateSheet,
     applyBackground,
@@ -51,24 +49,26 @@ export function OriginStep({ app }: { app: BuilderApp }) {
       ) : rulesStatus === "loading" ? (
         <p className="muted span-2 intro-placeholder intro-credits" aria-hidden="true" />
       ) : null}
+      {/* New characters start with credits already rolled; Reroll rolls 1d12 again. */}
       <div className="span-2">
-        <label>Credits</label>
-        <input aria-label="Credits"
-          type="number"
-          min={0}
-          value={sheet.credits ?? 0}
-          onChange={(e) =>
-            updateSheet({
-              ...sheet,
-              credits: Math.max(0, Number(e.target.value) || 0),
-            })
-          }
-        />
-      </div>
-      <div className="span-2 inline wrap">
-        <button className="ghost" onClick={() => void rollStartingCredits()} disabled={diceBusy}>
-          Generate Starting Money
-        </button>
+        <label htmlFor="origin-credits">Credits</label>
+        <div className="inline name-input-row">
+          <input id="origin-credits"
+            aria-label="Credits"
+            type="number"
+            min={0}
+            value={sheet.credits ?? 0}
+            onChange={(e) =>
+              updateSheet({
+                ...sheet,
+                credits: Math.max(0, Number(e.target.value) || 0),
+              })
+            }
+          />
+          <button className="ghost" onClick={() => void rollStartingCredits()} disabled={diceBusy}>
+            Reroll
+          </button>
+        </div>
       </div>
       <h3 className="span-2">Motivation</h3>
       <div className="span-2">
@@ -85,13 +85,12 @@ export function OriginStep({ app }: { app: BuilderApp }) {
             <label>Pick Motivation</label>
             <select aria-label="Pick Motivation"
               value={motivationPick}
-              onChange={(e) => {
-                const value = e.target.value;
-                setMotivationPick(value);
-                applyMotivation(value);
-              }}
+              onChange={(e) => applyMotivation(e.target.value)}
               disabled={rulesStatus !== "ready"}
             >
+              <option value="" disabled>
+                {(sheet.motivation ?? "").trim() ? "Custom (your own words)" : "Choose…"}
+              </option>
               {motivationOptions.map((opt) => (
                 <option key={opt.name} value={opt.name}>
                   {opt.name}
@@ -127,13 +126,12 @@ export function OriginStep({ app }: { app: BuilderApp }) {
             <label>Pick Background</label>
             <select aria-label="Pick Background"
               value={backgroundPick}
-              onChange={(e) => {
-                const value = e.target.value;
-                setBackgroundPick(value);
-                applyBackground(value);
-              }}
+              onChange={(e) => applyBackground(e.target.value)}
               disabled={rulesStatus !== "ready"}
             >
+              <option value="" disabled>
+                {(sheet.background ?? "").trim() ? "Custom (your own words)" : "Choose…"}
+              </option>
               {backgroundOptions.map((opt) => (
                 <option key={opt.name} value={opt.name}>
                   {opt.name}

@@ -187,3 +187,9 @@ export function updateTimestamp(sheet: CharacterSheet): CharacterSheet {
 
 /** Starting credits from a d12 roll (rules: d12 × 50 + 800). */
 export const startingCreditsFor = (d12: number) => d12 * 50 + 800;
+
+/** A character someone is starting now: blank, with starting credits already rolled (1d12 × 50 +
+ *  800; the Origin step can reroll). Not for reading saved characters: those keep their credits. */
+export function createNewCharacter(rng: () => number = Math.random): CharacterSheet {
+  return { ...createBlankCharacter(), credits: startingCreditsFor(Math.floor(rng() * 12) + 1) };
+}

@@ -14,7 +14,7 @@ import { type GameplayTargets } from "../ui/GameplayEffectEditor";
 import { featFromOption, type FeatOption } from "../model/rulesTables";
 import { createPlatformClient } from "@whisperspace/sdk/platform-client";
 import type { AttributeKey, BuilderStep, CharacterSheet } from "../model/character";
-import { createBlankCharacter, startingCreditsFor, updateTimestamp } from "../model/character";
+import { createNewCharacter, startingCreditsFor, updateTimestamp } from "../model/character";
 import { MAX_RANK_INHERENT, MAX_RANK_OFF_FOCUS, MAX_RANK_ON_FOCUS, type LearningFocus, type SkillEntry } from "../model/skills";
 import { clearDraft, loadDraft, loadDraftSaved, loadLocalSaves, rememberCloudRevision, saveDraft, saveDraftSaved } from "../storage/local";
 import { sheetChanges, startFromDraft, type ResumeOffer } from "./draftResume";
@@ -76,7 +76,7 @@ export function useBuilderApp() {
       }),
     [apiBase, calcBase, rulesBase]
   );
-  const [start] = useState(() => startFromDraft(loadDraft(), loadDraftSaved(), createBlankCharacter));
+  const [start] = useState(() => startFromDraft(loadDraft(), loadDraftSaved(), createNewCharacter));
   const [sheet, setSheet] = useState<CharacterSheet>(start.sheet);
   /** Unsaved changes found on load, waiting for "pick up where you left off?" (app/draftResume.ts). */
   const [resumeOffer, setResumeOffer] = useState<ResumeOffer | null>(start.offer);
@@ -96,8 +96,6 @@ export function useBuilderApp() {
   const [derivedReady, setDerivedReady] = useState(false);
   const [openSkillInfoId, setOpenSkillInfoId] = useState<string | null>(null);
   const [featPick, setFeatPick] = useState("");
-  const [backgroundPick, setBackgroundPick] = useState<string>("");
-  const [motivationPick, setMotivationPick] = useState<string>("");
   const {
     archetypeIntro,
     backgroundOptions,
@@ -121,13 +119,7 @@ export function useBuilderApp() {
     skillsData,
     skillsError,
     skillsStatus,
-  } = useRulesData({
-    platformClient,
-    backgroundPick,
-    setBackgroundPick,
-    setMotivationPick,
-    motivationPick,
-  });
+  } = useRulesData({ platformClient });
   const [skillPointsAdjustAmount, setSkillPointsAdjustAmount] = useState<number>(0);
   const [skillPointsModalOpen, setSkillPointsModalOpen] = useState<boolean>(false);
   const [skillPointsAdjustError, setSkillPointsAdjustError] = useState<string>("");
@@ -376,25 +368,20 @@ export function useBuilderApp() {
     }
   }, [baselineSheetJson]);
 
-  useEffect(() => {
-    if (!motivationOptions.length) return;
+  // What the Origin step's pickers show: the rules entry the character's own text is (a rolled
+  // double motivation is "First + Second"; a background is "Name — description"), or "" when
+  // it's empty or the player's own words.
+  const motivationPick = useMemo(() => {
     const current = (sheet.motivation ?? "").trim();
-    if (!current) return;
-    const exact = motivationOptions.find((opt) => opt.name === current)?.name;
-    const firstPart = current.split(" + ")[0]?.trim();
-    const partial = motivationOptions.find((opt) => opt.name === firstPart)?.name;
-    const matched = exact ?? partial;
-    if (matched && matched !== motivationPick) setMotivationPick(matched);
-  }, [motivationOptions, motivationPick, sheet.motivation]);
-
-  useEffect(() => {
-    if (!backgroundOptions.length) return;
-    const current = (sheet.background ?? "").trim();
-    if (!current) return;
-    const normalized = current.split(" — ")[0]?.trim();
-    const matched = backgroundOptions.find((opt) => opt.name === normalized)?.name;
-    if (matched && matched !== backgroundPick) setBackgroundPick(matched);
-  }, [backgroundOptions, backgroundPick, sheet.background]);
+    if (!current) return "";
+    const first = current.split(" + ")[0]?.trim();
+    return motivationOptions.find((opt) => opt.name === current || opt.name === first)?.name ?? "";
+  }, [motivationOptions, sheet.motivation]);
+  const backgroundPick = useMemo(() => {
+    const current = (sheet.background ?? "").trim().split(" — ")[0]?.trim();
+    if (!current) return "";
+    return backgroundOptions.find((opt) => opt.name === current)?.name ?? "";
+  }, [backgroundOptions, sheet.background]);
 
   // A display name chosen anywhere (Settings, or when sharing asks for one) updates the user.
   useEffect(() => onDisplayNameChanged((displayName) => setUser((u) => (u ? { ...u, displayName } : u))), []);
@@ -864,9 +851,7 @@ export function useBuilderApp() {
     });
     if (!outcome) return;
     const index = ((outcome.rolls[0] ?? 1) - 1) % backgroundOptions.length;
-    const entry = backgroundOptions[index];
-    setBackgroundPick(entry.name);
-    applyBackground(entry.name);
+    applyBackground(backgroundOptions[index].name);
   };
 
   const applyMotivation = (name: string) => {
@@ -902,7 +887,6 @@ export function useBuilderApp() {
       }
     }
 
-    setMotivationPick(result);
     updateSheet((prev) => ({ ...prev, motivation: result }));
   };
 
@@ -969,7 +953,7 @@ export function useBuilderApp() {
       return;
     }
     if (action.type === "add") {
-      const blank = createBlankCharacter();
+      const blank = createNewCharacter();
       setSheet(blank);
       setBaselineSheetJson(JSON.stringify(blank));
       setStep("origin");
@@ -1249,7 +1233,7 @@ export function useBuilderApp() {
       return;
     }
 
-    const blank = createBlankCharacter();
+    const blank = createNewCharacter();
     setSheet(blank);
     setBaselineSheetJson(JSON.stringify(blank));
     setStep("origin");
@@ -1461,9 +1445,7 @@ export function useBuilderApp() {
     rulesStatus,
     rulesError,
     backgroundPick,
-    setBackgroundPick,
     motivationPick,
-    setMotivationPick,
     skillPointsAdjustAmount,
     setSkillPointsAdjustAmount,
     skillPointsModalOpen,
