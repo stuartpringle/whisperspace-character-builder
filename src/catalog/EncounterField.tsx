@@ -25,6 +25,8 @@ export function EncounterField({
   // NPCs in your lists and lists you follow (others' public NPCs among them), by list.
   const [listed, setListed] = useState<Array<{ id: string; name: string; npcs: NpcSummary[] }>>([]);
   const [picking, setPicking] = useState("");
+  /** Narrows the Add list by name (bestiaries get long). */
+  const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -93,6 +95,12 @@ export function EncounterField({
 
   const setAmbush = (ambush: EncounterAmbush | undefined) => onChange({ ...value, ambush });
   const option = (n: NpcSummary) => <option key={n.id} value={n.id}>{n.name} (Tier {n.tier})</option>;
+  const needle = search.trim().toLowerCase();
+  const matching = (list: NpcSummary[]) => (needle ? list.filter((n) => n.name.toLowerCase().includes(needle)) : list);
+  const shownMine = matching(mine);
+  const shownOfficial = matching(official);
+  const shownListed = listed.map((l) => ({ ...l, npcs: matching(l.npcs) })).filter((l) => l.npcs.length);
+  const shownCount = shownMine.length + shownOfficial.length + shownListed.reduce((sum, l) => sum + l.npcs.length, 0);
 
   return (
     <div className="encounter-field">
@@ -132,12 +140,15 @@ export function EncounterField({
       ) : (
         <p className="muted">No NPCs yet.</p>
       )}
-      <select aria-label="Add an NPC" value={picking} disabled={!npcs || value.groups.length >= ENCOUNTER_MAX_GROUPS} onChange={(e) => void add(e.target.value)}>
-        <option value="">{npcs ? "+ Add an NPC…" : "Loading NPCs…"}</option>
-        {mine.length ? <optgroup label="Your NPCs">{mine.map(option)}</optgroup> : null}
-        {official.length ? <optgroup label="Official">{official.map(option)}</optgroup> : null}
-        {listed.map((l) => <optgroup key={l.name} label={`List: ${l.name}`}>{l.npcs.map(option)}</optgroup>)}
-      </select>
+      <div className="inline wrap">
+        <input type="search" aria-label="Find an NPC to add" placeholder="Find an NPC…" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <select aria-label="Add an NPC" value={picking} disabled={!npcs || value.groups.length >= ENCOUNTER_MAX_GROUPS} onChange={(e) => void add(e.target.value)}>
+          <option value="">{!npcs ? "Loading NPCs…" : needle ? (shownCount ? `+ Add one of ${shownCount} matching…` : "No NPCs match") : "+ Add an NPC…"}</option>
+          {shownMine.length ? <optgroup label="Your NPCs">{shownMine.map(option)}</optgroup> : null}
+          {shownOfficial.length ? <optgroup label="Official">{shownOfficial.map(option)}</optgroup> : null}
+          {shownListed.map((l) => <optgroup key={l.id} label={`List: ${l.name}`}>{l.npcs.map(option)}</optgroup>)}
+        </select>
+      </div>
       <small className="muted">Hidden NPCs start invisible to players (lying in wait); they still join the fight. Reveal them in Owlbear when they show themselves.</small>
       {error ? <p className="error">{error}</p> : null}
 

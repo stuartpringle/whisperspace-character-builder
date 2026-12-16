@@ -1,3 +1,4 @@
+import { copyName } from "../ui/copyName";
 import { Fragment, useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { PageShell } from "../app/chrome/PageShell";
 import type { BuilderApp } from "../app/useBuilderApp";
@@ -212,6 +213,19 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
     homebrew.remove(item.id);
     go({ kind: kind.id, id: null }, true);
   };
+  /** Your own entry, again: private, and a new entry (not "your version" of it, as a copy would be). */
+  const duplicate = async (item: HomebrewItem) => {
+    const result = await platformClient.createHomebrew(
+      { kind: item.kind, entry: { ...item.entry, name: copyName(item.name) }, description: item.description ?? null, visibility: "private" },
+      csrfToken()
+    );
+    if (!result.ok) {
+      await alertDialog({ title: "Couldn't duplicate it", message: describeHomebrewError(result) });
+      return;
+    }
+    homebrew.upsert(result.data.item);
+    go({ kind: kind.id, id: homebrewCatalogId(result.data.item) }, true);
+  };
   const copy = async (item: HomebrewItem) => {
     if (!requireLogin()) return;
     // From a module you follow: the entry as your version of the module has it. The module it was
@@ -244,6 +258,7 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
         <>
           <button type="button" className="ghost" onClick={() => setEditor({ kinds: [item.kind], existing: item })}>Edit</button>
           {addToList(item)}
+          {item.owned && !item.versionOf ? <button type="button" className="ghost" onClick={() => void duplicate(item)}>Duplicate</button> : null}
           <button type="button" className="ghost danger" onClick={() => void remove(item)}>{item.versionOf ? "Discard my version" : "Delete"}</button>
         </>
       );

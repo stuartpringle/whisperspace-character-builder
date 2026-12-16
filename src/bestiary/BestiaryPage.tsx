@@ -1,3 +1,4 @@
+import { copyName } from "../ui/copyName";
 import { shareNpcList } from "./shareList";
 import { addToModuleSection } from "../modules/moduleMembers";
 import { clearLeaveGuard, confirmLeave } from "../ui/leaveGuard";
@@ -392,6 +393,17 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
     go(`${BESTIARY_PATH}/${encodeURIComponent(result.data.record.id)}/edit`);
   };
 
+  /** Your own NPC, again (private, a new record: not "your version" of it, as a copy would be). */
+  const duplicateNpc = async (envelope: NpcEnvelope) => {
+    const result = await client.createNpc(
+      { ...envelope.record, id: crypto.randomUUID(), name: copyName(envelope.record.name) },
+      { csrfToken: csrfToken(), visibility: "private" }
+    );
+    if (!result.ok) return alertDialog({ title: "Couldn't duplicate it", message: describeNpcError(result) });
+    setCurrent(result.data);
+    go(`${BESTIARY_PATH}/${encodeURIComponent(result.data.record.id)}/edit`);
+  };
+
   /** An image uploaded or drawn on the NPC's page: take only the new images and timestamp. */
   const takeImages = (record: NpcRecordV1) =>
     setCurrent((prev) => (prev && prev.record.id === record.id ? { ...prev, record: { ...prev.record, images: record.images, updatedAt: record.updatedAt } } : prev));
@@ -509,6 +521,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
                 items={[
                   user && { label: "Lists…", hint: "Add it to or remove it from your lists", onSelect: () => setPickerOpen(true) },
                   current.meta.editable && !current.meta.owned && user && { label: "Copy to my NPCs", onSelect: () => void copyNpc(current.record.id) },
+                  current.meta.owned && { label: "Duplicate", hint: "A private copy to change", onSelect: () => void duplicateNpc(current) },
                   current.meta.editable && { label: "Delete", danger: true, onSelect: () => void deleteNpc(current) },
                   ...moderationItems(current.meta.visibility === "public" && !current.meta.owned ? { client, type: "npc", id: current.record.id, name: current.record.name || "this NPC" } : null, user, () => void go(BESTIARY_PATH), onRequestLogin),
                 ]}
