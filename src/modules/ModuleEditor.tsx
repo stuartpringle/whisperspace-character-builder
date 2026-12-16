@@ -10,7 +10,7 @@ import { SaveBar } from "../ui/SaveBar";
 import { countChanges } from "../ui/countChanges";
 import { useDragReorder } from "../ui/useDragReorder";
 import { readCsrfCookie } from "../platform/characterApi";
-import { withDisplayName } from "../bestiary/client";
+import { describeNpcError, withDisplayName } from "../bestiary/client";
 import { shareNpcList } from "../bestiary/shareList";
 import { ImageField } from "../catalog/ImageField";
 import { HomebrewEditor } from "../catalog/HomebrewEditor";
@@ -29,6 +29,8 @@ const DRAG_TYPE = "application/x-ws-module-item";
  * latest version and publish. Changes (details, sections, name, what's in it) wait in the save bar
  * (N unsaved changes · Discard · Save changes); sharing and making content public are actions of their own.
  */
+const rangeBackwards = (from?: number, to?: number) => from !== undefined && to !== undefined && from > to;
+
 export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: NpcList; onChanged: () => Promise<void> | void }) {
   const { platformClient: client, navigate, homebrew } = app;
   const { members, loading, reload: reloadMembers } = useModuleMembers(client, list.id);
@@ -258,6 +260,25 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
     if ((s.items.length || s.notes) && !(await confirmDialog({ title: `Remove ${s.title}?`, message: `Its notes go${s.items.length ? `; its ${s.items.length} item(s) stay in the module, under "Not in a section"` : ""}.`, confirmLabel: "Remove section", danger: true }))) return;
     setDraft((d) => ({ ...d, sections: d.sections.filter((_, j) => j !== i) }));
   };
+  const [editingVersion, setEditingVersion] = useState<ModuleVersion | null>(null);
+  const withdraw = async (v: ModuleVersion) => {
+    const latest = versions.find((other) => other.id !== v.id);
+    const ok = await confirmDialog({
+      title: `Withdraw version ${v.label}?`,
+      message: `It's deleted for good. Anyone on it moves to version ${latest?.label ?? "the latest"}, and pictures only it used are removed.`,
+      confirmLabel: "Withdraw",
+      danger: true,
+    });
+    if (!ok) return;
+    const result = await client.withdrawModuleVersion(list.id, v.id, readCsrfCookie());
+    if (!result.ok) {
+      await alertDialog({ title: "Couldn't withdraw it", message: describeNpcError(result) });
+      return;
+    }
+    setVersions(result.data.items);
+    void refreshChanges();
+  };
+
   const unmake = async () => {
     if (!(await confirmDialog({ title: `Turn ${list.name} back into a plain list?`, message: "Its cover, blurb and sections go. Its NPCs and homebrew stay in the list. Followers see the list as it is now instead of a version (versions are kept and come back if you make it a module again).", confirmLabel: "Make it a plain list", danger: true }))) return;
     const result = await client.setListModule(list.id, null, readCsrfCookie());
@@ -379,12 +400,16 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
             <span>Blurb</span>
             <textarea rows={4} maxLength={4000} value={draft.blurb ?? ""} placeholder="What it's about, for GMs deciding whether to run it." onChange={(e) => set({ blurb: e.target.value || undefined })} />
           </label>
+          {/* Tiers are the enemies' (NPC tiers 0–5): characters have none. */}
           {(["tierMin", "tierMax", "playersMin", "playersMax"] as const).map((field) => (
             <label key={field} className="homebrew-field">
-              <span>{{ tierMin: "Tier from", tierMax: "Tier to", playersMin: "Players from", playersMax: "Players to" }[field]}</span>
-              <input type="number" min={1} max={field.startsWith("tier") ? 10 : 12} value={draft[field] ?? ""} onChange={(e) => set({ [field]: numberOrUndefined(e.target.value) })} />
+              <span>{{ tierMin: "Enemy tier from", tierMax: "Enemy tier to", playersMin: "Players from", playersMax: "Players to" }[field]}</span>
+              <input type="number" min={field.startsWith("tier") ? 0 : 1} max={field.startsWith("tier") ? 5 : 12} value={draft[field] ?? ""} onChange={(e) => set({ [field]: numberOrUndefined(e.target.value) })} />
             </label>
           ))}
+          {rangeBackwards(draft.tierMin, draft.tierMax) || rangeBackwards(draft.playersMin, draft.playersMax) ? (
+            <p className="muted homebrew-field wide">A &ldquo;from&rdquo; is above its &ldquo;to&rdquo;: they&apos;ll be swapped when you save.</p>
+          ) : null}
         </div>
       </Section>
 
@@ -393,7 +418,9 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
           <ul className="module-versions">
             {versions.map((v) => (
               <li key={v.id}>
-                <strong>{v.label}</strong> <small className="muted">{new Date(v.createdAt).toLocaleDateString()}</small>
+                <strong>{v.label}</strong> <small className="muted">{new Date(v.createdAt).toLocaleDateString()}</small>{" "}
+                <button type="button" className="ghost small" onClick={() => setEditingVersion(v)}>Edit…</button>{" "}
+                {versions.length > 1 ? <button type="button" className="ghost small danger" onClick={() => void withdraw(v)}>Withdraw…</button> : null}
                 {v.changelog ? <p>{v.changelog}</p> : null}
               </li>
             ))}
@@ -404,6 +431,19 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
         <p><button type="button" className="ghost danger" onClick={() => void unmake()}>Turn back into a plain list…</button></p>
       </Section>
 
+      {editingVersion ? (
+        <VersionDialog
+          version={editingVersion}
+          onClose={() => setEditingVersion(null)}
+          onSave={async (label, changelog) => {
+            const result = await client.updateModuleVersion(list.id, editingVersion.id, { label, changelog: changelog || null }, readCsrfCookie());
+            if (!result.ok) return describeNpcError(result);
+            setVersions(result.data.items);
+            setEditingVersion(null);
+            return null;
+          }}
+        />
+      ) : null}
       {adding !== null && draft.sections[adding] ? (
         <AddContentDialog
           client={client}
@@ -446,10 +486,10 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
                 : result.error === "module_too_large"
                   ? "This module is too large to publish (8 MB)."
                   : result.error === "too_many_versions"
-                    ? "This module has as many versions as it can hold."
+                    ? "This module has as many versions as it can hold (200): withdraw some old ones first."
                     : result.error === "rate_limited"
                       ? "That's a lot of publishing: wait a minute and try again."
-                      : "Couldn't publish it.";
+                      : describeNpcError(result);
             }
             setPublishing(false);
             await loadVersions();
@@ -461,6 +501,43 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
         />
       ) : null}
     </>
+  );
+}
+
+/** Relabel or reword a published version (its contents stay as they were). */
+function VersionDialog({ version, onClose, onSave }: { version: ModuleVersion; onClose: () => void; onSave: (label: string, changelog: string) => Promise<string | null> }) {
+  const [label, setLabel] = useState(version.label);
+  const [changelog, setChangelog] = useState(version.changelog ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <Modal title={`Version ${version.label}`} onClose={onClose} closeDisabled={busy}>
+      <form
+        className="homebrew-fields"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!label.trim()) return setError("A version needs a label.");
+          setBusy(true);
+          setError(await onSave(label.trim(), changelog.trim()));
+          setBusy(false);
+        }}
+      >
+        <label className="homebrew-field">
+          <span>Version</span>
+          <input value={label} maxLength={40} data-autofocus onChange={(e) => setLabel(e.target.value)} />
+        </label>
+        <label className="homebrew-field wide">
+          <span>What changed (for followers)</span>
+          <textarea rows={4} maxLength={4000} value={changelog} onChange={(e) => setChangelog(e.target.value)} />
+        </label>
+        <p className="muted wide">Only the label and notes change: what&apos;s in the version stays as it was published.</p>
+        {error ? <p className="error wide">{error}</p> : null}
+        <div className="inline wide">
+          <button type="submit" className="primary" disabled={busy}>{busy ? "Saving…" : "Save"}</button>
+          <button type="button" className="ghost" disabled={busy} onClick={onClose}>Cancel</button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
