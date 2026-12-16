@@ -1,3 +1,4 @@
+import { HomebrewBulkActions } from "./HomebrewBulkActions";
 import { copyName } from "../ui/copyName";
 import { Fragment, useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { PageShell } from "../app/chrome/PageShell";
@@ -128,9 +129,12 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
   const [sort, setSort] = useState<{ column: string; descending: boolean } | null>(null);
   /** Newest (shared or made) or most used (copied or put in lists) first; a column sort replaces it. */
   const [order, setOrder] = useState<"" | "new" | "popular">("");
+  /** Your own homebrew ticked for bulk actions (ids). */
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   useEffect(() => {
     setFilter("");
     setSort(null);
+    setSelected(new Set());
   }, [kind.id]);
 
   const shown = useMemo(() => {
@@ -161,6 +165,18 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
       return String(x).localeCompare(String(y)) * sign;
     });
   }, [rows, query, filter, source, sort, kind, order, itemById]);
+
+  /** Your own homebrew (not official) behind a row: what bulk actions may touch. */
+  const selectableItem = (row: CatalogRow): HomebrewItem | undefined => {
+    const item = row.homebrew ? itemById.get(row.homebrew.id) : undefined;
+    return item && item.owned && item.editable && item.visibility !== "official" ? item : undefined;
+  };
+  // Only what's shown counts, so a search or filter can't hide what an action touches.
+  const selectedItems = useMemo(
+    () => shown.map(selectableItem).filter((item): item is HomebrewItem => Boolean(item && selected.has(item.id))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [shown, selected, itemById]
+  );
 
   const open = route.id ? rows.find((row) => row.id === route.id) ?? null : null;
   useDocumentTitle(open ? `${open.name} · ${config.title}` : kinds.length === 1 ? config.title : `${kind.label} · ${config.title}`);
@@ -401,7 +417,32 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
                     : "Nothing matches that search."}
           </p>
         ) : (
-          <GearTable kind={kind} rows={shown} openId={route.id} sort={sort} onSort={sortBy} onToggle={toggle} markOfficial={config.markOfficial}>
+          <>
+          {selectedItems.length ? (
+            <div className="bestiary-results selecting catalog-bulk" role="region" aria-label="Selected homebrew">
+              <HomebrewBulkActions
+                client={platformClient}
+                selected={selectedItems}
+                onChanged={(updates) => {
+                  for (const u of updates) {
+                    if (u.item) homebrew.upsert(u.item);
+                    else homebrew.remove(u.id);
+                  }
+                }}
+                onClear={() => setSelected(new Set())}
+              />
+            </div>
+          ) : null}
+          <GearTable
+            kind={kind}
+            rows={shown}
+            openId={route.id}
+            sort={sort}
+            onSort={sortBy}
+            onToggle={toggle}
+            markOfficial={config.markOfficial}
+            selection={signedIn ? { selectable: (row) => Boolean(selectableItem(row)), selected, onSelect: (row, on) => setSelected((prev) => { const next = new Set(prev); if (on) next.add(row.homebrew!.id); else next.delete(row.homebrew!.id); return next; }) } : undefined}
+          >
             {(row) => (
               <GearDetail
                 row={row}
@@ -412,6 +453,7 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
               />
             )}
           </GearTable>
+          </>
         )}
         {route.id && status.ready && !open ? <p className="npc-error">That {kind.noun(1)} isn't in the rules, or isn't shared with you.</p> : null}
       </section>
@@ -438,9 +480,12 @@ function GearTable({
   onSort,
   onToggle,
   markOfficial,
+  selection,
   children,
 }: {
   kind: CatalogKind;
+  /** Tick boxes on the rows that can be (your own homebrew), for bulk actions; selected holds homebrew ids. */
+  selection?: { selectable: (row: CatalogRow) => boolean; selected: Set<string>; onSelect: (row: CatalogRow, on: boolean) => void };
   markOfficial?: boolean;
   rows: CatalogRow[];
   openId: string | null;
@@ -478,6 +523,9 @@ function GearTable({
             <Fragment key={row.id}>
               <tr id={`gear-${row.id}`} className={`gear-catalog-row${isOpen ? " open" : ""}${row.homebrew ? " homebrew" : ""}`}>
                 <th scope="row" data-label="Name">
+                  {selection?.selectable(row) ? (
+                    <input type="checkbox" className="catalog-select" aria-label={`Select ${row.name}`} checked={selection.selected.has(row.homebrew!.id)} onChange={(e) => selection.onSelect(row, e.target.checked)} />
+                  ) : null}
                   <button type="button" className="gear-catalog-name" aria-expanded={isOpen} onClick={() => onToggle(row)}>
                     <span aria-hidden="true" className="gear-catalog-caret">{isOpen ? "▾" : "▸"}</span>
                     <span>

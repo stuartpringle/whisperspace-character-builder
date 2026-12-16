@@ -241,17 +241,19 @@ export function BulkActions({ client, selected, isAdmin, lists, activeList, view
   );
 }
 
-/** Pick one of your lists, or make a new one, to add the selection to. */
-function BulkListDialog({
+/** Pick one of your lists, or make a new one, to add the selection to. what: "3 entries" (default "3 NPCs"). */
+export function BulkListDialog({
   client,
   lists,
   count,
+  what,
   onClose,
   onPick,
 }: {
   client: PlatformClient;
   lists: NpcList[];
   count: number;
+  what?: string;
   onClose: () => void;
   onPick: (list: NpcList) => void;
 }) {
@@ -269,7 +271,7 @@ function BulkListDialog({
   };
 
   return (
-    <Modal title={`Add ${plural(count, "NPC")} to a list`} onClose={onClose} cardClassName="dialog-card" titleAs="h3">
+    <Modal title={`Add ${what ?? plural(count, "NPC")} to a list`} onClose={onClose} cardClassName="dialog-card" titleAs="h3">
       <div className="stack">
         {lists.length ? (
           <ul className="npc-list-picker">

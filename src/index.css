@@ -4280,3 +4280,13 @@ button.gear-catalog-name:hover {
   line-clamp: 6;
   overflow: hidden;
 }
+/* Catalog bulk selection (catalog/HomebrewBulkActions.tsx): a tick box before your own entries' names. */
+.gear-catalog-table .catalog-select {
+  display: inline-block;
+  width: auto;
+  margin: 0 0.5rem 0 0;
+  vertical-align: middle;
+}
+.catalog-bulk {
+  margin-bottom: 0.75rem;
+}
