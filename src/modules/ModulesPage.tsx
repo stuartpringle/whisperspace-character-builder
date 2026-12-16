@@ -10,6 +10,7 @@ import { readCsrfCookie } from "../platform/characterApi";
 import { ModuleEditor } from "./ModuleEditor";
 import { ModuleView } from "./ModuleView";
 import { moduleFacts } from "./moduleMembers";
+import { FindModules } from "./FindModules";
 
 // /modules: adventures and campaigns. A module is one of your lists with a cover, blurb, sections
 // and published versions (rules-api modules.php). /modules/:id edits your own, or reads someone
@@ -92,7 +93,7 @@ export function ModulesPage({ app }: { app: BuilderApp }) {
       <PageHeader title="Modules" subtitle="Adventures and campaigns: everything a GM needs (NPCs, encounters, handouts, loot, pregens) in sections, published in versions players' tables can stay on." />
       {!user ? (
         <Section title="Your modules">
-          <p className="muted">Log in to make modules and follow other people's. Browse public lists and modules from the Bestiary's <a href={`${BESTIARY_PATH}?browse=1`}>Find lists</a>.</p>
+          <p className="muted">Log in to make modules and follow other people's.</p>
         </Section>
       ) : (
         <>
@@ -115,10 +116,13 @@ export function ModulesPage({ app }: { app: BuilderApp }) {
             {error ? <p className="error">{error}</p> : null}
           </Section>
           <Section title="Modules you follow">
-            {following.some((l) => l.module) ? <div className="module-cards">{following.filter((l) => l.module).map((l) => card(l, l.author ? `By ${l.author}` : ""))}</div> : <p className="muted">None yet. Find modules in the Bestiary's <a href={`${BESTIARY_PATH}?browse=1`} onClick={link(`${BESTIARY_PATH}?browse=1`)}>Find lists</a>.</p>}
+            {following.some((l) => l.module) ? <div className="module-cards">{following.filter((l) => l.module).map((l) => card(l, l.author ? `By ${l.author}` : ""))}</div> : <p className="muted">None yet: find one below.</p>}
           </Section>
         </>
       )}
+      <Section title="Find modules" description="Everyone's shared modules. Open one to look it over, then follow it to use it.">
+        <FindModules client={client} card={(l) => card(l, l.author ? `By ${l.author}` : "")} />
+      </Section>
     </PageShell>
   );
 }
