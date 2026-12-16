@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { CharacterSheet } from "../model/character";
 import { loadLocalSaves, cloudRevision, rememberCloudRevision, saveDraft, saveLastSaved, saveLocalSaves } from "../storage/local";
 import { fetchCharacter, listCharacters, saveCharacter, type AuthUser } from "../platform/characterApi";
@@ -88,7 +88,24 @@ export function useSave(deps: {
    * Save to the account. `asNew`/`visibility` default to the Save options dialog's choices.
    * Stays on the page; the header then links to the character sheet.
    */
-  const handleCloudSave = async (opts?: {
+  const handleCloudSave = (opts?: { force?: boolean; asNew?: boolean; visibility?: "private" | "public" }): Promise<boolean> =>
+    oneSaveAtATime(() => cloudSave(opts));
+
+  /**
+   * A second Save while one is on its way (a double click) joins it instead of sending the same
+   * revision again, which the server would turn away as a conflict with the first.
+   */
+  const inFlight = useRef<Promise<boolean> | null>(null);
+  const oneSaveAtATime = (run: () => Promise<boolean>): Promise<boolean> => {
+    if (inFlight.current) return inFlight.current;
+    const p = run().finally(() => {
+      inFlight.current = null;
+    });
+    inFlight.current = p;
+    return p;
+  };
+
+  const cloudSave = async (opts?: {
     force?: boolean;
     asNew?: boolean;
     visibility?: "private" | "public";
@@ -192,10 +209,12 @@ export function useSave(deps: {
     }
     setSaveError("");
     setDeriveManualTick((tick) => tick + 1);
-    const known = Boolean(cloudRevision(sheet.id)) || (await checkCloudExists(sheet.id));
-    if (!known && !(await cloudCreateAllowed())) return;
-    const visibility = readCharacterVisibilityPreferences()[sheet.id] ?? settingsVisibilityDefault;
-    const ok = await handleCloudSave({ asNew: false, visibility });
+    const ok = await oneSaveAtATime(async () => {
+      const known = Boolean(cloudRevision(sheet.id)) || (await checkCloudExists(sheet.id));
+      if (!known && !(await cloudCreateAllowed())) return false;
+      const visibility = readCharacterVisibilityPreferences()[sheet.id] ?? settingsVisibilityDefault;
+      return cloudSave({ asNew: false, visibility });
+    });
     if (ok && continueWith) await applyEditorAction(continueWith);
   };
 

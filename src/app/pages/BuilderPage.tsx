@@ -179,6 +179,12 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
             <button className="primary" onClick={() => void navigate(`/character/${sheet.id}`)}>
               View character sheet
             </button>
+          ) : changeCount === 0 ? (
+            // Nothing unsaved, so no save bar, but not in the account either (logged out, or a
+            // character from this device): Save still has to be reachable at the end.
+            <button className="primary" onClick={() => void quickSave()}>
+              {user ? "Save to my account" : "Save…"}
+            </button>
           ) : null}
         </div>
       </section>

@@ -12,7 +12,7 @@ import { confirmLeave } from "../ui/leaveGuard";
 import { confirmDialog } from "../ui/dialogs";
 import { type GameplayTargets } from "../ui/GameplayEffectEditor";
 import { featFromOption, type FeatOption } from "../model/rulesTables";
-import { createPlatformClient } from "@whisperspace/sdk/platform-client";
+import { createPlatformClient, toPlatformClientHttpError } from "@whisperspace/sdk/platform-client";
 import type { AttributeKey, BuilderStep, CharacterSheet } from "../model/character";
 import { createNewCharacter, startingCreditsFor, updateTimestamp } from "../model/character";
 import { MAX_RANK_INHERENT, MAX_RANK_OFF_FOCUS, MAX_RANK_ON_FOCUS, type LearningFocus, type SkillEntry } from "../model/skills";
@@ -38,9 +38,10 @@ import { STEPS, STEP_KEY, STEP_PARAM, isBuilderStep, initialBuilderStep, CHARACT
 export function useBuilderApp() {
   const detectPage = (): AppPage => {
     const path = window.location.pathname;
-    if (path.startsWith("/character/")) return "view";
-    if (path.startsWith("/characters")) return "characters";
-    if (path.startsWith("/settings")) return "settings";
+    if (path === "/" || path === "" || path === "/index.html") return "builder";
+    if (/^\/character\/[^/]+$/.test(path)) return "view";
+    if (path === "/characters" || path === "/characters/") return "characters";
+    if (path === "/settings" || path === "/settings/") return "settings";
     if (path === "/bestiary" || path.startsWith("/bestiary/")) return "bestiary";
     if (path === "/gear" || path.startsWith("/gear/")) return "gear";
     if (path === "/feats" || path.startsWith("/feats/")) return "feats";
@@ -50,7 +51,7 @@ export function useBuilderApp() {
     if (path === "/moderation") return "moderation";
     if (path === "/connect") return "connect";
     if (path === "/owlbear") return "owlbear";
-    return "builder";
+    return "notFound";
   };
   const [page, setPage] = useState<AppPage>(() => detectPage());
   const rulesBase = useMemo(
@@ -1186,11 +1187,18 @@ export function useBuilderApp() {
 
   const handleViewLoad = async (id: string) => {
     if (!id) return;
+    setViewSheet(null);
+    setViewError("");
     try {
       const data = await fetchCharacter(id);
       setViewSheet(data);
-    } catch {
-      setViewError("Unable to load character.");
+    } catch (err) {
+      const status = toPlatformClientHttpError(err).status;
+      setViewError(
+        status === 404 || status === 403
+          ? "There's no character here you can see. It may have been deleted or made private, or the link may be wrong."
+          : "Couldn't load this character. Check your connection and try again."
+      );
     }
   };
 
@@ -1284,7 +1292,8 @@ export function useBuilderApp() {
     }
   }, [page, sessionChecked, user]);
 
-  const activeMenuPage = page === "view" ? "builder" : page;
+  // A character's sheet belongs under My Characters.
+  const activeMenuPage = page === "view" ? "characters" : page;
   /** No skill points left (per the rules API's last check), so ranks can't go up. */
   const outOfSkillPoints = typeof skillValidation?.remaining === "number" && skillValidation.remaining <= 0;
   /** Steps with problems to fix, shown as a badge on the step tab. */

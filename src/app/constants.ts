@@ -39,7 +39,7 @@ export const CHARACTER_GROUPS_KEY = "ws_character_groups_v1";
 
 export type SaveTarget = "cloud" | "local";
 
-export type AppPage = "builder" | "view" | "characters" | "settings" | "bestiary" | "gear" | "feats" | "pregens" | "encounters" | "modules" | "moderation" | "connect" | "owlbear";
+export type AppPage = "builder" | "view" | "characters" | "settings" | "bestiary" | "gear" | "feats" | "pregens" | "encounters" | "modules" | "moderation" | "connect" | "owlbear" | "notFound";
 
 export type SortDirection = "asc" | "desc";
 

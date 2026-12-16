@@ -63,7 +63,6 @@ export function ViewPage({ app }: { app: BuilderApp }) {
           ) : null
         }
       />
-      {viewError ? <p className="error">{viewError}</p> : null}
       <section data-aos="fade-up" className="card cut-corner-padded">
         {viewSheet ? (
           <div className="stack review-layout">
@@ -180,13 +179,11 @@ export function ViewPage({ app }: { app: BuilderApp }) {
                 </ul>
               </section>
 
+              {/* Only once learned, as in the builder (Nanomancy is hidden until the feat). */}
+              {hasNanomancyFeat(viewSheet) ? (
               <section className="review-card">
                 <h3>Nanomancy</h3>
                 <ul className="review-list">
-                  <li>
-                    <span>Feat</span>
-                    <strong>{hasNanomancyFeat(viewSheet) ? "Unlocked" : "Not learned"}</strong>
-                  </li>
                   <li>
                     <span>Primary Field</span>
                     <strong>
@@ -205,6 +202,7 @@ export function ViewPage({ app }: { app: BuilderApp }) {
                   </li>
                 </ul>
               </section>
+              ) : null}
             </div>
 
             {viewSheet.background ? (
@@ -221,8 +219,10 @@ export function ViewPage({ app }: { app: BuilderApp }) {
               </section>
             ) : null}
           </div>
+        ) : viewError ? (
+          <p className="error">{viewError}</p>
         ) : (
-          <p className="muted">Loading character...</p>
+          <p className="muted">Loading character…</p>
         )}
       </section>
       {viewExportOpen && viewSheet ? (
