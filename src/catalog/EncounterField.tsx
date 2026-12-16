@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { ENCOUNTER_MAX_COUNT, ENCOUNTER_MAX_GROUPS, type Encounter, type EncounterAmbush, type LootTable } from "@whisperspace/sdk";
+import { ENCOUNTER_MAX_COUNT, ENCOUNTER_MAX_GROUPS, NPC_TIERS, NPC_TIER_RULES, NPC_TYPES, NPC_TYPE_LABELS, type Encounter, type EncounterAmbush, type LootTable, type NpcTier, type NpcType } from "@whisperspace/sdk";
 import type { NpcSummary, PlatformClient } from "@whisperspace/sdk/platform-client";
+import { blankNpc } from "../bestiary/draft";
+import { csrfToken, describeNpcError } from "../bestiary/client";
+import { NAME_MAX_LENGTH } from "../app/constants";
 
 /** The structured part of an encounter: who's in it, its loot, its ambush preset. */
 export type EncounterParts = Pick<Encounter, "groups" | "loot" | "ambush">;
@@ -27,6 +30,8 @@ export function EncounterField({
   const [picking, setPicking] = useState("");
   /** Narrows the Add list by name (bestiaries get long). */
   const [search, setSearch] = useState("");
+  /** "+ New NPC": a quick one made here (name, type, tier), finished later in the Bestiary. */
+  const [quick, setQuick] = useState<{ name: string; type: NpcType; tier: NpcTier; busy: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -72,6 +77,23 @@ export function EncounterField({
     if (!r.ok) return setError("Couldn't load that NPC.");
     setError(null);
     onChange({ ...value, groups: [...value.groups, { npc: { id, record: r.data.record }, count: 1 }] });
+  };
+
+  const makeQuick = async () => {
+    if (!quick || !quick.name.trim()) return;
+    setQuick({ ...quick, busy: true });
+    const record = { ...blankNpc(quick.type), name: quick.name.trim(), tier: quick.tier };
+    const made = await client.createNpc(record, { csrfToken: csrfToken(), visibility: "private" });
+    if (!made.ok) {
+      setQuick({ ...quick, busy: false });
+      return setError(`Couldn't make the NPC: ${describeNpcError(made)}`);
+    }
+    setError(null);
+    setQuick(null);
+    const { record: r, meta } = made.data;
+    const summary: NpcSummary = { ...meta, id: r.id, name: r.name, tier: r.tier, type: r.type, whisperTouched: Boolean(r.whisperTouched), faction: r.faction ?? null, images: r.images ?? {}, tags: r.tags, updatedAt: r.updatedAt };
+    setNpcs((prev) => [...(prev ?? []), summary].sort((a, b) => a.name.localeCompare(b.name)));
+    onChange({ ...value, groups: [...value.groups, { npc: { id: made.data.record.id, record: made.data.record }, count: 1 }] });
   };
 
   // The table it carries: by the id it was taken from (older encounters: by name).
@@ -148,7 +170,28 @@ export function EncounterField({
           {shownOfficial.length ? <optgroup label="Official">{shownOfficial.map(option)}</optgroup> : null}
           {shownListed.map((l) => <optgroup key={l.id} label={`List: ${l.name}`}>{l.npcs.map(option)}</optgroup>)}
         </select>
+        {quick ? null : (
+          <button type="button" className="ghost" disabled={value.groups.length >= ENCOUNTER_MAX_GROUPS} onClick={() => setQuick({ name: "", type: "human", tier: 1, busy: false })}>
+            + New NPC…
+          </button>
+        )}
       </div>
+      {quick ? (
+        <div className="inline wrap encounter-quick-npc" role="group" aria-label="New NPC">
+          <input aria-label="New NPC name" placeholder="Name, e.g. Dock thug" maxLength={NAME_MAX_LENGTH} value={quick.name} autoFocus
+            onChange={(e) => setQuick({ ...quick, name: e.target.value })}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void makeQuick(); } }} />
+          <select aria-label="New NPC type" value={quick.type} onChange={(e) => setQuick({ ...quick, type: e.target.value as NpcType })}>
+            {NPC_TYPES.map((t) => <option key={t} value={t}>{NPC_TYPE_LABELS[t]}</option>)}
+          </select>
+          <select aria-label="New NPC tier" value={quick.tier} onChange={(e) => setQuick({ ...quick, tier: Number(e.target.value) as NpcTier })}>
+            {NPC_TIERS.map((t) => <option key={t} value={t} title={NPC_TIER_RULES[t].typical}>Tier {t}</option>)}
+          </select>
+          <button type="button" className="primary" disabled={quick.busy || !quick.name.trim()} onClick={() => void makeQuick()}>{quick.busy ? "Making…" : "Make and add"}</button>
+          <button type="button" className="ghost" disabled={quick.busy} onClick={() => setQuick(null)}>Cancel</button>
+          <small className="muted">Saved to your NPCs (private) with its tier&apos;s usual stats. Add Competencies, attacks and more in the Bestiary; then Refresh it here.</small>
+        </div>
+      ) : null}
       <small className="muted">Hidden NPCs start invisible to players (lying in wait); they still join the fight. Reveal them in Owlbear when they show themselves.</small>
       {error ? <p className="error">{error}</p> : null}
 
