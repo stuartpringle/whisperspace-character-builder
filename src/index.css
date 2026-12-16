@@ -4264,3 +4264,11 @@ button.gear-catalog-name:hover {
   .intro-concept { min-height: 220px; }
   .intro-credits { min-height: 80px; }
 }
+.connect-code-input {
+  display: block;
+  font-size: 1.5rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  max-width: 14ch;
+  margin-top: 0.25rem;
+}
