@@ -7,7 +7,7 @@ import { homebrewLabel, homebrewCatalogId, type HomebrewItem } from "../model/ho
 import { findKeywordText, type KeywordTable } from "../model/keywords";
 import { confirmDialog, alertDialog } from "../ui/dialogs";
 import { hideEntry, reportEntry } from "../ui/reportDialog";
-import { ListPickerDialog, type ListTarget } from "../bestiary/NpcLists";
+import { ListPickerDialog, inListsText, type ListTarget } from "../bestiary/NpcLists";
 import { parseGameplayEffect } from "../ui/GameplayEffectEditor";
 import { PageHeader } from "../ui/PageHeader";
 import { useDocumentTitle } from "../ui/useDocumentTitle";
@@ -196,7 +196,12 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
             confirmLabel: "Discard my version",
             danger: true,
           }
-        : { title: `Delete ${item.name}?`, message: "Characters that already have it keep their copy.", confirmLabel: "Delete", danger: true }
+        : {
+            title: `Delete ${item.name}?`,
+            message: `Characters that already have it keep their copy.${await inListsText(platformClient, { kind: "homebrew", id: item.id })}`,
+            confirmLabel: "Delete",
+            danger: true,
+          }
     );
     if (!ok) return;
     const result = await platformClient.deleteHomebrew(item.id, csrfToken());
@@ -209,8 +214,11 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
   };
   const copy = async (item: HomebrewItem) => {
     if (!requireLogin()) return;
-    // From a module you follow: the entry as your version of the module has it.
-    const result = await platformClient.copyHomebrew(item.id, csrfToken(), item.lists?.[0] ? { list: item.lists[0].id } : undefined);
+    // From a module you follow: the entry as your version of the module has it. The module it was
+    // opened from (?list=, the module page's links) wins over the first one that holds it.
+    const fromUrl = new URLSearchParams(window.location.search).get("list");
+    const list = item.lists?.find((l) => l.id === fromUrl) ?? item.lists?.[0];
+    const result = await platformClient.copyHomebrew(item.id, csrfToken(), list ? { list: list.id } : undefined);
     if (!result.ok) {
       await alertDialog({ title: "Couldn't copy it", message: describeHomebrewError(result) });
       return;

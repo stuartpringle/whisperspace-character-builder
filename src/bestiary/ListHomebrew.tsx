@@ -5,7 +5,7 @@ import { alertDialog } from "../ui/dialogs";
 import { csrfToken, describeNpcError, type PlatformClient } from "./client";
 
 // A list's homebrew (gear, feats, encounters, handouts, loot tables…), under its NPCs in the bestiary. Others see only the shared
-// entries; the owner can take entries out (they're added from the Gear and Feats pages).
+// entries; the owner can take entries out (they're added from the catalog pages and the module editor).
 
 
 export function ListHomebrew({

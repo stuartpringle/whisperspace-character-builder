@@ -89,7 +89,7 @@ export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId
       ) : null}
       {module?.cover ? <img className="module-cover" src={module.cover} alt="" /> : null}
       {module?.blurb ? <p className="module-blurb">{module.blurb}</p> : list.description ? <p className="module-blurb">{list.description}</p> : null}
-      {!list.following ? <p className="muted">Follow it to use its NPCs, encounters, handouts and loot in the builder and in Owlbear. You stay on the version you follow until you choose to update.</p> : null}
+      {!list.following ? <p className="muted">Open anything below to look it over. Follow it to use its NPCs, encounters, handouts and loot in the builder and in Owlbear. You stay on the version you follow until you choose to update.</p> : null}
 
       {(module?.sections ?? []).map((section) => (
         <Section key={section.id} title={section.title}>
@@ -99,7 +99,7 @@ export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId
               const m = byKey.get(memberKey(it));
               return m ? (
                 <li key={memberKey(it)} className="module-item">
-                  <span className="tag-chip">{m.kindLabel}</span> {m.href && list.following ? <a href={m.href}>{m.name}</a> : m.name}
+                  <span className="tag-chip">{m.kindLabel}</span> {m.href ? <a href={`${m.href}?list=${encodeURIComponent(listId)}`}>{m.name}</a> : m.name}
                 </li>
               ) : null;
             })}

@@ -20,6 +20,17 @@ export function listContentsText(list: { count: number; homebrewCount?: number }
   return [list.count || !homebrew ? plural(list.count, "NPC") : null, homebrew].filter(Boolean).join(" · ");
 }
 
+/**
+ * For a delete confirm: " It's also taken out of: Ashfall campaign, Dock Heist (module)." naming
+ * your lists and modules that hold it, or "" when none do (or they can't be checked).
+ */
+export async function inListsText(client: PlatformClient, target: Pick<ListTarget, "kind" | "id">): Promise<string> {
+  const result = await client.listNpcLists(target.kind === "npc" ? target.id : { homebrew: target.id });
+  if (!result.ok) return "";
+  const names = result.data.items.filter((l) => l.contains).map((l) => (l.module ? `${l.name} (module)` : l.name));
+  return names.length ? ` It's also taken out of: ${names.join(", ")}.` : "";
+}
+
 /** What a list picker adds: an NPC or a homebrew entry (gear or feat). */
 export type ListTarget = { kind: "npc" | "homebrew"; id: string; name: string };
 

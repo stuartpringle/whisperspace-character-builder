@@ -6,7 +6,7 @@ import { alertDialog, confirmDialog } from "../ui/dialogs";
 import { Menu } from "../ui/Menu";
 import { Modal } from "../ui/Modal";
 import { csrfToken, describeNpcError, type PlatformClient } from "./client";
-import { NPC_LIST_NAME_MAX } from "./NpcLists";
+import { NPC_LIST_NAME_MAX, listContentsText } from "./NpcLists";
 
 // The bestiary's bulk actions: what can be done to the selected NPCs. Each action only touches
 // the NPCs it applies to (you can delete your own, not official or community ones) and says
@@ -277,7 +277,7 @@ function BulkListDialog({
               <li key={list.id}>
                 <button type="button" className="ghost bulk-list-choice" onClick={() => onPick(list)}>
                   <span>{list.name}</span>
-                  <span className="muted">{plural(list.count, "NPC")}</span>
+                  <span className="muted">{listContentsText(list)}</span>
                 </button>
               </li>
             ))}

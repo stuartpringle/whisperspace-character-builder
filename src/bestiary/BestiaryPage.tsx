@@ -31,7 +31,7 @@ import { NpcEditor } from "./NpcEditor";
 import { NpcStatBlock } from "./StatBlock";
 import { NpcImagePanel } from "./NpcImages";
 import { AiGenerateDialog } from "./AiGenerate";
-import { ListFormDialog, ListPickerDialog } from "./NpcLists";
+import { ListFormDialog, ListPickerDialog, inListsText } from "./NpcLists";
 import { ListHomebrew } from "./ListHomebrew";
 import { BulkActions } from "./BulkActions";
 import { Menu } from "../ui/Menu";
@@ -413,7 +413,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
       danger: true,
     } : {
       title: `Delete "${envelope.record.name}"?`,
-      message: "This can't be undone.",
+      message: `This can't be undone.${await inListsText(client, { kind: "npc", id: envelope.record.id })}`,
       confirmLabel: "Delete",
       danger: true,
     });
@@ -668,13 +668,13 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
               </optgroup>
               {user ? (
                 <optgroup label="My lists">
-                  {lists.map((l) => <option key={l.id} value={`list:${l.id}`}>{l.name} ({l.count})</option>)}
+                  {lists.map((l) => <option key={l.id} value={`list:${l.id}`}>{l.name} ({l.count + (l.homebrewCount ?? 0)})</option>)}
                   <option value="new:">+ New list…</option>
                 </optgroup>
               ) : null}
               {following.length ? (
                 <optgroup label="Following">
-                  {following.map((l) => <option key={l.id} value={`list:${l.id}`}>{l.name} ({l.count})</option>)}
+                  {following.map((l) => <option key={l.id} value={`list:${l.id}`}>{l.name} ({l.count + (l.homebrewCount ?? 0)})</option>)}
                 </optgroup>
               ) : null}
               {otherList && !following.some((l) => l.id === otherList.id) ? (
