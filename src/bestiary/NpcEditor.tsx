@@ -53,6 +53,7 @@ import { NpcImagePanel } from "./NpcImages";
 import { confirmLeave } from "../ui/leaveGuard";
 import { SaveBar } from "../ui/SaveBar";
 import { countChanges } from "../ui/countChanges";
+import { NAME_MAX_LENGTH } from "../app/constants";
 
 const STEPS = ["Basics", "Competencies", "Attacks & Armour", "Specials & Tactics", "Images & Sharing"] as const;
 
@@ -220,7 +221,7 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
   const basics = (
     <div className="stack">
       <Field label="Name">
-        <input value={npc.name} onChange={(e) => patch({ name: e.target.value })} placeholder="Station Guard" />
+        <input value={npc.name} maxLength={NAME_MAX_LENGTH} onChange={(e) => patch({ name: e.target.value })} placeholder="Station Guard" />
       </Field>
       <div className="grid two">
         <Field label="Type">

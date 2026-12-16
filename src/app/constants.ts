@@ -97,7 +97,16 @@ export function describeCharacterSaveError(result: { error: string; status?: num
       const first = Array.isArray(result.details) ? result.details[0] : undefined;
       return `The server rejected this character${typeof first === "string" ? `: ${first}` : "."}`;
     }
+    case "rate_limited":
+      return "Too many saves in a short time. Wait a few minutes, then save again.";
+    case "character_limit": {
+      const message = (result.details as { message?: unknown } | undefined)?.message;
+      return typeof message === "string" ? message : "You have too many characters; delete some to make more.";
+    }
     default:
       return result.status ? `Save failed (${result.error}, HTTP ${result.status}).` : `Save failed (${result.error}).`;
   }
 }
+
+/** Longest character or NPC name the character API accepts (RECORD_NAME_MAX there). */
+export const NAME_MAX_LENGTH = 120;

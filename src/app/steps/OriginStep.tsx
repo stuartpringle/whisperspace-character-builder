@@ -1,5 +1,6 @@
 import { generateSciFiName } from "../../model/names";
 import type { BuilderApp } from "../useBuilderApp";
+import { NAME_MAX_LENGTH } from "../constants";
 
 /** Origin: name, background, motivation and starting credits. */
 export function OriginStep({ app }: { app: BuilderApp }) {
@@ -28,6 +29,7 @@ export function OriginStep({ app }: { app: BuilderApp }) {
         <div className="inline name-input-row">
           <input
             aria-label="Name"
+            maxLength={NAME_MAX_LENGTH}
             value={sheet.name}
             onChange={(e) => updateSheet({ ...sheet, name: e.target.value })}
             placeholder="Nyx"
