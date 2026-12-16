@@ -290,16 +290,20 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route.kind, activeListId]);
 
+  /** Newest or most used (copied, put in lists) first; "" keeps the list's own order. */
+  const [order, setOrder] = useState<"" | "new" | "popular">("");
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return groupFamilies(items).filter(
+    const key = (n: (typeof items)[number]) => (order === "new" ? Date.parse(n.createdAt ?? n.updatedAt) || 0 : n.uses ?? 0);
+    const ordered = order ? [...items].sort((a, b) => key(b) - key(a) || a.name.localeCompare(b.name)) : items;
+    return groupFamilies(ordered).filter(
       (item) =>
         (typeFilter === "all" || item.type === typeFilter) &&
         (tierFilter === "all" || item.tier === tierFilter) &&
         (!whisperOnly || item.whisperTouched) &&
         (!q || item.name.toLowerCase().includes(q) || (item.faction ?? "").toLowerCase().includes(q))
     );
-  }, [items, typeFilter, tierFilter, whisperOnly, search]);
+  }, [items, typeFilter, tierFilter, whisperOnly, search, order]);
 
   // ---- selection (bulk actions) ------------------------------------------------
   // Only NPCs that are shown count as selected, so a filter can't hide what an action touches.
@@ -801,6 +805,11 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
               <input type="checkbox" checked={whisperOnly} onChange={(e) => setWhisperOnly(e.target.checked)} />
               Whisper-Touched
             </label>
+            <select aria-label="Order" value={order} onChange={(e) => setOrder(e.target.value as "" | "new" | "popular")}>
+              <option value="">Usual order</option>
+              <option value="new">Newest first</option>
+              <option value="popular">Most used first</option>
+            </select>
           </div>
 
           <div className={`bestiary-results${selectedItems.length ? " selecting" : ""}`} role="region" aria-label={selectedItems.length ? "Selected NPCs" : "Results"}>

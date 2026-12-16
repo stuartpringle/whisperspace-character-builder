@@ -126,6 +126,8 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
   const [filter, setFilter] = useState("");
   const [source, setSource] = useState<Source>("");
   const [sort, setSort] = useState<{ column: string; descending: boolean } | null>(null);
+  /** Newest (shared or made) or most used (copied or put in lists) first; a column sort replaces it. */
+  const [order, setOrder] = useState<"" | "new" | "popular">("");
   useEffect(() => {
     setFilter("");
     setSort(null);
@@ -139,6 +141,15 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
         matchesSource(row, source) &&
         (!q || row.name.toLowerCase().includes(q) || row.searchText.toLowerCase().includes(q) || (row.homebrew?.author ?? "").toLowerCase().includes(q))
     );
+    if (order && !sort) {
+      // Rules entries (no homebrew) keep their place after homebrew, by name.
+      const key = (row: CatalogRow): number => {
+        const item = row.homebrew ? itemById.get(row.homebrew.id) : undefined;
+        if (!item) return -Infinity;
+        return order === "new" ? Date.parse(item.publishedAt ?? item.createdAt) || 0 : item.uses ?? 0;
+      };
+      return [...list].sort((a, b) => key(b) - key(a) || a.name.localeCompare(b.name));
+    }
     if (!sort) return list;
     const column = kind.columns.find((c) => c.id === sort.column);
     if (!column) return list;
@@ -149,7 +160,7 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
       if (typeof x === "number" && typeof y === "number") return (x - y) * sign;
       return String(x).localeCompare(String(y)) * sign;
     });
-  }, [rows, query, filter, source, sort, kind]);
+  }, [rows, query, filter, source, sort, kind, order, itemById]);
 
   const open = route.id ? rows.find((row) => row.id === route.id) ?? null : null;
   useDocumentTitle(open ? `${open.name} · ${config.title}` : kinds.length === 1 ? config.title : `${kind.label} · ${config.title}`);
@@ -357,6 +368,18 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
               {filterOptions.map((v) => <option key={v} value={v}>{v}</option>)}
             </select>
           ) : null}
+          <select
+            aria-label="Order"
+            value={sort ? "" : order}
+            onChange={(e) => {
+              setSort(null);
+              setOrder(e.target.value as "" | "new" | "popular");
+            }}
+          >
+            <option value="">{sort ? "Sorted by column" : "Usual order"}</option>
+            <option value="new">Newest first</option>
+            <option value="popular">Most used first</option>
+          </select>
           <span className="muted">{shown.length === rows.length ? `${rows.length} ${noun}` : `${shown.length} of ${rows.length}`}</span>
         </div>
         {communityError || homebrew.error ? <p className="muted">{communityError || homebrew.error}</p> : null}
