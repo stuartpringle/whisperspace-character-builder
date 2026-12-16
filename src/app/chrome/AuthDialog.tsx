@@ -1,4 +1,5 @@
 import { Modal } from "../../ui/Modal";
+import { PASSWORD_MIN_LENGTH } from "../../platform/characterApi";
 import type { BuilderApp } from "../useBuilderApp";
 
 /** Log in / sign up / password reset dialog. */
@@ -43,7 +44,8 @@ export function AuthDialog({ app }: { app: BuilderApp }) {
                 type="password"
                 value={resetPassword}
                 onChange={(e) => setResetPassword(e.target.value)}
-                placeholder="New password"
+                placeholder={`New password (${PASSWORD_MIN_LENGTH}+ characters)`}
+                autoComplete="new-password"
               />
               <button className="primary" onClick={handlePasswordReset} disabled={authLoading}>
                 Set New Password
@@ -88,7 +90,7 @@ export function AuthDialog({ app }: { app: BuilderApp }) {
                     void handleAuth();
                   }
                 }}
-                placeholder="Password"
+                placeholder={authMode === "login" ? "Password" : `Password (${PASSWORD_MIN_LENGTH}+ characters)`}
                 autoComplete={authMode === "login" ? "current-password" : "new-password"}
               />
               <button className="primary" onClick={handleAuth} disabled={authLoading}>

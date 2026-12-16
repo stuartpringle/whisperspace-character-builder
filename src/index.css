@@ -2668,7 +2668,8 @@ input.npc-card-check:checked,
 .npc-ai-chip {
   border-color: rgba(120, 170, 255, 0.55);
 }
-.npc-ai-banner {
+.npc-ai-banner,
+.email-confirm-banner {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -3360,6 +3361,7 @@ button.bulk-list-choice {
 .bestiary-results,
 .connection-new,
 .npc-ai-banner,
+.email-confirm-banner,
 .menu-list {
   border-radius: 6px;
   border-start-start-radius: 16px;

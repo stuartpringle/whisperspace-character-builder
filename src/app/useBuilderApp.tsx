@@ -21,7 +21,7 @@ import { sheetChanges, startFromDraft, type ResumeOffer } from "./draftResume";
 import { exportCharacterPdf, readCharacterFile } from "../storage/transfer";
 import { onDisplayNameChanged } from "../ui/displayName";
 import { readLoginRequest, withoutLoginRequest } from "./loginReturn";
-import { CHARACTER_API_URL, authenticate, fetchCharacter, getAuthSession, listCharacters, logout, requestPasswordReset, resetPassword as resetAccountPassword, type AuthUser } from "../platform/characterApi";
+import { CHARACTER_API_URL, PASSWORD_MIN_LENGTH, authenticate, fetchCharacter, getAuthSession, listCharacters, logout, requestPasswordReset, resetPassword as resetAccountPassword, type AuthUser } from "../platform/characterApi";
 import { buildDerivedCalcPayloads, deriveCharacterStats } from "../platform/derive";
 import { createMathRollProvider, ModularDiceRoller, type DiceRollRequest, type DiceRollResult } from "../ui/dice";
 import { hasNanomancyFeat } from "../model/nanomancy";
@@ -788,6 +788,18 @@ export function useBuilderApp() {
         text: "Username or Password incorrect",
       };
     }
+    if (authError === "password_too_short") {
+      return { tone: "error" as const, text: `Use at least ${PASSWORD_MIN_LENGTH} characters for your password.` };
+    }
+    if (authError === "password_too_long") {
+      return { tone: "error" as const, text: "That password is too long (200 characters at most)." };
+    }
+    if (authError === "user_exists") {
+      return { tone: "error" as const, text: "There's already an account with that email. Log in, or reset its password." };
+    }
+    if (authError === "rate_limited") {
+      return { tone: "error" as const, text: "Too many tries. Wait a few minutes and try again." };
+    }
     return { tone: "error" as const, text: authError };
   }, [authError]);
 
@@ -1455,6 +1467,8 @@ export function useBuilderApp() {
     creditsAdjustAmount,
     setCreditsAdjustAmount,
     user,
+    /** Reads the session again (e.g. after an email address is confirmed). */
+    refreshSession: fetchSession,
     /** The session check at load has finished (user is null for "signed out", not "not known yet"). */
     sessionChecked,
     loginReturnTo,

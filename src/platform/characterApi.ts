@@ -25,8 +25,11 @@ export function readCsrfCookie(): string | undefined {
 
 // ---- accounts -----------------------------------------------------------------
 
-/** displayName: the public name shared content is credited to (null until chosen). */
-export type AuthUser = { id: string; email: string; isAdmin?: boolean; displayName?: string | null };
+/**
+ * displayName: the public name shared content is credited to (null until chosen).
+ * emailVerified: false until the address is confirmed (undefined from older APIs: treat as fine).
+ */
+export type AuthUser = { id: string; email: string; emailVerified?: boolean; isAdmin?: boolean; displayName?: string | null };
 type ErrorPayload = { ok?: boolean; error?: string };
 
 export async function getAuthSession(): Promise<{ user: AuthUser | null; csrfToken?: string }> {
@@ -65,6 +68,19 @@ export async function requestPasswordReset(email: string): Promise<ErrorPayload>
 export async function resetPassword(token: string, newPassword: string): Promise<ErrorPayload> {
   return ((await client.resetPassword(token, newPassword)) as ErrorPayload) ?? {};
 }
+
+/** Confirms an email address with the token from the emailed link. */
+export async function verifyEmail(token: string): Promise<ErrorPayload> {
+  return ((await client.verifyEmail(token)) as ErrorPayload) ?? {};
+}
+
+/** Emails the signed-in account a new confirmation link. */
+export async function resendEmailConfirmation(): Promise<ErrorPayload> {
+  return ((await client.resendEmailConfirmation(readCsrfCookie())) as ErrorPayload) ?? {};
+}
+
+/** Passwords: at least this long (the API refuses shorter ones). */
+export const PASSWORD_MIN_LENGTH = 8;
 
 // ---- characters -----------------------------------------------------------------
 
