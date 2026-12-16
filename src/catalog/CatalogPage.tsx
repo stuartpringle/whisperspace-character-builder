@@ -33,6 +33,8 @@ export type CatalogConfig = {
   bareFirstKind?: boolean;
   /** The header button that makes a new entry ("+ New homebrew"). */
   newLabel?: string;
+  /** Name the header button after the kind showing ("+ New encounter"), where entries aren't "homebrew" of rules. */
+  newLabelFromKind?: boolean;
   /** Sources as one-click chips (All / Official / …) instead of a dropdown. */
   sourceChips?: boolean;
   /** Leave out "Copy to my homebrew" (pregens: "Use this pregen" is the copy that matters). */
@@ -272,14 +274,14 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
   };
 
   const noun = kind.noun(rows.length);
-  // "homebrew weapons", but just "pregens" (every pregen is shared content).
-  const hbWord = config.markOfficial ? "" : "homebrew ";
+  // "homebrew weapons", but just "pregens" (every pregen is shared content) and "encounters".
+  const hbWord = config.markOfficial || config.newLabelFromKind ? "" : "homebrew ";
   return (
     <PageShell app={app}>
       <PageHeader
         title={config.title}
         subtitle={config.subtitle}
-        actions={<button type="button" onClick={() => startNew()}>{config.newLabel ?? "+ New homebrew"}</button>}
+        actions={<button type="button" onClick={() => startNew()}>{config.newLabel ?? (config.newLabelFromKind ? `+ New ${kind.noun(1)}` : "+ New homebrew")}</button>}
       />
       <section data-aos="fade-up" className="card cut-corner-padded gear-catalog">
         {kinds.length > 1 ? (
@@ -348,7 +350,9 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
                 ? `No one has shared ${hbWord}${kind.label.toLowerCase()} yet.`
                 : source === "lists" && !query && !filter
                   ? `None of your lists (or lists you follow) hold ${hbWord}${kind.label.toLowerCase()}.`
-                  : "Nothing matches that search."}
+                  : !source && !query && !filter
+                    ? `No ${kind.label.toLowerCase()} yet.`
+                    : "Nothing matches that search."}
           </p>
         ) : (
           <GearTable kind={kind} rows={shown} openId={route.id} sort={sort} onSort={sortBy} onToggle={toggle} markOfficial={config.markOfficial}>

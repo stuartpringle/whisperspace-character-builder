@@ -4272,3 +4272,11 @@ button.gear-catalog-name:hover {
   max-width: 14ch;
   margin-top: 0.25rem;
 }
+/* The NPC editor's preview: long prose is cut to a few lines (it's in full in the form beside it). */
+.npc-editor-preview .npc-prose {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  line-clamp: 6;
+  overflow: hidden;
+}

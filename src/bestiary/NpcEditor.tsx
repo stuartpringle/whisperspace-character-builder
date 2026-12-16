@@ -139,6 +139,8 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
   const [message, setMessage] = useState<{ kind: "error" | "ok"; text: string } | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [conflict, setConflict] = useState<NpcRecordV1 | null>(null);
+  /** Problems show once there's something to check: after a change or a try at saving, not on a blank new NPC. */
+  const [triedSave, setTriedSave] = useState(false);
 
   const cleaned = useMemo(() => cleanNpc(npc), [npc]);
   const validation = useMemo(() => validateNpcRecordV1(cleaned), [cleaned]);
@@ -163,6 +165,7 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
   };
 
   const save = async () => {
+    setTriedSave(true);
     if (!validation.ok) {
       setSaveError(`Fix these first: ${validation.errors.join("; ")}`);
       return;
@@ -235,9 +238,9 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
             {NPC_TYPES.map((t) => <option key={t} value={t}>{NPC_TYPE_LABELS[t]}</option>)}
           </select>
         </Field>
-        <Field label="Tier">
+        <Field label="Tier" hint={NPC_TIER_RULES[npc.tier].typical}>
           <select value={npc.tier} onChange={(e) => patch({ tier: Number(e.target.value) as NpcTier })}>
-            {NPC_TIERS.map((t) => <option key={t} value={t}>Tier {t} — {NPC_TIER_RULES[t].typical}</option>)}
+            {NPC_TIERS.map((t) => <option key={t} value={t} title={NPC_TIER_RULES[t].typical}>Tier {t}</option>)}
           </select>
         </Field>
       </div>
@@ -259,6 +262,7 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
           <input
             type="number"
             min={0}
+            max={1000}
             value={npc.movement ?? ""}
             placeholder="30"
             onChange={(e) => patch({ movement: numberOrUndefined(e.target.value) })}
@@ -813,7 +817,7 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
           </div>
         </div>
         <aside className="npc-editor-preview">
-          {(validation.errors.length > 0 || validation.warnings.length > 0) && (
+          {(dirty || triedSave) && (validation.errors.length > 0 || validation.warnings.length > 0) && (
             <div className="npc-checks">
               {validation.errors.map((e) => <p key={e} className="npc-error">{e}</p>)}
               {validation.warnings.map((w) => <p key={w} className="npc-warning">{w}</p>)}

@@ -78,6 +78,7 @@ export function EncountersPage({ app }: { app: BuilderApp }) {
     kinds: [ENCOUNTER_KIND, HANDOUT_KIND],
     bareFirstKind: true,
     sourceChips: true,
+    newLabelFromKind: true,
     status: () => ({ ready: true }),
   };
   return <CatalogPage app={app} config={config} />;

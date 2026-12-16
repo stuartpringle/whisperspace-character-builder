@@ -26,7 +26,7 @@ export function ViewPage({ app }: { app: BuilderApp }) {
     beginEditorAction,
     downloadCharacterPdf,
   } = app;
-  const viewName = viewSheet?.name || "Character View";
+  const viewName = viewSheet?.name || (viewError ? "Character not found" : "Character View");
   useDocumentTitle(viewName);
   const viewFocus = viewSheet?.learningFocus
     ? `${viewSheet.learningFocus.charAt(0).toUpperCase()}${viewSheet.learningFocus.slice(1)}`
