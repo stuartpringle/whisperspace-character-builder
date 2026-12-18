@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import type { HomebrewKind, ModuleDetails, ModuleSection, ModuleVersion, NpcList, UnpublishedModuleChanges } from "@whisperspace/sdk/platform-client";
+import { MODULE_LENGTHS, MODULE_LENGTH_LABEL, type HomebrewKind, type ModuleDetails, type ModuleLength, type ModuleSection, type ModuleVersion, type NpcList, type UnpublishedModuleChanges } from "@whisperspace/sdk/platform-client";
 import type { BuilderApp } from "../app/useBuilderApp";
 import { BESTIARY_PATH, MODULES_PATH } from "../app/paths";
 import { PageHeader } from "../ui/PageHeader";
@@ -351,7 +351,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
 
       <Section
         title="Sections"
-        description="Acts or scenes, in order: notes for the GM and what each uses. Drag items between sections, or sections to reorder."
+        description="Acts or scenes, in order: text to read out, notes for the GM and what each uses. Drag items between sections, or sections to reorder."
       >
         {loading ? <p className="muted">Loading…</p> : null}
         {draft.sections.map((section, i) => (
@@ -368,7 +368,8 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
               <button type="button" className="ghost icon-button" aria-label={`Move ${section.title} down`} disabled={i === draft.sections.length - 1} onClick={() => moveSection(i, i + 1)}>↓</button>
               <button type="button" className="ghost icon-button" aria-label={`Remove ${section.title}`} title="Remove section" onClick={() => void removeSection(i)}>🗑</button>
             </div>
-            <textarea rows={3} maxLength={4000} value={section.notes ?? ""} placeholder="Notes for the GM: what happens, what to read out, where things are." aria-label={`${section.title} notes`} onChange={(e) => setSection(i, { notes: e.target.value || undefined })} />
+            <textarea className="read-aloud-input" rows={2} maxLength={4000} value={section.readAloud ?? ""} placeholder="Read aloud (optional): what the players see and hear as it starts. *italic* and **bold** work, as in handouts." aria-label={`${section.title} read-aloud text`} onChange={(e) => setSection(i, { readAloud: e.target.value || undefined })} />
+            <textarea rows={3} maxLength={4000} value={section.notes ?? ""} placeholder="Notes for the GM: what happens, where things are." aria-label={`${section.title} notes`} onChange={(e) => setSection(i, { notes: e.target.value || undefined })} />
             {section.items.length ? (
               <ul className="module-items">
                 {section.items.map((it) =>
@@ -399,6 +400,13 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
           <label className="homebrew-field wide">
             <span>Blurb</span>
             <textarea rows={4} maxLength={4000} value={draft.blurb ?? ""} placeholder="What it's about, for GMs deciding whether to run it." onChange={(e) => set({ blurb: e.target.value || undefined })} />
+          </label>
+          <label className="homebrew-field">
+            <span>Length</span>
+            <select value={draft.length ?? ""} onChange={(e) => set({ length: (e.target.value || undefined) as ModuleLength | undefined })}>
+              <option value="">Not given</option>
+              {MODULE_LENGTHS.map((l) => <option key={l} value={l}>{MODULE_LENGTH_LABEL[l]}</option>)}
+            </select>
           </label>
           {/* Tiers are the enemies' (NPC tiers 0–5): characters have none. */}
           {(["tierMin", "tierMax", "playersMin", "playersMax"] as const).map((field) => (

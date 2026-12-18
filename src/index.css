@@ -4393,3 +4393,15 @@ label.ghost.disabled {
   display: grid;
   gap: 10px;
 }
+
+/* Module read-aloud text: boxed, like a printed adventure's. */
+.read-aloud {
+  margin: 0 0 10px;
+  padding: 10px 14px;
+  border-left: 3px solid rgba(120, 170, 255, 0.6);
+  background: rgba(120, 170, 255, 0.07);
+  border-radius: 0 8px 8px 0;
+}
+.read-aloud-input {
+  border-left: 3px solid rgba(120, 170, 255, 0.6);
+}

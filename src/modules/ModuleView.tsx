@@ -6,6 +6,7 @@ import { Section } from "../ui/Section";
 import { Modal } from "../ui/Modal";
 import { readCsrfCookie } from "../platform/characterApi";
 import { memberKey, moduleFacts, useModuleMembers } from "./moduleMembers";
+import { HandoutText } from "../catalog/HandoutText";
 
 /** Someone else's module: what's in it, following it, and which version you're on. */
 export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId: string; onChanged: () => Promise<void> | void }) {
@@ -93,6 +94,7 @@ export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId
 
       {(module?.sections ?? []).map((section) => (
         <Section key={section.id} title={section.title}>
+          {section.readAloud ? <blockquote className="read-aloud" aria-label="Read aloud"><HandoutText text={section.readAloud} /></blockquote> : null}
           {section.notes ? <p className="module-notes">{section.notes}</p> : null}
           <ul className="module-items">
             {section.items.map((it) => {

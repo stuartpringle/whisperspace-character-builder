@@ -1,20 +1,21 @@
 import { useEffect, useState, type ReactNode } from "react";
-import type { CommunityNpcList, PlatformClient } from "@whisperspace/sdk/platform-client";
+import { MODULE_LENGTHS, MODULE_LENGTH_LABEL, type CommunityNpcList, type ModuleLength, type PlatformClient } from "@whisperspace/sdk/platform-client";
 
 const PAGE = 24;
 
 /**
- * Everyone's public modules on /modules: search (name, description, author), most followed or
+ * Everyone's public modules on /modules: search (name, description, author), length, most followed or
  * newest first, and Load more. `card` draws each one as the page's own module cards do.
  */
 export function FindModules({ client, card }: { client: PlatformClient; card: (list: CommunityNpcList) => ReactNode }) {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<"popular" | "new">("popular");
+  const [length, setLength] = useState<ModuleLength | "">("");
   const [items, setItems] = useState<CommunityNpcList[] | null>(null);
   const [more, setMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchPage = (offset: number) => client.listCommunityLists({ type: "module", q: query.trim() || undefined, sort, limit: PAGE, offset });
+  const fetchPage = (offset: number) => client.listCommunityLists({ type: "module", q: query.trim() || undefined, sort, length: length || undefined, limit: PAGE, offset });
 
   useEffect(() => {
     let live = true;
@@ -32,7 +33,7 @@ export function FindModules({ client, card }: { client: PlatformClient; card: (l
       window.clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, query, sort]);
+  }, [client, query, sort, length]);
 
   const loadMore = async () => {
     const result = await fetchPage(items?.length ?? 0);
@@ -45,6 +46,10 @@ export function FindModules({ client, card }: { client: PlatformClient; card: (l
     <>
       <div className="bestiary-filters">
         <input type="search" value={query} placeholder="Search modules or authors" aria-label="Search modules" onChange={(e) => setQuery(e.target.value)} />
+        <select aria-label="Length" value={length} onChange={(e) => setLength(e.target.value as ModuleLength | "")}>
+          <option value="">Any length</option>
+          {MODULE_LENGTHS.map((l) => <option key={l} value={l}>{MODULE_LENGTH_LABEL[l]}</option>)}
+        </select>
         <select aria-label="Order" value={sort} onChange={(e) => setSort(e.target.value as "popular" | "new")}>
           <option value="popular">Most followed first</option>
           <option value="new">Newest first</option>
@@ -56,7 +61,7 @@ export function FindModules({ client, card }: { client: PlatformClient; card: (l
       ) : items.length ? (
         <div className="module-cards">{items.map(card)}</div>
       ) : (
-        <p className="muted">{query.trim() ? "No modules match that search." : "No one has shared a module yet."}</p>
+        <p className="muted">{query.trim() || length ? "No modules match that search." : "No one has shared a module yet."}</p>
       )}
       {more ? <p><button type="button" className="ghost" onClick={() => void loadMore()}>Load more</button></p> : null}
     </>

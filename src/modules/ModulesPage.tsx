@@ -63,16 +63,20 @@ export function ModulesPage({ app }: { app: BuilderApp }) {
     e.preventDefault();
     void navigate(href);
   };
-  const card = (list: NpcList | CommunityNpcList, byline: string) => (
+  const card = (list: NpcList | CommunityNpcList, byline: string) => {
+    // Browsing gives a card (the module's details without sections) instead of the module.
+    const details = list.module ?? ("card" in list ? list.card : null);
+    return (
     <a key={list.id} className="module-card" href={`${MODULES_PATH}/${encodeURIComponent(list.id)}`} onClick={link(`${MODULES_PATH}/${encodeURIComponent(list.id)}`)}>
-      {list.module?.cover ? <img src={list.module.cover} alt="" /> : <div className="module-card-cover-empty" aria-hidden="true" />}
+      {details?.cover ? <img src={details.cover} alt="" /> : <div className="module-card-cover-empty" aria-hidden="true" />}
       <div>
         <strong>{list.name}</strong>
-        <small className="muted">{[byline, list.module ? moduleFacts(list.module) : "", list.version ? `v${list.version.label}` : list.latestVersion ? `v${list.latestVersion.label}` : "Not published"].filter(Boolean).join(" · ")}</small>
-        {list.module?.blurb ? <p>{list.module.blurb.length > 160 ? `${list.module.blurb.slice(0, 160)}…` : list.module.blurb}</p> : null}
+        <small className="muted">{[byline, details ? moduleFacts(details) : "", list.version ? `v${list.version.label}` : list.latestVersion ? `v${list.latestVersion.label}` : "Not published"].filter(Boolean).join(" · ")}</small>
+        {details?.blurb ? <p>{details.blurb.length > 160 ? `${details.blurb.slice(0, 160)}…` : details.blurb}</p> : null}
       </div>
     </a>
-  );
+    );
+  };
   const plainLists = own.filter((l) => !l.module);
   const makeModule = async (listId: string) => {
     const result = await client.setListModule(listId, { sections: [] }, readCsrfCookie());
