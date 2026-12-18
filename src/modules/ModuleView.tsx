@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { CommunityNpcList, ModuleChanges, ModuleVersion } from "@whisperspace/sdk/platform-client";
+import { moduleFlow, type CommunityNpcList, type ModuleChanges, type ModuleVersion } from "@whisperspace/sdk/platform-client";
 import type { BuilderApp } from "../app/useBuilderApp";
 import { PageHeader } from "../ui/PageHeader";
 import { Section } from "../ui/Section";
@@ -7,6 +7,7 @@ import { Modal } from "../ui/Modal";
 import { readCsrfCookie } from "../platform/characterApi";
 import { memberKey, moduleFacts, useModuleMembers } from "./moduleMembers";
 import { HandoutText } from "../catalog/HandoutText";
+import { SectionLinksView, StoryView } from "./ModuleStory";
 
 /** Someone else's module: what's in it, following it, and which version you're on. */
 export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId: string; onChanged: () => Promise<void> | void }) {
@@ -39,6 +40,7 @@ export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId
   useEffect(() => void load(), [load]);
 
   const byKey = useMemo(() => new Map(members.map((m) => [memberKey(m), m])), [members]);
+  const flow = useMemo(() => moduleFlow({ sections: list?.module?.sections ?? [] }), [list?.module?.sections]);
   if (missing) return <p className="muted">This module doesn't exist or isn't shared.</p>;
   if (!list) return <p className="muted page-loading">Loading…</p>;
   const module = list.module;
@@ -92,10 +94,21 @@ export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId
       {module?.blurb ? <p className="module-blurb">{module.blurb}</p> : list.description ? <p className="module-blurb">{list.description}</p> : null}
       {!list.following ? <p className="muted">Open anything below to look it over. Follow it to use its NPCs, encounters, handouts and loot in the builder and in Owlbear. You stay on the version you follow until you choose to update.</p> : null}
 
+      {module ? (
+        <StoryView
+          module={module}
+          handoutLink={(id) => {
+            const m = byKey.get(memberKey({ type: "homebrew", id }));
+            return m ? { name: m.name, href: m.href ? `${m.href}?list=${encodeURIComponent(listId)}` : null } : null;
+          }}
+        />
+      ) : null}
+
       {(module?.sections ?? []).map((section) => (
         <Section key={section.id} title={section.title}>
           {section.readAloud ? <blockquote className="read-aloud" aria-label="Read aloud"><HandoutText text={section.readAloud} /></blockquote> : null}
           {section.notes ? <p className="module-notes">{section.notes}</p> : null}
+          <SectionLinksView section={section} sections={module?.sections ?? []} links={flow.links.get(section.id)} />
           <ul className="module-items">
             {section.items.map((it) => {
               const m = byKey.get(memberKey(it));
@@ -168,7 +181,7 @@ function ChangesDialog(props: {
         {group("New", changes.added)}
         {group("Changed", changes.changed)}
         {group("Removed", changes.removed)}
-        {changes.sectionsChanged ? <p className="muted">The sections were rearranged or their notes changed.</p> : null}
+        {changes.sectionsChanged ? <p className="muted">The module itself changed: its details, story, clocks or sections.</p> : null}
         {yours.length ? (
           <p className="notice">
             You have your own version of {yours.map((y) => y.name).join(", ")}, which the author changed or removed. Yours stays as it is; discard yours to use the new one.

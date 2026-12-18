@@ -4439,3 +4439,48 @@ label.ghost.disabled {
   margin: 6px 0;
   padding-left: 18px;
 }
+
+/* Module story (modules/ModuleStory.tsx): hooks, clocks, clues and leads. */
+.story-hint {
+  margin: 0 0 6px;
+  font-size: 0.9em;
+}
+.story-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.story-row > input,
+.story-row > textarea {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.story-row > select {
+  flex: 0 1 220px;
+  min-width: 0;
+}
+.story-row .story-wide {
+  flex-basis: 100%;
+}
+.story-every {
+  gap: 4px;
+}
+.story-every input {
+  width: 4.5em;
+}
+.section-links {
+  display: grid;
+  gap: 4px;
+}
+.flow-warnings p {
+  margin: 4px 0;
+}
+.module-story {
+  margin-bottom: 16px;
+}
+.module-story h3 {
+  margin: 12px 0 4px;
+  font-size: 1rem;
+}

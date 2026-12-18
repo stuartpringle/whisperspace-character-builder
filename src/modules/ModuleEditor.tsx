@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import { MODULE_LENGTHS, MODULE_LENGTH_LABEL, type HomebrewKind, type ModuleDetails, type ModuleLength, type ModuleSection, type ModuleVersion, type NpcList, type UnpublishedModuleChanges } from "@whisperspace/sdk/platform-client";
+import { MODULE_LENGTHS, MODULE_LENGTH_LABEL, moduleFlow, type HomebrewKind, type ModuleDetails, type ModuleLength, type ModuleSection, type ModuleVersion, type NpcList, type UnpublishedModuleChanges } from "@whisperspace/sdk/platform-client";
 import type { BuilderApp } from "../app/useBuilderApp";
 import { BESTIARY_PATH, MODULES_PATH } from "../app/paths";
 import { PageHeader } from "../ui/PageHeader";
@@ -17,8 +17,9 @@ import { HomebrewEditor } from "../catalog/HomebrewEditor";
 import { useCatalogData } from "../catalog/useCatalogData";
 import { fromHomebrew, memberKey, useModuleMembers, type ModuleMember } from "./moduleMembers";
 import { AddContentDialog } from "./AddContentDialog";
+import { FlowWarnings, SectionLinksEditor, StoryEditor, newModuleId } from "./ModuleStory";
 
-const newSection = (n: number): ModuleSection => ({ id: Math.random().toString(36).slice(2, 10), title: `Section ${n}`, items: [] });
+const newSection = (n: number): ModuleSection => ({ id: newModuleId(), title: `Section ${n}`, items: [] });
 const numberOrUndefined = (v: string) => (v.trim() === "" ? undefined : Math.max(1, Math.round(Number(v)) || 1));
 const names = (items: Array<{ name: string }>, max = 3) => `${items.slice(0, max).map((i) => i.name).join(", ")}${items.length > max ? ` and ${items.length - max} more` : ""}`;
 const DRAG_TYPE = "application/x-ws-module-item";
@@ -123,6 +124,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
       return { ...d, sections: next };
     });
   const sectionDrag = useDragReorder(moveSection);
+  const flow = useMemo(() => moduleFlow(draft), [draft]);
 
   // ---- versions --------------------------------------------------------------------------------
   const [versions, setVersions] = useState<ModuleVersion[]>([]);
@@ -257,8 +259,20 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
 
   const removeSection = async (i: number) => {
     const s = draft.sections[i];
-    if ((s.items.length || s.notes) && !(await confirmDialog({ title: `Remove ${s.title}?`, message: `Its notes go${s.items.length ? `; its ${s.items.length} item(s) stay in the module, under "Not in a section"` : ""}.`, confirmLabel: "Remove section", danger: true }))) return;
-    setDraft((d) => ({ ...d, sections: d.sections.filter((_, j) => j !== i) }));
+    const linked = flow.links.get(s.id);
+    const pointing = (linked?.leadsIn.length ?? 0) + (linked?.cluesIn.length ?? 0);
+    if ((s.items.length || s.notes || s.readAloud || s.clues?.length || pointing) && !(await confirmDialog({ title: `Remove ${s.title}?`, message: `Its notes and clues go${s.items.length ? `; its ${s.items.length} item(s) stay in the module, under "Not in a section"` : ""}${pointing ? `; ${pointing} lead(s) and clue(s) pointing to it stop pointing there` : ""}.`, confirmLabel: "Remove section", danger: true }))) return;
+    // Leads to it go; clues that pointed at it stay, pointing nowhere.
+    setDraft((d) => ({
+      ...d,
+      sections: d.sections
+        .filter((_, j) => j !== i)
+        .map((x) => ({
+          ...x,
+          leads: x.leads?.some((l) => l.to === s.id) ? x.leads.filter((l) => l.to !== s.id) : x.leads,
+          clues: x.clues?.some((c) => c.to === s.id) ? x.clues.map((c) => (c.to === s.id ? { id: c.id, text: c.text } : c)) : x.clues,
+        })),
+    }));
   };
   const [editingVersion, setEditingVersion] = useState<ModuleVersion | null>(null);
   const withdraw = async (v: ModuleVersion) => {
@@ -280,7 +294,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
   };
 
   const unmake = async () => {
-    if (!(await confirmDialog({ title: `Turn ${list.name} back into a plain list?`, message: "Its cover, blurb and sections go. Its NPCs and homebrew stay in the list. Followers see the list as it is now instead of a version (versions are kept and come back if you make it a module again).", confirmLabel: "Make it a plain list", danger: true }))) return;
+    if (!(await confirmDialog({ title: `Turn ${list.name} back into a plain list?`, message: "Its cover, blurb, story and sections go. Its NPCs and homebrew stay in the list. Followers see the list as it is now instead of a version (versions are kept and come back if you make it a module again).", confirmLabel: "Make it a plain list", danger: true }))) return;
     const result = await client.setListModule(list.id, null, readCsrfCookie());
     if (result.ok) {
       await onChanged();
@@ -349,11 +363,16 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
         ) : null}
       </div>
 
+      <Section title="Story" description="For the GM: what's going on, ways to draw the players in, and clocks counting down to trouble.">
+        <StoryEditor module={draft} set={set} handouts={shownMembers.filter((m) => m.kind === "handout")} />
+      </Section>
+
       <Section
         title="Sections"
-        description="Acts or scenes, in order: text to read out, notes for the GM and what each uses. Drag items between sections, or sections to reorder."
+        description="Acts or scenes, in order: text to read out, notes for the GM, what each uses, the clues found there and where play can go next. A section with no leads carries on to the next. Drag items between sections, or sections to reorder."
       >
         {loading ? <p className="muted">Loading…</p> : null}
+        <FlowWarnings flow={flow} />
         {draft.sections.map((section, i) => (
           <div
             key={section.id}
@@ -370,6 +389,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
             </div>
             <textarea className="read-aloud-input" rows={2} maxLength={4000} value={section.readAloud ?? ""} placeholder="Read aloud (optional): what the players see and hear as it starts. *italic* and **bold** work, as in handouts." aria-label={`${section.title} read-aloud text`} onChange={(e) => setSection(i, { readAloud: e.target.value || undefined })} />
             <textarea rows={3} maxLength={4000} value={section.notes ?? ""} placeholder="Notes for the GM: what happens, where things are." aria-label={`${section.title} notes`} onChange={(e) => setSection(i, { notes: e.target.value || undefined })} />
+            <SectionLinksEditor section={section} sections={draft.sections} links={flow.links.get(section.id)} onChange={(patch) => setSection(i, patch)} />
             {section.items.length ? (
               <ul className="module-items">
                 {section.items.map((it) =>
