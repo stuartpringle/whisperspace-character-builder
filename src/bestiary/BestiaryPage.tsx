@@ -38,6 +38,7 @@ import { ListFormDialog, ListPickerDialog, inListsText } from "./NpcLists";
 import { ListHomebrew } from "./ListHomebrew";
 import { BulkActions } from "./BulkActions";
 import { Menu } from "../ui/Menu";
+import { PasteStatBlockDialog, StatBlockTextDialog, TemplateDialog } from "./QuickNpc";
 
 type BestiaryUser = { id: string; email: string; isAdmin?: boolean; displayName?: string | null } | null;
 
@@ -130,6 +131,9 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
   }, []);
 
   const [tables, setTables] = useState<NpcRuleTables | null>(null);
+  // A quick start (template, pasted stat block) for the next New NPC editor, unsaved.
+  const [startNpc, setStartNpc] = useState<{ key: number; record: NpcRecordV1 } | null>(null);
+  const [quick, setQuick] = useState<"template" | "paste" | "text" | null>(null);
   useEffect(() => {
     let active = true;
     client
@@ -561,9 +565,9 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
     const editing = route.kind === "edit" ? current : null;
     return (
       <NpcEditor
-        key={editing?.record.id ?? "new"}
+        key={editing?.record.id ?? `new:${startNpc?.key ?? ""}`}
         client={client}
-        initial={editing?.record ?? blankNpc()}
+        initial={editing?.record ?? startNpc?.record ?? blankNpc()}
         initialMeta={editing?.meta ?? null}
         gear={gear}
         tables={tables}
@@ -616,6 +620,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
                   user && { label: "Lists…", hint: "Add it to or remove it from your lists", onSelect: () => setPickerOpen(true) },
                   current.meta.editable && !current.meta.owned && user && { label: "Copy to my NPCs", onSelect: () => void copyNpc(current.record.id) },
                   current.meta.owned && { label: "Duplicate", hint: "A private copy to change", onSelect: () => void duplicateNpc(current) },
+                  { label: "Copy as text", hint: "The stat block in the rulebook's layout", onSelect: () => setQuick("text") },
                   current.meta.editable && { label: "Delete", danger: true, onSelect: () => void deleteNpc(current) },
                   ...moderationItems(current.meta.visibility === "public" && !current.meta.owned ? { client, type: "npc", id: current.record.id, name: current.record.name || "this NPC" } : null, user, () => void go(BESTIARY_PATH), onRequestLogin),
                 ]}
@@ -623,6 +628,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
             </div>
           )}
         </div>
+        {quick === "text" && current ? <StatBlockTextDialog npc={current.record} gear={gear} onClose={() => setQuick(null)} /> : null}
         {current?.meta.hidden && current.meta.owned ? <p className="npc-error" role="note">{HIDDEN_NOTE}</p> : null}
         {current && current.meta.editable && current.record.tags?.includes(NPC_AI_DRAFT_TAG) ? (
           <div className="npc-ai-banner" role="note">
@@ -676,9 +682,11 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
     selectList(null);
     setBrowseLists(true);
   };
-  const newNpc = () => {
+  const newNpc = (start?: NpcRecordV1) => {
     if (!user) return onRequestLogin();
     newNpcList.current = activeList?.id ?? null;
+    setStartNpc(start ? { key: Date.now(), record: start } : null);
+    setQuick(null);
     void go(`${BESTIARY_PATH}/new`);
   };
   const filtersOn = typeFilter !== "all" || tierFilter !== "all" || whisperOnly || search.trim() !== "";
@@ -883,19 +891,19 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
                   ]}
                 />
               ) : null}
-              {user?.isAdmin ? (
-                <Menu
-                  label="New NPC ▾"
-                  buttonClassName="primary"
-                  align="end"
-                  items={[
-                    { label: "Blank NPC", hint: activeList ? `Joins ${activeList.name}` : "Fill in the stat block yourself", onSelect: newNpc },
-                    { label: "Generate with AI…", hint: "Describe NPCs; the AI drafts them", onSelect: () => setAiOpen(true) },
-                  ]}
-                />
-              ) : (
-                <button type="button" className="primary" onClick={newNpc}>New NPC</button>
-              )}
+              <Menu
+                label="New NPC ▾"
+                buttonClassName="primary"
+                align="end"
+                items={[
+                  { label: "Blank NPC", hint: activeList ? `Joins ${activeList.name}` : "Fill in the stat block yourself", onSelect: () => newNpc() },
+                  { label: "From a template…", hint: "Guard, thug, sniper, beast…: pick a role and tier", onSelect: () => (user ? setQuick("template") : onRequestLogin()) },
+                  { label: "Paste a stat block…", hint: "Text laid out like the rulebook's", onSelect: () => (user ? setQuick("paste") : onRequestLogin()) },
+                  user?.isAdmin && { label: "Generate with AI…", hint: "Describe NPCs; the AI drafts them", onSelect: () => setAiOpen(true) },
+                ]}
+              />
+              {quick === "template" ? <TemplateDialog tables={tables} gear={gear} onPick={newNpc} onClose={() => setQuick(null)} /> : null}
+              {quick === "paste" ? <PasteStatBlockDialog gear={gear} onPick={newNpc} onClose={() => setQuick(null)} /> : null}
             </div>
           </div>
 

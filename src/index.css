@@ -4405,3 +4405,37 @@ label.ghost.disabled {
 .read-aloud-input {
   border-left: 3px solid rgba(120, 170, 255, 0.6);
 }
+
+/* Quick NPCs (bestiary/QuickNpc.tsx): role cards and stat-block text. */
+.quick-npc-roles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 8px;
+  margin: 10px 0 14px;
+}
+.quick-npc-role {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: transparent;
+  color: inherit;
+  text-transform: none;
+  letter-spacing: normal;
+  cursor: pointer;
+}
+.quick-npc-role.selected {
+  border-color: rgba(120, 170, 255, 0.8);
+  background: rgba(120, 170, 255, 0.1);
+}
+.stat-block-text {
+  width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9em;
+}
+.quick-npc-warnings {
+  margin: 6px 0;
+  padding-left: 18px;
+}
