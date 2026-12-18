@@ -46,7 +46,13 @@ export function useBuilderApp() {
     if (path === "/gear" || path.startsWith("/gear/")) return "gear";
     if (path === "/feats" || path.startsWith("/feats/")) return "feats";
     if (path === "/pregens" || path.startsWith("/pregens/")) return "pregens";
+    // Handouts were a tab of /encounters (Owlbear and old links still point there).
+    if (path === "/encounters/handouts" || path.startsWith("/encounters/handouts/")) {
+      window.history.replaceState(window.history.state, "", path.replace("/encounters/handouts", "/handouts") + window.location.search);
+      return "handouts";
+    }
     if (path === "/encounters" || path.startsWith("/encounters/")) return "encounters";
+    if (path === "/handouts" || path.startsWith("/handouts/")) return "handouts";
     if (path === "/modules" || path.startsWith("/modules/")) return "modules";
     if (path === "/moderation") return "moderation";
     if (path === "/connect") return "connect";

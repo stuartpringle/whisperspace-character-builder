@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type MouseEvent } from "react";
 import type { CommunityNpcList, NpcList } from "@whisperspace/sdk/platform-client";
 import type { BuilderApp } from "../app/useBuilderApp";
-import { MODULES_PATH, BESTIARY_PATH } from "../app/paths";
+import { MODULES_PATH, BESTIARY_PATH, HANDOUTS_PATH } from "../app/paths";
 import { PageShell } from "../app/chrome/PageShell";
 import { PageHeader } from "../ui/PageHeader";
 import { Section } from "../ui/Section";
@@ -120,6 +120,11 @@ export function ModulesPage({ app }: { app: BuilderApp }) {
           </Section>
         </>
       )}
+      <Section title="Handouts" description="Text and pictures to show your players: letters, wanted posters, maps, clues. Make them, then add them to a module's sections; a GM can also show them straight from Owlbear.">
+        <p>
+          <a href={HANDOUTS_PATH} onClick={link(HANDOUTS_PATH)}>Open handouts →</a>
+        </p>
+      </Section>
       <Section title="Find modules" description="Everyone's shared modules. Open one to look it over, then follow it to use it.">
         <FindModules client={client} card={(l) => card(l, l.author ? `By ${l.author}` : "")} />
       </Section>

@@ -106,6 +106,56 @@ button.site-account-button.current {
   border-color: var(--ws-accent-hover, #3b82f6);
 }
 
+/* The header's Library ▾ (chrome/SiteHeader.tsx): a button that looks like the section links
+   beside it (shared-ui's ws-theme.css styles those), with the builder's dropdown under it. On a
+   phone the sections are already a folded list, so the Library's pages show in place instead. */
+ws-header > [slot="local"] button.site-nav-menu {
+  display: flex;
+  align-items: center;
+  min-height: 46px;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--ws-muted, #94a3b8);
+  font: inherit;
+  cursor: pointer;
+}
+
+ws-header > [slot="local"] button.site-nav-menu:hover,
+ws-header > [slot="local"] button.site-nav-menu.current {
+  color: var(--ws-strong, #fff);
+  transform: none;
+  border-color: transparent;
+}
+
+ws-header > [slot="local"] button.site-nav-menu.current {
+  border-bottom-color: var(--ws-accent-hover, #3b82f6);
+}
+
+ws-header > [slot="local"] .menu-list a.menu-item {
+  display: grid;
+  min-height: 0;
+  border-bottom: 0;
+  color: #d5e4ff;
+}
+
+.site-nav-flat {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  ws-header > [slot="local"] .menu {
+    display: none;
+  }
+
+  .site-nav-flat {
+    display: contents;
+  }
+}
+
 @media (max-width: 760px) {
   .app {
     padding: 12px 14px 40px;

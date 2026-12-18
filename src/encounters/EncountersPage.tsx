@@ -1,4 +1,3 @@
-import { HandoutText } from "../catalog/HandoutText";
 import type { BuilderApp } from "../app/useBuilderApp";
 import { ENCOUNTERS_PATH } from "../app/paths";
 import { CatalogPage, type CatalogConfig } from "../catalog/CatalogPage";
@@ -8,7 +7,7 @@ import { lootRowLabel } from "../gear/gearKinds";
 
 // /encounters: groups of NPCs to put on the map together (homebrew kind "encounter"), with an
 // optional loot table and ambush preset. Shared, copied and listed like other homebrew; the GM runs
-// them from Owlbear's Bestiary tab (tokens placed, Start combat ready, loot rolled).
+// them from Owlbear's Encounters tab (tokens placed, Start combat ready, loot rolled).
 
 const AMBUSH_LABEL = { npc: "The NPCs ambush", pc: "The characters ambush" } as const;
 
@@ -45,38 +44,13 @@ const ENCOUNTER_KIND: CatalogKind = {
     }),
 };
 
-const HANDOUT_KIND: CatalogKind = {
-  id: "handouts",
-  label: "Handouts",
-  noun: plural("handout"),
-  homebrewKinds: ["handout"],
-  rulesLink: () => "https://rules.whisperspace.com/",
-  columns: [NAME, column("contents", "Contents")],
-  rows: (data) =>
-    data.handouts.map((h) => ({
-      id: h.id,
-      name: h.name,
-      values: { name: h.name, contents: [h.text ? "Text" : "", h.image ? "Picture" : ""].filter(Boolean).join(" + ") },
-      text: h.text,
-      body: h.text ? <HandoutText text={h.text} font={h.font} /> : undefined,
-      image: h.image,
-      keywords: [],
-      facts: [],
-      searchText: h.text ?? "",
-      homebrew: h.homebrew,
-      homebrewKind: "handout" as const,
-      entry: { name: h.name, ...(h.text ? { text: h.text } : {}), ...(h.image ? { image: h.image } : {}), ...(h.font ? { font: h.font } : {}) },
-    })),
-};
-
 export function EncountersPage({ app }: { app: BuilderApp }) {
   const config: CatalogConfig = {
     path: ENCOUNTERS_PATH,
-    title: "Encounters & handouts",
-    subtitle: "Encounters: groups of NPCs to put on the map together, with loot and an optional ambush. Handouts: text and pictures to show the players. Both run from Owlbear's GM window.",
+    title: "Encounters",
+    subtitle: "Groups of NPCs to put on the map together, with loot and an optional ambush. Run them from Owlbear's GM window (Encounters tab).",
     allLabel: "All encounters",
-    kinds: [ENCOUNTER_KIND, HANDOUT_KIND],
-    bareFirstKind: true,
+    kinds: [ENCOUNTER_KIND],
     sourceChips: true,
     newLabelFromKind: true,
     status: () => ({ ready: true }),

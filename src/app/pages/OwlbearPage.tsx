@@ -3,7 +3,7 @@ import { useDocumentTitle } from "../../ui/useDocumentTitle";
 import { PageShell } from "../chrome/PageShell";
 import { PageHeader } from "../../ui/PageHeader";
 import { Section } from "../../ui/Section";
-import { BESTIARY_PATH, ENCOUNTERS_PATH, MODULES_PATH, OWLBEAR_MANIFEST_URL } from "../paths";
+import { BESTIARY_PATH, ENCOUNTERS_PATH, HANDOUTS_PATH, MODULES_PATH, OWLBEAR_MANIFEST_URL } from "../paths";
 import type { BuilderApp } from "../useBuilderApp";
 
 // /owlbear: how to play with Whisperspace in Owlbear Rodeo: add the extension, bring a character
@@ -56,7 +56,8 @@ export function OwlbearPage({ app }: { app: BuilderApp }) {
         <p>The GM gets the GM tools in the same Whisperspace window, signed in the same way.</p>
         <ul>
           <li>{link(BESTIARY_PATH, "Bestiary")}: NPCs to place on the map, reveal to players and run in combat.</li>
-          <li>{link(ENCOUNTERS_PATH, "Encounters and handouts")}: groups of NPCs to drop in at once; handouts to show your players.</li>
+          <li>{link(ENCOUNTERS_PATH, "Encounters")}: groups of NPCs to drop in at once.</li>
+          <li>{link(HANDOUTS_PATH, "Handouts")}: text and pictures to show your players.</li>
           <li>{link(MODULES_PATH, "Modules")}: pick one in the GM window's Module tab and its sections, NPCs, encounters and handouts are a click away.</li>
         </ul>
       </Section>

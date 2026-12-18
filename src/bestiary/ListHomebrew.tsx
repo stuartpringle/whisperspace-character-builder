@@ -74,7 +74,7 @@ export function ListHomebrew({
           );
         })}
       </ul>
-      {owned ? <p className="muted">Add more with Add to list… on the Gear, Feats, Encounters & handouts and Pregens pages.</p> : null}
+      {owned ? <p className="muted">Add more with Add to list… on the Gear, Feats, Encounters, Handouts and Pregens pages.</p> : null}
     </section>
   );
 }

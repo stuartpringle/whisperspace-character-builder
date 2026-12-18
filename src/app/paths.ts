@@ -7,6 +7,8 @@ export const MODERATION_PATH = "/moderation";
 export const PREGENS_PATH = "/pregens";
 export const ENCOUNTERS_PATH = "/encounters";
 export const MODULES_PATH = "/modules";
+/** Handouts: made for modules, so reached from the Modules page (the header lights up Modules). */
+export const HANDOUTS_PATH = "/handouts";
 export const OWLBEAR_PATH = "/owlbear";
 export const CONNECT_PATH = "/connect";
 /** The Whisperspace extension for Owlbear Rodeo: the address to add it by. */

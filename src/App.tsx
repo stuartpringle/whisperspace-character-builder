@@ -15,6 +15,7 @@ const GearPage = named(() => import("./gear/GearPage"), "GearPage");
 const FeatsPage = named(() => import("./feats/FeatsPage"), "FeatsPage");
 const PregensPage = named(() => import("./pregens/PregensPage"), "PregensPage");
 const EncountersPage = named(() => import("./encounters/EncountersPage"), "EncountersPage");
+const HandoutsPage = named(() => import("./encounters/HandoutsPage"), "HandoutsPage");
 const ModulesPage = named(() => import("./modules/ModulesPage"), "ModulesPage");
 const ModerationPage = named(() => import("./moderation/ModerationPage"), "ModerationPage");
 const ConnectPage = named(() => import("./app/pages/ConnectPage"), "ConnectPage");
@@ -42,6 +43,7 @@ export default function App() {
   if (page === "feats") return lazyPage(<FeatsPage app={app} />);
   if (page === "pregens") return lazyPage(<PregensPage app={app} />);
   if (page === "encounters") return lazyPage(<EncountersPage app={app} />);
+  if (page === "handouts") return lazyPage(<HandoutsPage app={app} />);
   if (page === "modules") return lazyPage(<ModulesPage app={app} />);
   if (page === "moderation") return lazyPage(<ModerationPage app={app} />);
   if (page === "settings") return lazyPage(<SettingsPage app={app} />);
