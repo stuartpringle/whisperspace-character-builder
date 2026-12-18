@@ -17,6 +17,8 @@ import type { CatalogKind, CatalogRow } from "./catalogTypes";
 import { HomebrewEditor, type EditorStart } from "./HomebrewEditor";
 import { useCatalogData } from "./useCatalogData";
 import { describeHomebrewError } from "./homebrewForm";
+import { catalogToCsv, csvToHomebrew } from "./catalogCsv";
+import { csvFilename, downloadText } from "../model/csv";
 
 // A catalog page (Gear, Feats): official entries from the rules data plus homebrew (your own and
 // what the community shares, from the character API's /homebrew). Anyone can browse; signed-in
@@ -240,6 +242,70 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
     homebrew.remove(item.id);
     go({ kind: kind.id, id: null }, true);
   };
+  // ---- CSV (catalogCsv.ts) ----
+  const exportCsv = () => {
+    const kindsHere = kind.homebrewKinds;
+    downloadText(csvFilename(kinds.length > 1 ? `${config.title} ${kind.label}` : config.title), catalogToCsv(kindsHere, shown, (row) => (row.homebrew ? itemById.get(row.homebrew.id) : undefined)));
+  };
+  const [importing, setImporting] = useState(false);
+  const importCsv = async (file: File) => {
+    if (!requireLogin()) return;
+    const kindsHere = kind.homebrewKinds;
+    const parsed = csvToHomebrew(await file.text(), kindsHere, (id) => {
+      const item = itemById.get(id);
+      return item?.owned && item.editable ? item : undefined;
+    });
+    const problemList = parsed.problems.length ? (
+      <ul className="csv-problems">
+        {parsed.problems.slice(0, 8).map((p) => <li key={p}>{p}</li>)}
+        {parsed.problems.length > 8 ? <li>…and {parsed.problems.length - 8} more.</li> : null}
+      </ul>
+    ) : null;
+    if (!parsed.rows.length) {
+      await alertDialog({ title: "Nothing to import", message: problemList ?? "The file has no rows." });
+      return;
+    }
+    const updates = parsed.rows.filter((r) => r.id).length;
+    const adds = parsed.rows.length - updates;
+    const ok = await confirmDialog({
+      title: `Import ${file.name}?`,
+      message: (
+        <>
+          <p>
+            {[adds ? `${adds} new ${kind.noun(adds)} (private)` : "", updates ? `${updates} of yours updated` : ""].filter(Boolean).join(", ")}.
+            {parsed.problems.length ? " These rows are skipped:" : ""}
+          </p>
+          {problemList}
+        </>
+      ),
+      confirmLabel: "Import",
+    });
+    if (!ok) return;
+    setImporting(true);
+    const failed: string[] = [];
+    let done = 0;
+    for (const row of parsed.rows) {
+      const result = row.id ? await platformClient.updateHomebrew(row.id, row.input, csrfToken()) : await platformClient.createHomebrew(row.input, csrfToken());
+      if (result.ok) {
+        done += 1;
+        homebrew.upsert(result.data.item);
+        continue;
+      }
+      failed.push(`Row ${row.line} (${row.input.entry.name}): ${describeHomebrewError(result)}`);
+      if (result.error === "homebrew_limit") break;
+    }
+    setImporting(false);
+    await alertDialog({
+      title: failed.length ? "Imported some of it" : "Imported",
+      message: (
+        <>
+          <p>{done} {kind.noun(done)} saved.{failed.length ? " These weren't:" : ""}</p>
+          {failed.length ? <ul className="csv-problems">{failed.slice(0, 8).map((f) => <li key={f}>{f}</li>)}{failed.length > 8 ? <li>…and {failed.length - 8} more.</li> : null}</ul> : null}
+        </>
+      ),
+    });
+  };
+
   /** Your own entry, again: private, and a new entry (not "your version" of it, as a copy would be). */
   const duplicate = async (item: HomebrewItem) => {
     const result = await platformClient.createHomebrew(
@@ -331,7 +397,25 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
       <PageHeader
         title={config.title}
         subtitle={config.subtitle}
-        actions={<button type="button" onClick={() => startNew()}>{config.newLabel ?? (config.newLabelFromKind ? `+ New ${kind.noun(1)}` : "+ New homebrew")}</button>}
+        actions={
+          <>
+            <button type="button" className="ghost" disabled={!shown.length} title={`The ${shown.length} ${kind.noun(shown.length)} shown, as a spreadsheet`} onClick={exportCsv}>Export CSV</button>
+            <label className={`ghost${importing ? " disabled" : ""}`} title="Add or update your homebrew from a spreadsheet (export one first to see the columns)">
+              {importing ? "Importing…" : "Import CSV"}
+              <input
+                type="file"
+                accept=".csv,text/csv"
+                disabled={importing}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (file) void importCsv(file);
+                }}
+              />
+            </label>
+            <button type="button" onClick={() => startNew()}>{config.newLabel ?? (config.newLabelFromKind ? `+ New ${kind.noun(1)}` : "+ New homebrew")}</button>
+          </>
+        }
       />
       <section data-aos="fade-up" className="card cut-corner-padded gear-catalog">
         {kinds.length > 1 ? (

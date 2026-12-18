@@ -28,6 +28,8 @@ import {
 import { csrfToken, describeNpcError, type PlatformClient } from "./client";
 import { CommunityListsView, listByline, toggleFollow } from "./CommunityLists";
 import { blankNpc } from "./draft";
+import { csvToNpcs, npcFromCsv, npcsToCsv } from "./npcCsv";
+import { csvFilename, downloadText } from "../model/csv";
 import { NpcEditor } from "./NpcEditor";
 import { NpcStatBlock } from "./StatBlock";
 import { NpcImagePanel } from "./NpcImages";
@@ -304,6 +306,94 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
         (!q || item.name.toLowerCase().includes(q) || (item.faction ?? "").toLowerCase().includes(q))
     );
   }, [items, typeFilter, tierFilter, whisperOnly, search, order]);
+
+  // ---- CSV (npcCsv.ts) ------------------------------------------------------------
+  const csvInput = useRef<HTMLInputElement | null>(null);
+  const [csvBusy, setCsvBusy] = useState("");
+  /** Whole records for summaries, a few at a time (the list only has summaries). */
+  const fetchRecords = async (ids: string[]) => {
+    const out: Array<NpcEnvelope | null> = new Array(ids.length).fill(null);
+    let next = 0;
+    const worker = async () => {
+      while (next < ids.length) {
+        const at = next++;
+        const result = await client.getNpc(ids[at], activeListId ? { list: activeListId } : undefined);
+        out[at] = result.ok ? result.data : null;
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(6, ids.length) }, worker));
+    return out;
+  };
+  const exportNpcCsv = async () => {
+    const shownNow = selectedItems.length ? selectedItems : filtered;
+    setCsvBusy(`Exporting ${shownNow.length}…`);
+    const records = await fetchRecords(shownNow.map((i) => i.id));
+    setCsvBusy("");
+    const got = records.filter((r): r is NpcEnvelope => Boolean(r));
+    downloadText(csvFilename(activeList?.name ?? otherList?.name ?? `npcs ${scopeInfo.title}`), npcsToCsv(got.map((e) => ({ record: e.record, owned: e.meta.owned }))));
+    if (got.length < shownNow.length) await alertDialog({ title: "Exported most of them", message: `${shownNow.length - got.length} NPC${shownNow.length - got.length === 1 ? "" : "s"} couldn't be read and were left out.` });
+  };
+  const importNpcCsv = async (file: File) => {
+    if (!user) return onRequestLogin();
+    const mine = await client.listNpcs("mine");
+    const mineIds = new Set(mine.ok ? mine.data.items.map((i) => i.id) : []);
+    const parsed = csvToNpcs(await file.text(), (id) => mineIds.has(id));
+    const problemList = parsed.problems.length ? (
+      <ul className="csv-problems">
+        {parsed.problems.slice(0, 8).map((p) => <li key={p}>{p}</li>)}
+        {parsed.problems.length > 8 ? <li>…and {parsed.problems.length - 8} more.</li> : null}
+      </ul>
+    ) : null;
+    if (!parsed.rows.length) return alertDialog({ title: "Nothing to import", message: problemList ?? "The file has no rows." });
+    const updates = parsed.rows.filter((r) => r.update).length;
+    const adds = parsed.rows.length - updates;
+    const ok = await confirmDialog({
+      title: `Import ${file.name}?`,
+      message: (
+        <>
+          <p>
+            {[adds ? `${adds} new NPC${adds === 1 ? "" : "s"} (private)` : "", updates ? `${updates} of yours updated (pictures kept)` : ""].filter(Boolean).join(", ")}.
+            {parsed.problems.length ? " These rows are skipped:" : ""}
+          </p>
+          {problemList}
+        </>
+      ),
+      confirmLabel: "Import",
+    });
+    if (!ok) return;
+    const failed: string[] = [];
+    let done = 0;
+    for (const row of parsed.rows) {
+      setCsvBusy(`Importing ${done + failed.length + 1} of ${parsed.rows.length}…`);
+      let result;
+      if (row.update) {
+        const current = await client.getNpc(row.update);
+        if (!current.ok) {
+          failed.push(`Row ${row.line} (${row.fields.name}): ${describeNpcError(current)}`);
+          continue;
+        }
+        result = await client.updateNpc(row.update, npcFromCsv(current.data.record, row.fields), { csrfToken: csrfToken(), ifUnmodifiedSince: current.data.record.updatedAt });
+      } else {
+        result = await client.createNpc(npcFromCsv(blankNpc(), row.fields), { csrfToken: csrfToken(), visibility: "private" });
+      }
+      if (result.ok) done += 1;
+      else {
+        failed.push(`Row ${row.line} (${row.fields.name}): ${describeNpcError(result)}`);
+        if (result.error === "npc_limit") break;
+      }
+    }
+    setCsvBusy("");
+    void refreshList();
+    await alertDialog({
+      title: failed.length ? "Imported some of it" : "Imported",
+      message: (
+        <>
+          <p>{done} NPC{done === 1 ? "" : "s"} saved{adds ? " (new ones are under My NPCs)" : ""}.{failed.length ? " These weren't:" : ""}</p>
+          {failed.length ? <ul className="csv-problems">{failed.slice(0, 8).map((f) => <li key={f}>{f}</li>)}{failed.length > 8 ? <li>…and {failed.length - 8} more.</li> : null}</ul> : null}
+        </>
+      ),
+    });
+  };
 
   // ---- selection (bulk actions) ------------------------------------------------
   // Only NPCs that are shown count as selected, so a filter can't hide what an action touches.
@@ -734,6 +824,33 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
               ) : null}
             </div>
             <div className="inline bestiary-head-actions">
+              {csvBusy ? <span className="muted" aria-live="polite">{csvBusy}</span> : null}
+              {browseLists ? null : (
+                <>
+                  <Menu
+                    label="CSV ▾"
+                    ariaLabel="Export or import as a spreadsheet"
+                    buttonClassName="ghost"
+                    align="end"
+                    disabled={Boolean(csvBusy)}
+                    items={[
+                      { label: selectedItems.length ? `Export the ${selectedItems.length} ticked` : `Export the ${filtered.length} shown`, hint: "A spreadsheet: one row per NPC", disabled: !filtered.length, onSelect: () => void exportNpcCsv() },
+                      { label: "Import…", hint: "Add NPCs, or update yours, from a spreadsheet", onSelect: () => (user ? csvInput.current?.click() : onRequestLogin()) },
+                    ]}
+                  />
+                  <input
+                    ref={csvInput}
+                    type="file"
+                    accept=".csv,text/csv"
+                    hidden
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (file) void importNpcCsv(file);
+                    }}
+                  />
+                </>
+              )}
               {otherList ? (
                 <button type="button" className={otherList.following ? "ghost" : "primary"} aria-pressed={otherList.following} onClick={() => void followOther(otherList)}>
                   {otherList.following ? "Following ✓" : "Follow"}

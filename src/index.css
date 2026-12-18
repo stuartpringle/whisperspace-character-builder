@@ -4340,3 +4340,18 @@ button.gear-catalog-name:hover {
 .catalog-bulk {
   margin-bottom: 0.75rem;
 }
+
+/* CSV import/export (catalog/CatalogPage.tsx): the problems a file had, listed in the dialogs. */
+.csv-problems {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 4px;
+  font-size: 0.85rem;
+  color: var(--ws-muted, #94a3b8);
+}
+
+label.ghost.disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
