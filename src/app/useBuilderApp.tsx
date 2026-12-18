@@ -53,6 +53,7 @@ export function useBuilderApp() {
     }
     if (path === "/encounters" || path.startsWith("/encounters/")) return "encounters";
     if (path === "/handouts" || path.startsWith("/handouts/")) return "handouts";
+    if (path === "/tables" || path.startsWith("/tables/")) return "tables";
     if (path === "/modules" || path.startsWith("/modules/")) return "modules";
     if (path === "/moderation") return "moderation";
     if (path === "/connect") return "connect";

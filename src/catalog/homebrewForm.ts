@@ -6,10 +6,10 @@ import type { CatalogData } from "./catalogTypes";
 import type { HomebrewEntry, HomebrewKind } from "../model/homebrew";
 import { splitKeywords } from "../model/keywords";
 
-export type FieldType = "text" | "number" | "textarea" | "select" | "keywords" | "character" | "lootrows" | "encounter" | "image" | "handouttext" | "font";
+export type FieldType = "text" | "number" | "textarea" | "select" | "keywords" | "character" | "lootrows" | "encounter" | "image" | "handouttext" | "font" | "rollrows";
 
 /** Fields edited by their own component and kept out of the form text (rows, snapshots, groups). */
-export const isStructuredField = (type: FieldType) => type === "character" || type === "lootrows" || type === "encounter" || type === "image";
+export const isStructuredField = (type: FieldType) => type === "character" || type === "lootrows" || type === "encounter" || type === "image" || type === "rollrows";
 export type HomebrewField = {
   key: string;
   label: string;
@@ -117,6 +117,11 @@ export const HOMEBREW_FIELDS: Record<HomebrewKind, HomebrewField[]> = {
     { key: "description", label: "Description", type: "textarea", placeholder: "Where and how it happens: the set-up, tactics, what they want." },
     { key: "groups", label: "Who's in it", type: "encounter" },
   ],
+  rolltable: [
+    name,
+    { key: "description", label: "When to roll it", type: "textarea", rows: 2, placeholder: "e.g. When the crew asks around the docks." },
+    { key: "rows", label: "Results", type: "rollrows" },
+  ],
   handout: [
     name,
     { key: "font", label: "Font", type: "font" },
@@ -127,7 +132,7 @@ export const HOMEBREW_FIELDS: Record<HomebrewKind, HomebrewField[]> = {
 
 /** Kinds with gameplay effects (the sheet applies them to the character). */
 export const HOMEBREW_HAS_EFFECTS: Record<HomebrewKind, boolean> = {
-  weapon: true, armour: true, item: true, cyberware: true, narcotic: true, rig: false, software: false, feat: true, nanomancy: false, empathy: false, pregen: false, loottable: false, encounter: false, handout: false,
+  weapon: true, armour: true, item: true, cyberware: true, narcotic: true, rig: false, software: false, feat: true, nanomancy: false, empathy: false, pregen: false, loottable: false, encounter: false, handout: false, rolltable: false,
 };
 
 export { HOMEBREW_KIND_LABEL } from "@whisperspace/sdk/platform-client";
@@ -152,6 +157,7 @@ export function officialEntries(data: CatalogData | null, kind: HomebrewKind): A
     loottable: [],
     encounter: [],
     handout: [],
+    rolltable: [],
   };
   return lists[kind].filter((e) => !e.homebrew);
 }

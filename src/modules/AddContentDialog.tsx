@@ -11,20 +11,22 @@ export const MODULE_NEW_KINDS: Array<{ kind: "npc" | HomebrewKind; label: string
   { kind: "encounter", label: "Encounter" },
   { kind: "handout", label: "Handout" },
   { kind: "loottable", label: "Loot table" },
+  { kind: "rolltable", label: "Roll table" },
   { kind: "pregen", label: "Pregen" },
 ];
 
-type Filter = "all" | "npc" | "encounter" | "handout" | "loottable" | "pregen" | "other";
+type Filter = "all" | "npc" | "encounter" | "handout" | "loottable" | "rolltable" | "pregen" | "other";
 const FILTERS: Array<{ id: Filter; label: string }> = [
   { id: "all", label: "All" },
   { id: "npc", label: "NPCs" },
   { id: "encounter", label: "Encounters" },
   { id: "handout", label: "Handouts" },
   { id: "loottable", label: "Loot tables" },
+  { id: "rolltable", label: "Roll tables" },
   { id: "pregen", label: "Pregens" },
   { id: "other", label: "Gear & feats" },
 ];
-const MAIN_KINDS = new Set<string>(["encounter", "handout", "loottable", "pregen"]);
+const MAIN_KINDS = new Set<string>(["encounter", "handout", "loottable", "rolltable", "pregen"]);
 
 type Choice = { type: "npc" | "homebrew"; id: string; name: string; filter: Filter; detail: string; member: ModuleMember };
 

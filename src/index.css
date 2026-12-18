@@ -4351,7 +4351,45 @@ button.gear-catalog-name:hover {
   color: var(--ws-muted, #94a3b8);
 }
 
+/* A file picker dressed as a button (Import CSV) keeps the button's lettering, not a form label's. */
+.page-header-actions label.ghost {
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: inherit;
+}
+
 label.ghost.disabled {
   opacity: 0.5;
   pointer-events: none;
+}
+
+/* Roll tables (catalog/RollRowsField.tsx, RollTableView.tsx). */
+.roll-rows-table td:nth-child(2) input[type="text"],
+.roll-rows-table td:nth-child(3) input[type="text"] {
+  width: 100%;
+}
+
+.roll-rows-table .roll-range {
+  white-space: nowrap;
+  width: 1%;
+  font-variant-numeric: tabular-nums;
+}
+
+.roll-rows-table tr.rolled td {
+  background: rgba(37, 99, 235, 0.22);
+  color: var(--ws-strong, #fff);
+}
+
+.roll-paste {
+  display: grid;
+  gap: 8px;
+}
+
+.roll-result {
+  margin: 0;
+}
+
+.roll-table-view {
+  display: grid;
+  gap: 10px;
 }

@@ -1,5 +1,5 @@
 import type { HomebrewKind } from "@whisperspace/sdk/platform-client";
-import { ENCOUNTERS_PATH, FEATS_PATH, HANDOUTS_PATH, GEAR_PATH, PREGENS_PATH } from "../app/paths";
+import { ENCOUNTERS_PATH, FEATS_PATH, HANDOUTS_PATH, TABLES_PATH, GEAR_PATH, PREGENS_PATH } from "../app/paths";
 import { GEAR_KINDS } from "../gear/gearKinds";
 import { homebrewCatalogId } from "../model/homebrew";
 
@@ -10,6 +10,7 @@ export function homebrewEntryPath(kind: HomebrewKind | undefined, id: string): s
   if (kind === "pregen") return `${PREGENS_PATH}/${catalogId}`;
   if (kind === "encounter") return `${ENCOUNTERS_PATH}/${catalogId}`;
   if (kind === "handout") return `${HANDOUTS_PATH}/${catalogId}`;
+  if (kind === "rolltable") return `${TABLES_PATH}/${catalogId}`;
   if (kind === "nanomancy") return `${FEATS_PATH}/nanomantic-effects/${catalogId}`;
   if (kind === "empathy") return `${FEATS_PATH}/empathic-abilities/${catalogId}`;
   const tab = GEAR_KINDS.find((k) => kind && k.homebrewKinds.includes(kind));

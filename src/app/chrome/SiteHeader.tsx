@@ -1,6 +1,6 @@
 import type { MouseEvent } from "react";
 import { Menu, type MenuItem } from "../../ui/Menu";
-import { BESTIARY_PATH, ENCOUNTERS_PATH, FEATS_PATH, GEAR_PATH, MODERATION_PATH, MODULES_PATH, PREGENS_PATH } from "../paths";
+import { BESTIARY_PATH, ENCOUNTERS_PATH, FEATS_PATH, GEAR_PATH, MODERATION_PATH, MODULES_PATH, PREGENS_PATH, TABLES_PATH } from "../paths";
 import type { AppPage } from "../constants";
 import type { BuilderApp } from "../useBuilderApp";
 
@@ -10,7 +10,7 @@ import type { BuilderApp } from "../useBuilderApp";
 // account sits at its end. On phones the sites and sections fold into the header's menu.
 //
 // Sections: Builder, My Characters, Library ▾ (the pieces a GM or player picks from: NPCs,
-// encounters, gear, feats, pregens) and Modules (which bundle those; Handouts live under it, see
+// encounters, roll tables, gear, feats, pregens) and Modules (which bundle those; Handouts live under it, see
 // encounters/HandoutsPage.tsx). On a phone, where the sections are already a folded list, the
 // Library's pages are listed in place instead of behind a second menu.
 
@@ -26,6 +26,7 @@ export function SiteHeader({ app }: { app: BuilderApp }) {
   const library = [
     { id: "bestiary", label: "Bestiary", href: BESTIARY_PATH, hint: "NPCs and creatures" },
     { id: "encounters", label: "Encounters", href: ENCOUNTERS_PATH, hint: "Groups of NPCs, with loot and ambushes" },
+    { id: "tables", label: "Roll tables", href: TABLES_PATH, hint: "Rumours, complications, random encounters" },
     { id: "gear", label: "Gear", href: GEAR_PATH, hint: "Weapons, armour, items, loot tables" },
     { id: "feats", label: "Feats", href: FEATS_PATH, hint: "Feats, nanomancy, empathy" },
     { id: "pregens", label: "Pregens", href: PREGENS_PATH, hint: "Ready-to-play characters" },

@@ -10,7 +10,9 @@ import {
   lootTableFromEntry,
   encounterFromEntry,
   handoutFromEntry,
+  rollTableFromEntry,
   type Encounter,
+  type RollTable,
   type Handout,
   type LootTable,
   nanomancyEffectFromEntry,
@@ -132,50 +134,41 @@ export function mergePregens(items: HomebrewItem[]): PregenEntry[] {
   return out.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 }
 
+/** One kind's homebrew as catalog entries (each once, by id; by name), via the sdk's `fromEntry`. */
+function mergeKind<T extends { name: string }>(items: HomebrewItem[], kind: HomebrewKind, fromEntry: (entry: Record<string, unknown>) => T): Array<T & { id: string; homebrew: HomebrewMark }> {
+  const seen = new Set<string>();
+  const out: Array<T & { id: string; homebrew: HomebrewMark }> = [];
+  for (const item of items) {
+    if (item.kind !== kind || seen.has(item.id)) continue;
+    seen.add(item.id);
+    out.push({ ...fromEntry({ ...item.entry, name: item.entry.name || item.name }), id: homebrewCatalogId(item), homebrew: homebrewMark(item) });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
 /** A loot table in the catalog (homebrew kind "loottable"; official ones are admin-made). */
 export type LootTableEntry = LootTable & { id: string; homebrew: HomebrewMark };
 
 /** Loot tables from homebrew (each once, by id). */
-export function mergeLootTables(items: HomebrewItem[]): LootTableEntry[] {
-  const seen = new Set<string>();
-  const out: LootTableEntry[] = [];
-  for (const item of items) {
-    if (item.kind !== "loottable" || seen.has(item.id)) continue;
-    seen.add(item.id);
-    out.push({ ...lootTableFromEntry({ ...item.entry, name: item.entry.name || item.name }), id: homebrewCatalogId(item), homebrew: homebrewMark(item) });
-  }
-  return out.sort((a, b) => a.name.localeCompare(b.name));
-}
+export const mergeLootTables = (items: HomebrewItem[]): LootTableEntry[] => mergeKind(items, "loottable", lootTableFromEntry);
 
 /** A handout in the catalog (homebrew kind "handout"). */
 export type HandoutEntry = Handout & { id: string; homebrew: HomebrewMark };
 
 /** Handouts from homebrew (each once, by id). */
-export function mergeHandouts(items: HomebrewItem[]): HandoutEntry[] {
-  const seen = new Set<string>();
-  const out: HandoutEntry[] = [];
-  for (const item of items) {
-    if (item.kind !== "handout" || seen.has(item.id)) continue;
-    seen.add(item.id);
-    out.push({ ...handoutFromEntry({ ...item.entry, name: item.entry.name || item.name }), id: homebrewCatalogId(item), homebrew: homebrewMark(item) });
-  }
-  return out.sort((a, b) => a.name.localeCompare(b.name));
-}
+export const mergeHandouts = (items: HomebrewItem[]): HandoutEntry[] => mergeKind(items, "handout", handoutFromEntry);
 
 /** An encounter in the catalog (homebrew kind "encounter"). */
 export type EncounterEntry = Encounter & { id: string; homebrew: HomebrewMark };
 
 /** Encounters from homebrew (each once, by id). */
-export function mergeEncounters(items: HomebrewItem[]): EncounterEntry[] {
-  const seen = new Set<string>();
-  const out: EncounterEntry[] = [];
-  for (const item of items) {
-    if (item.kind !== "encounter" || seen.has(item.id)) continue;
-    seen.add(item.id);
-    out.push({ ...encounterFromEntry({ ...item.entry, name: item.entry.name || item.name }), id: homebrewCatalogId(item), homebrew: homebrewMark(item) });
-  }
-  return out.sort((a, b) => a.name.localeCompare(b.name));
-}
+export const mergeEncounters = (items: HomebrewItem[]): EncounterEntry[] => mergeKind(items, "encounter", encounterFromEntry);
+
+/** A roll table in the catalog (homebrew kind "rolltable"). */
+export type RollTableEntry = RollTable & { id: string; homebrew: HomebrewMark };
+
+/** Roll tables from homebrew (each once, by id). */
+export const mergeRollTables = (items: HomebrewItem[]): RollTableEntry[] => mergeKind(items, "rolltable", rollTableFromEntry);
 
 /** An entry as the character keeps it: a plain copy without the catalog's homebrew mark. */
 export function withoutMark<T extends { homebrew?: unknown }>(entry: T): Omit<T, "homebrew"> {

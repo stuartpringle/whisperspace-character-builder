@@ -5,6 +5,7 @@ import type { GearData } from "../model/gearCatalog";
 import {
   mergeEncounters,
   mergeHandouts,
+  mergeRollTables,
   mergeHomebrew,
   mergeHomebrewEmpathy,
   mergeHomebrewFeats,
@@ -38,7 +39,7 @@ export type HomebrewEditorSetup = Omit<EditorProps, "start" | "onSaved" | "onClo
 export function useCatalogData(app: BuilderApp, items: HomebrewItem[]) {
   const { gearData, featOptions, platformClient, user, skillLabelById, weaponKeywordTooltips, armourKeywords } = app;
   const official = useMemo<CatalogData>(
-    () => ({ gear: gearData ?? NO_GEAR, feats: featOptions, nanomancy: mergeHomebrewNanomancy([]), empathy: mergeHomebrewEmpathy([]), pregens: [], lootTables: [], encounters: [], handouts: [] }),
+    () => ({ gear: gearData ?? NO_GEAR, feats: featOptions, nanomancy: mergeHomebrewNanomancy([]), empathy: mergeHomebrewEmpathy([]), pregens: [], lootTables: [], encounters: [], handouts: [], rollTables: [] }),
     [gearData, featOptions]
   );
   const all = useMemo<CatalogData>(
@@ -51,6 +52,7 @@ export function useCatalogData(app: BuilderApp, items: HomebrewItem[]) {
       lootTables: mergeLootTables(items),
       encounters: mergeEncounters(items),
       handouts: mergeHandouts(items),
+      rollTables: mergeRollTables(items),
     }),
     [official, items]
   );

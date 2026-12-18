@@ -10,13 +10,14 @@ import { useChangedSince, useGuardedClose } from "../ui/useGuardedClose";
 import { balanceReport, outOfRange } from "./balance";
 import { PregenCharacterField } from "./PregenCharacterField";
 import { LootRowsField } from "./LootRowsField";
+import { RollRowsField } from "./RollRowsField";
 import { EncounterField, type EncounterParts } from "./EncounterField";
 import { ImageField } from "./ImageField";
 import { HandoutTextField } from "./HandoutTextField";
 import { HANDOUT_FONTS } from "@whisperspace/sdk";
 import { encounterFromEntry, encounterToEntry, type LootTable } from "@whisperspace/sdk";
 import type { LootItemOption } from "./lootTableItems";
-import { lootTableFromEntry, type LootTableRow } from "@whisperspace/sdk";
+import { lootTableFromEntry, rollTableFromEntry, type LootTableRow, type RollTableRow } from "@whisperspace/sdk";
 import { NANOMANCY_FIELDS, NANOMANCY_RANGE_BANDS, empathPathKeyLabel, nanomancyFieldLabel, type NanomancyField } from "@whisperspace/sdk";
 import {
   HOMEBREW_FIELDS,
@@ -87,6 +88,7 @@ export function HomebrewEditor({
   const [errors, setErrors] = useState<string[]>([]);
   // Loot tables: the rows (structured, so kept apart from the form text).
   const [lootRows, setLootRows] = useState<LootTableRow[]>(() => (initialEntry ? lootTableFromEntry(initialEntry).rows : []));
+  const [rollRows, setRollRows] = useState<RollTableRow[]>(() => (initialEntry ? rollTableFromEntry(initialEntry).rows : []));
   // Encounters: groups, loot and ambush (structured, like the loot rows).
   const [encounter, setEncounter] = useState<EncounterParts>(() => {
     const e = encounterFromEntry(initialEntry ?? {});
@@ -143,6 +145,14 @@ export function HomebrewEditor({
       }
       parsed.entry.rows = lootRows as unknown as Array<Record<string, unknown>>;
     }
+    if (kind === "rolltable") {
+      const kept = rollRows.map((r) => ({ weight: r.weight, text: r.text.trim() })).filter((r) => r.text);
+      if (!kept.length) {
+        setErrors(["Add at least one result."]);
+        return;
+      }
+      parsed.entry.rows = kept;
+    }
     if (kind === "handout") {
       if (image) parsed.entry.image = image;
       if (!image && !(typeof parsed.entry.text === "string" && parsed.entry.text.trim())) {
@@ -198,7 +208,7 @@ export function HomebrewEditor({
           {HOMEBREW_FIELDS[kind].map((field) => {
             const value = values[field.key] ?? "";
             // Rows hold their own inputs, so they sit in a div rather than one label.
-            const FieldWrap = field.type === "lootrows" || field.type === "encounter" || field.type === "image" || field.type === "handouttext" ? "div" : "label";
+            const FieldWrap = field.type === "lootrows" || field.type === "encounter" || field.type === "image" || field.type === "handouttext" || field.type === "rollrows" ? "div" : "label";
             const wide = field.type === "textarea" || field.type === "handouttext" || field.type === "keywords" || isStructuredField(field.type) || field.key === "name";
             const hint = field.type === "number" ? officialRange(compareWith, field.key) : null;
             const flag = field.type === "number" ? outOfRange(compareWith, field.key, value) : null;
@@ -209,6 +219,8 @@ export function HomebrewEditor({
                   <ImageField value={image} onChange={setImage} client={client} />
                 ) : field.type === "encounter" ? (
                   <EncounterField value={encounter} onChange={setEncounter} client={client} lootTables={lootTables ?? []} />
+                ) : field.type === "rollrows" ? (
+                  <RollRowsField rows={rollRows} onChange={setRollRows} />
                 ) : field.type === "lootrows" ? (
                   <LootRowsField rows={lootRows} options={lootOptions ?? []} onChange={setLootRows} />
                 ) : field.type === "character" ? (
