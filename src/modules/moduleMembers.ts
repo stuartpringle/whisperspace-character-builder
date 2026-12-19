@@ -9,9 +9,12 @@ export type ModuleMember = { type: "npc" | "homebrew"; id: string; name: string;
 
 export const memberKey = moduleMemberKey;
 
-export function fromNpc(n: NpcSummary): ModuleMember {
+export function fromNpc(n: Pick<NpcSummary, "id" | "name" | "tier" | "visibility">): ModuleMember {
   return { type: "npc", id: n.id, name: n.name, kindLabel: `NPC · tier ${n.tier}`, href: `${BESTIARY_PATH}/${encodeURIComponent(n.id)}`, shared: n.visibility !== "private" };
 }
+
+/** An NPC just saved (its record and visibility), as a module member. */
+export const fromNpcRecord = (record: Pick<NpcSummary, "id" | "name" | "tier">, visibility: NpcSummary["visibility"]): ModuleMember => fromNpc({ ...record, visibility });
 
 export function fromHomebrew(h: HomebrewItem): ModuleMember {
   return { type: "homebrew", id: h.id, name: h.name, kindLabel: HOMEBREW_KIND_LABEL[h.kind] ?? h.kind, kind: h.kind, href: homebrewEntryPath(h.kind, h.id), shared: h.visibility !== "private" };

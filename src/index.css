@@ -4582,3 +4582,211 @@ label.ghost.disabled {
   width: 5em;
   margin: 0 4px;
 }
+
+/* ---- PDF importer (modules/PdfImporter.tsx): the PDF beside the module, full screen ---------- */
+.pdf-import {
+  position: fixed;
+  inset: 0;
+  /* Above the sticky header (50), below dialogs (100) so the homebrew editor opens over it. */
+  z-index: 90;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  background: rgb(5, 9, 19);
+}
+.pdf-import-side label.inline {
+  gap: 8px;
+  align-items: baseline;
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: 0.95rem;
+  font-weight: normal;
+  color: inherit;
+}
+.pdf-import-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 10px 16px;
+  border-bottom: 1px solid rgba(102, 132, 188, 0.35);
+}
+.pdf-import-title {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pdf-import-nav {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pdf-import-nav :is(input, select) {
+  width: auto;
+  min-width: 0;
+}
+.pdf-import-nav .pdf-import-page-input {
+  width: 4.5em;
+  text-align: center;
+}
+.pdf-import-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+  min-height: 0;
+}
+.pdf-import-view {
+  overflow: auto;
+  padding: 16px;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+}
+.pdf-import-page {
+  position: relative;
+  background: #fff;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.5);
+}
+.pdf-import-page canvas {
+  display: block;
+}
+.pdf-import-page-error {
+  position: absolute;
+  inset: 40% 0 auto;
+  text-align: center;
+}
+.pdf-import-crop {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  cursor: crosshair;
+  touch-action: none;
+}
+.pdf-import-crop-box {
+  position: absolute;
+  border: 2px dashed #3b82f6;
+  background: rgba(59, 130, 246, 0.15);
+  box-shadow: 0 0 0 9999px rgba(3, 6, 14, 0.45);
+}
+.pdf-import-side {
+  overflow-y: auto;
+  padding: 16px;
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  border-left: 1px solid rgba(102, 132, 188, 0.35);
+}
+.pdf-import-panel {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid rgba(102, 132, 188, 0.3);
+}
+.pdf-import-panel h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.pdf-import-panel p {
+  margin: 0;
+}
+.pdf-import-panel textarea {
+  width: 100%;
+  resize: vertical;
+}
+.pdf-import-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pdf-import-npc {
+  display: grid;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(102, 132, 188, 0.25);
+}
+.pdf-import-npc ul {
+  margin: 0;
+  padding-left: 1.2em;
+}
+.pdf-import-bookmarks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.pdf-import-bookmarks label {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.pdf-import-bookmarks small {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.pdf-import-note {
+  min-height: 1.4em;
+}
+@media (max-width: 860px) {
+  .pdf-import-body {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr) minmax(0, 45vh);
+  }
+  .pdf-import-side {
+    border-left: 0;
+    border-top: 1px solid rgba(102, 132, 188, 0.35);
+  }
+}
+
+/* pdf.js's text layer (the parts of pdf_viewer.css it needs): invisible text over the page, for selecting. */
+.pdf-import-page .textLayer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  text-align: initial;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  z-index: 1;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+.pdf-import-page .textLayer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  user-select: text;
+}
+.pdf-import-page .textLayer > :not(.markedContent),
+.pdf-import-page .textLayer .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.pdf-import-page .textLayer .markedContent {
+  display: contents;
+}
+.pdf-import-page .textLayer ::selection {
+  background: rgba(59, 130, 246, 0.35);
+  color: transparent;
+}
+.pdf-import-page .textLayer br::selection {
+  background: transparent;
+}
+.pdf-import-page .textLayer .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  cursor: default;
+  user-select: none;
+}
+.pdf-import-page .textLayer.selecting .endOfContent {
+  top: 0;
+}

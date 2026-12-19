@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import { MODULE_LENGTHS, MODULE_LENGTH_LABEL, blockText, moduleFlow, moduleHasTool, withoutModuleFile, sectionMembers, withSectionMembers, withoutSectionMember, type HomebrewKind, type ModuleDetails, type ModuleLength, type ModuleSection, type ModuleVersion, type NpcList, type UnpublishedModuleChanges } from "@whisperspace/sdk/platform-client";
+import { MODULE_LENGTHS, MODULE_LENGTH_LABEL, MODULE_SECTIONS_MAX, blockText, moduleFlow, moduleHasTool, withoutModuleFile, sectionMembers, withSectionMembers, withoutSectionMember, type HomebrewEntry, type HomebrewKind, type ModuleBlock, type ModuleDetails, type ModuleFile, type ModuleLength, type ModuleSection, type ModuleVersion, type NpcList, type UnpublishedModuleChanges } from "@whisperspace/sdk/platform-client";
 import type { BuilderApp } from "../app/useBuilderApp";
 import { BESTIARY_PATH, MODULES_PATH } from "../app/paths";
 import { PageHeader } from "../ui/PageHeader";
@@ -20,6 +20,7 @@ import { AddContentDialog } from "./AddContentDialog";
 import { FlowWarnings, SectionLeadsEditor, StoryEditor, ToolsEditor, WaysIn, newModuleId } from "./ModuleStory";
 import { SectionBlocksEditor } from "./SectionBlocks";
 import { ModuleFilesEditor, useOpenModuleFile } from "./ModuleFiles";
+import { PdfImporter, type PdfImportActions } from "./PdfImporter";
 
 const newSection = (n: number): ModuleSection => ({ id: newModuleId(), title: `Section ${n}`, blocks: [{ id: newModuleId(), type: "text", text: "" }] });
 const numberOrUndefined = (v: string) => (v.trim() === "" ? undefined : Math.max(1, Math.round(Number(v)) || 1));
@@ -195,7 +196,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
 
   // ---- adding: existing content, or new in place ----------------------------------------------
   const [adding, setAdding] = useState<number | null>(null);
-  const [creating, setCreating] = useState<{ kind: HomebrewKind; section: number } | null>(null);
+  const [creating, setCreating] = useState<{ kind: HomebrewKind; section: number; entry?: Partial<HomebrewEntry> } | null>(null);
   const addItems = (section: number, added: ModuleMember[]) => {
     const keys = new Set(added.map(memberKey));
     setPendingRemove((prev) => new Set([...prev].filter((k) => !keys.has(k))));
@@ -213,6 +214,38 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
     }
     const sectionId = draftRef.current.sections[section]?.id;
     void navigate(`${BESTIARY_PATH}/new?module=${encodeURIComponent(list.id)}${sectionId ? `&section=${encodeURIComponent(sectionId)}` : ""}`);
+  };
+
+  // ---- files, and importing from a PDF ---------------------------------------------------------
+  const addFile = (file: ModuleFile) => setDraft((d) => ({ ...d, files: [...(d.files ?? []).filter((f) => f.id !== file.id), file] }));
+  const [importing, setImporting] = useState<ModuleFile | null>(null);
+  // Sections are found by id when the importer acts: one it just made may not be in this render's draft yet.
+  const sectionIndex = (id: string) => draftRef.current.sections.findIndex((s) => s.id === id);
+  const importActions: PdfImportActions = {
+    sections: draft.sections,
+    clues: paths,
+    gear: { weapons: app.gearData?.weapons.weapons ?? [], armour: app.gearData?.armour.armor ?? [] },
+    sectionsLeft: MODULE_SECTIONS_MAX - draft.sections.length,
+    addSection: (section) =>
+      setDraft((d) => {
+        const next = { ...d, sections: [...d.sections, section] };
+        draftRef.current = next;
+        return next;
+      }),
+    addBlocks: (id, blocks: ModuleBlock[]) =>
+      setDraft((d) => ({ ...d, sections: d.sections.map((s) => (s.id === id ? { ...s, blocks: [...s.blocks.filter((b) => !(b.type === "text" && !b.text.trim())), ...blocks] } : s)) })),
+    addMembers: (id, added) => {
+      const i = sectionIndex(id);
+      if (i >= 0) addItems(i, added);
+    },
+    createHomebrew: (id, kind, entry) => {
+      const i = sectionIndex(id);
+      if (i >= 0) setCreating({ kind, section: i, entry });
+    },
+    addFile: (file, id) => {
+      addFile(file);
+      if (id) setDraft((d) => ({ ...d, sections: d.sections.map((s) => (s.id === id ? { ...s, blocks: [...s.blocks, { id: newModuleId(), type: "file" as const, fileId: file.id }] } : s)) }));
+    },
   };
 
   // ---- dragging items between sections (and out to "Not in a section") ---------------------
@@ -388,7 +421,8 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
           listId={list.id}
           isAdmin={!!app.user?.isAdmin}
           files={files}
-          onAdd={(file) => setDraft((d) => ({ ...d, files: [...(d.files ?? []).filter((f) => f.id !== file.id), file] }))}
+          onAdd={addFile}
+          onImport={setImporting}
           onChange={(id, patch) => setDraft((d) => ({ ...d, files: (d.files ?? []).map((f) => (f.id === id ? { ...f, ...patch } : f)) }))}
           onRemove={(id) => setDraft((d) => withoutModuleFile(d, id))}
         />
@@ -513,7 +547,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
       {creating ? (
         <HomebrewEditor
           {...editorSetup}
-          start={{ kinds: [creating.kind], existing: null }}
+          start={{ kinds: [creating.kind], existing: null, template: creating.entry ? { kind: creating.kind, entry: creating.entry } : null }}
           onSaved={(item) => {
             homebrew.upsert(item);
             const section = creating.section;
@@ -523,6 +557,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
           onClose={() => setCreating(null)}
         />
       ) : null}
+      {importing ? <PdfImporter client={client} listId={list.id} file={importing} actions={importActions} onClose={() => setImporting(null)} /> : null}
       <SaveBar count={changeCount} saving={saving} error={saveError} onSave={() => void save()} onDiscard={discard} leaveMessage="Discard your unsaved changes to this module?" />
       {publishing ? (
         <PublishDialog

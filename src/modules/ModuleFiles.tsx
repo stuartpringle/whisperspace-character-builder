@@ -65,6 +65,7 @@ export function ModuleFilesEditor({
   onAdd,
   onChange,
   onRemove,
+  onImport,
   isAdmin,
 }: {
   client: PlatformClient;
@@ -74,6 +75,8 @@ export function ModuleFilesEditor({
   onAdd: (file: ModuleFile) => void;
   onChange: (fileId: string, patch: Partial<ModuleFile>) => void;
   onRemove: (fileId: string) => void;
+  /** Opens the PDF importer for one of the module's PDFs. */
+  onImport?: (file: ModuleFile) => void;
 }) {
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [usage, setUsage] = useState<{ used: number; quota: number } | null>(null);
@@ -246,6 +249,7 @@ export function ModuleFilesEditor({
                   <option value="map">Map</option>
                 </select>
               )}
+              {file.kind === "pdf" && onImport ? <button type="button" className="ghost small" onClick={() => onImport(file)} title="Turn parts of it into sections, read-aloud text, NPCs, handouts, tables and pictures">Import from it…</button> : null}
               <button type="button" className="ghost small" onClick={() => void open(file)}>Open</button>
               <button type="button" className="ghost icon-button" aria-label={`Remove ${moduleFileTitle(file)}`} title="Remove from the module" onClick={() => onRemove(file.id)}>×</button>
             </div>
