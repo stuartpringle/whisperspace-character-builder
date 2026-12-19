@@ -9,6 +9,7 @@ import {
   MODULE_TOOLS,
   MODULE_TOOL_LABEL,
   moduleHasTool,
+  moduleTemplateLeftovers,
   newModuleId,
   type ModuleClock,
   type ModuleDetails,
@@ -144,6 +145,17 @@ export function FlowWarnings({ flow }: { flow: ModuleFlow }) {
           Only {count} clue{count === 1 ? "" : "s"} point{count === 1 ? "s" : ""} to {section.title}. Players miss clues, so an important conclusion wants {CLUES_WANTED}.
         </p>
       ))}
+    </div>
+  );
+}
+
+/** Prompts from the module's starting structure that are still there (sdk moduleTemplateLeftovers). */
+export function TemplateLeftovers({ module }: { module: Pick<ModuleDetails, "sections" | "hooks"> }) {
+  const where = moduleTemplateLeftovers(module);
+  if (!where.length) return null;
+  return (
+    <div className="notice flow-warnings" role="status">
+      <p>Still the structure&apos;s prompts: {where.join(", ")}. Replace them with your own writing before you publish.</p>
     </div>
   );
 }

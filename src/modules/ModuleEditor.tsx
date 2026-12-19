@@ -17,7 +17,7 @@ import { HomebrewEditor } from "../catalog/HomebrewEditor";
 import { useCatalogData } from "../catalog/useCatalogData";
 import { fromHomebrew, memberKey, useModuleMembers, type ModuleMember } from "./moduleMembers";
 import { AddContentDialog } from "./AddContentDialog";
-import { FlowWarnings, SectionLeadsEditor, StoryEditor, ToolsEditor, WaysIn, newModuleId } from "./ModuleStory";
+import { FlowWarnings, TemplateLeftovers, SectionLeadsEditor, StoryEditor, ToolsEditor, WaysIn, newModuleId } from "./ModuleStory";
 import { SectionBlocksEditor } from "./SectionBlocks";
 import { ModuleFilesEditor, useOpenModuleFile } from "./ModuleFiles";
 import { PdfImporter, type PdfImportActions } from "./PdfImporter";
@@ -438,6 +438,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
       >
         {loading ? <p className="muted">Loading…</p> : null}
         {paths ? <FlowWarnings flow={flow} /> : null}
+        <TemplateLeftovers module={draft} />
         {draft.sections.map((section, i) => (
           <div
             key={section.id}

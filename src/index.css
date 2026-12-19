@@ -4527,8 +4527,15 @@ label.ghost.disabled {
   display: flex;
   gap: 8px;
   align-items: flex-start;
+  /* Not the form-label look (small capitals): these read as sentences. */
+  font-size: 1rem;
+  text-transform: none;
+  letter-spacing: normal;
+  color: inherit;
 }
 .module-tool input {
+  width: auto;
+  flex: none;
   margin-top: 4px;
 }
 .section-blocks + .section-links {
@@ -4877,4 +4884,48 @@ label.ghost.disabled {
 }
 .map-key-where {
   margin-top: 0;
+}
+
+/* ---- New module wizard (modules/NewModuleDialog.tsx) ------------------------------------------- */
+.new-module-card {
+  width: min(860px, 100%);
+}
+.new-module-templates {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.new-module-template {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.03);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  white-space: normal;
+  height: auto;
+}
+.new-module-template span {
+  font-size: 0.9rem;
+  opacity: 0.8;
+}
+.new-module-template:hover {
+  border-color: rgba(120, 170, 255, 0.5);
+}
+.new-module-template.selected {
+  border-color: rgba(37, 99, 235, 0.9);
+  background: rgba(37, 99, 235, 0.16);
+}
+.new-module-preview {
+  margin-bottom: 12px;
+}
+.new-module-preview ol {
+  margin: 4px 0 8px;
+  padding-left: 22px;
 }

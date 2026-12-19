@@ -6,11 +6,11 @@ import { PageShell } from "../app/chrome/PageShell";
 import { PageHeader } from "../ui/PageHeader";
 import { Section } from "../ui/Section";
 import { useDocumentTitle } from "../ui/useDocumentTitle";
-import { readCsrfCookie } from "../platform/characterApi";
 import { ModuleEditor } from "./ModuleEditor";
 import { ModuleView } from "./ModuleView";
 import { moduleFacts } from "./moduleMembers";
 import { FindModules } from "./FindModules";
+import { NewModuleDialog } from "./NewModuleDialog";
 
 // /modules: adventures and campaigns. A module is one of your lists with a cover, blurb, sections
 // and published versions (rules-api modules.php). /modules/:id edits your own, or reads someone
@@ -44,9 +44,7 @@ export function ModulesPage({ app }: { app: BuilderApp }) {
   }, [client, user]);
   useEffect(() => void load(), [load]);
   useDocumentTitle("Modules");
-  const [pick, setPick] = useState("");
-  const [newName, setNewName] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
 
   const ownList = id ? own.find((l) => l.id === id) : undefined;
   if (id && (!loaded || ownList)) {
@@ -78,18 +76,10 @@ export function ModulesPage({ app }: { app: BuilderApp }) {
     );
   };
   const plainLists = own.filter((l) => !l.module);
-  const makeModule = async (listId: string) => {
-    const result = await client.setListModule(listId, { sections: [] }, readCsrfCookie());
-    if (!result.ok) return setError("Couldn't make it a module.");
+  const created = async (listId: string) => {
+    setCreating(false);
     await load();
     void navigate(`${MODULES_PATH}/${encodeURIComponent(listId)}`);
-  };
-  const createModule = async () => {
-    const name = newName.trim();
-    if (!name) return;
-    const made = await client.createNpcList({ name }, readCsrfCookie());
-    if (!made.ok) return setError("Couldn't create it.");
-    await makeModule(made.data.list.id);
   };
 
   return (
@@ -104,20 +94,10 @@ export function ModulesPage({ app }: { app: BuilderApp }) {
           <Section title="Your modules">
             {own.some((l) => l.module) ? <div className="module-cards">{own.filter((l) => l.module).map((l) => card(l, l.visibility === "public" ? "Public" : "Private"))}</div> : <p className="muted">None yet.</p>}
             <div className="inline wrap module-new">
-              <input value={newName} maxLength={80} placeholder="New module name" aria-label="New module name" onChange={(e) => setNewName(e.target.value)} />
-              <button type="button" disabled={!newName.trim()} onClick={() => void createModule()}>+ New module</button>
-              {plainLists.length ? (
-                <>
-                  <span className="muted">or turn a list into one:</span>
-                  <select value={pick} aria-label="List to turn into a module" onChange={(e) => setPick(e.target.value)}>
-                    <option value="">Pick a list…</option>
-                    {plainLists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-                  </select>
-                  <button type="button" className="ghost" disabled={!pick} onClick={() => void makeModule(pick)}>Make it a module</button>
-                </>
-              ) : null}
+              <button type="button" onClick={() => setCreating(true)}>+ New module…</button>
+              <span className="muted">Start from a structure (one-shot, heist, investigation, sandbox, campaign){plainLists.length ? ", or turn one of your lists into a module" : ""}.</span>
             </div>
-            {error ? <p className="error">{error}</p> : null}
+            {creating ? <NewModuleDialog client={client} lists={plainLists} onCreated={(id) => void created(id)} onClose={() => setCreating(false)} /> : null}
           </Section>
           <Section title="Modules you follow">
             {following.some((l) => l.module) ? <div className="module-cards">{following.filter((l) => l.module).map((l) => card(l, l.author ? `By ${l.author}` : ""))}</div> : <p className="muted">None yet: find one below.</p>}
