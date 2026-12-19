@@ -47,11 +47,15 @@ export function useOpenModuleFile(client: PlatformClient, listId: string) {
 const fileIcon = (file: Pick<ModuleFile, "kind">) => (file.kind === "pdf" ? "📄" : file.kind === "map" ? "🗺" : "🖼");
 
 /** A file as one line: icon, title, kind. */
+/** Marks a picture drawn with the AI map tool. */
+const AiTag = () => <span className="tag-chip" title="Drawn with the AI map tool">AI</span>;
+
 export function FileLabel({ file }: { file: ModuleFile | undefined }) {
   if (!file) return <span className="muted">(a file no longer in the module)</span>;
   return (
     <>
       <span aria-hidden="true">{fileIcon(file)}</span> <span className="tag-chip">{MODULE_FILE_KIND_LABEL[file.kind]}</span> {moduleFileTitle(file)}
+      {file.ai ? <> <AiTag /></> : null}
     </>
   );
 }
@@ -249,6 +253,7 @@ export function ModuleFilesEditor({
                   <option value="map">Map</option>
                 </select>
               )}
+              {file.ai ? <AiTag /> : null}
               {file.kind === "pdf" && onImport ? <button type="button" className="ghost small" onClick={() => onImport(file)} title="Turn parts of it into sections, read-aloud text, NPCs, handouts, tables and pictures">Import from it…</button> : null}
               <button type="button" className="ghost small" onClick={() => void open(file)}>Open</button>
               <button type="button" className="ghost icon-button" aria-label={`Remove ${moduleFileTitle(file)}`} title="Remove from the module" onClick={() => onRemove(file.id)}>×</button>
@@ -328,7 +333,7 @@ function MapRequestDialog({ onClose, onSubmit }: { onClose: () => void; onSubmit
             <option value="portrait">Portrait</option>
           </select>
         </label>
-        <p className="muted wide">A top-down battle map in the house style, without grid lines (Owlbear draws the grid), sized so a square is 1.5 m. It uses the plan&apos;s image quota and joins the module as a map when it&apos;s done.</p>
+        <p className="muted wide">A top-down battle map in the house style, without grid lines (Owlbear draws the grid), sized so a square is 1.5 m. It uses the plan&apos;s image quota and joins the module as a map when it&apos;s done. A module with AI-drawn maps can&apos;t be marked &ldquo;Made without AI&rdquo;.</p>
         {error ? <p className="error wide">{error}</p> : null}
         <div className="inline wide">
           <button type="submit" className="primary" disabled={busy}>{busy ? "Queuing…" : "Generate"}</button>

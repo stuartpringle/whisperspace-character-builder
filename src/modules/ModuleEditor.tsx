@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import { MODULE_LENGTHS, MODULE_LENGTH_LABEL, MODULE_SECTIONS_MAX, blockText, moduleFlow, moduleHasTool, withoutModuleFile, sectionMembers, withSectionMembers, withoutSectionMember, type HomebrewEntry, type HomebrewKind, type ModuleBlock, type ModuleDetails, type ModuleFile, type ModuleLength, type ModuleSection, type ModuleVersion, type NpcList, type UnpublishedModuleChanges } from "@whisperspace/sdk/platform-client";
+import { MODULE_AI_USE_LABEL, MODULE_LENGTHS, MODULE_LENGTH_LABEL, MODULE_SECTIONS_MAX, blockText, moduleFlow, moduleHasTool, withoutModuleFile, sectionMembers, withSectionMembers, withoutSectionMember, type HomebrewEntry, type HomebrewKind, type ModuleBlock, type ModuleDetails, type ModuleFile, type ModuleAiUse, type ModuleLength, type ModuleSection, type ModuleVersion, type NpcList, type UnpublishedModuleChanges } from "@whisperspace/sdk/platform-client";
 import type { BuilderApp } from "../app/useBuilderApp";
 import { BESTIARY_PATH, MODULES_PATH } from "../app/paths";
 import { PageHeader } from "../ui/PageHeader";
@@ -100,7 +100,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
     if (!problem && JSON.stringify(module) !== JSON.stringify(savedModule)) {
       const result = await client.setListModule(list.id, module, csrf);
       if (result.ok) setSavedModule(module);
-      else problem = result.error === "module_too_large" ? "This module is too large to save." : "Couldn't save the module.";
+      else problem = result.error === "module_too_large" ? "This module is too large to save." : result.error === "ai_content" ? `It has pictures drawn with AI (${aiDrawn.join(", ")}), so it can't say "Made without AI". Change that under Details, or remove them.` : "Couldn't save the module.";
     }
     if (!problem && name.trim() && name.trim() !== list.name) {
       const result = await client.updateNpcList(list.id, { name: name.trim() }, csrf);
@@ -130,6 +130,8 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
   const flow = useMemo(() => moduleFlow(draft), [draft]);
   const paths = moduleHasTool(draft, "paths");
   const files = draft.files ?? [];
+  // Pictures our AI drew (the API marks them; players' versions are module files too): a module with any can't say it was made without AI.
+  const aiDrawn = files.filter((f) => f.ai).map((f) => f.title || f.name);
   const openFile = useOpenModuleFile(client, list.id);
 
   // ---- versions --------------------------------------------------------------------------------
@@ -488,6 +490,19 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
               {MODULE_LENGTHS.map((l) => <option key={l} value={l}>{MODULE_LENGTH_LABEL[l]}</option>)}
             </select>
           </label>
+          <label className="homebrew-field">
+            <span>AI content</span>
+            <select value={draft.aiUse ?? ""} onChange={(e) => set({ aiUse: (e.target.value || undefined) as ModuleAiUse | undefined })}>
+              <option value="">Not said</option>
+              <option value="none" disabled={aiDrawn.length > 0 && draft.aiUse !== "none"}>{MODULE_AI_USE_LABEL.none}</option>
+              <option value="some">{MODULE_AI_USE_LABEL.some}</option>
+            </select>
+          </label>
+          <p className="muted homebrew-field wide">
+            {draft.aiUse === "none" && aiDrawn.length
+              ? `It has pictures drawn with AI (${aiDrawn.join(", ")}): it can't be saved as "Made without AI" while they're in it.`
+              : "Shown on the module's card; GMs can look for modules made without AI. Maps drawn with the AI map tool count as AI content."}
+          </p>
           {/* Tiers are the enemies' (NPC tiers 0–5): characters have none. */}
           {(["tierMin", "tierMax", "playersMin", "playersMax"] as const).map((field) => (
             <label key={field} className="homebrew-field">

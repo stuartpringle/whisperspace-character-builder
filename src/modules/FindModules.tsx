@@ -11,11 +11,12 @@ export function FindModules({ client, card }: { client: PlatformClient; card: (l
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<"popular" | "new">("popular");
   const [length, setLength] = useState<ModuleLength | "">("");
+  const [noAi, setNoAi] = useState(false);
   const [items, setItems] = useState<CommunityNpcList[] | null>(null);
   const [more, setMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchPage = (offset: number) => client.listCommunityLists({ type: "module", q: query.trim() || undefined, sort, length: length || undefined, limit: PAGE, offset });
+  const fetchPage = (offset: number) => client.listCommunityLists({ type: "module", q: query.trim() || undefined, sort, length: length || undefined, ...(noAi ? { ai: "none" as const } : {}), limit: PAGE, offset });
 
   useEffect(() => {
     let live = true;
@@ -33,7 +34,7 @@ export function FindModules({ client, card }: { client: PlatformClient; card: (l
       window.clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, query, sort, length]);
+  }, [client, query, sort, length, noAi]);
 
   const loadMore = async () => {
     const result = await fetchPage(items?.length ?? 0);
@@ -50,6 +51,10 @@ export function FindModules({ client, card }: { client: PlatformClient; card: (l
           <option value="">Any length</option>
           {MODULE_LENGTHS.map((l) => <option key={l} value={l}>{MODULE_LENGTH_LABEL[l]}</option>)}
         </select>
+        <select aria-label="AI content" value={noAi ? "none" : ""} onChange={(e) => setNoAi(e.target.value === "none")}>
+          <option value="">With or without AI</option>
+          <option value="none">Made without AI</option>
+        </select>
         <select aria-label="Order" value={sort} onChange={(e) => setSort(e.target.value as "popular" | "new")}>
           <option value="popular">Most followed first</option>
           <option value="new">Newest first</option>
@@ -61,7 +66,7 @@ export function FindModules({ client, card }: { client: PlatformClient; card: (l
       ) : items.length ? (
         <div className="module-cards">{items.map(card)}</div>
       ) : (
-        <p className="muted">{query.trim() || length ? "No modules match that search." : "No one has shared a module yet."}</p>
+        <p className="muted">{query.trim() || length || noAi ? "No modules match that search." : "No one has shared a module yet."}</p>
       )}
       {more ? <p><button type="button" className="ghost" onClick={() => void loadMore()}>Load more</button></p> : null}
     </>
