@@ -1,9 +1,11 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 // The builder's dialog: a backdrop (click outside closes, but only when the press both started
 // and ended outside, so selecting text inside doesn't close it), a card with a title and a
 // Close button. Escape closes; focus moves into the dialog, Tab stays inside it, and focus
-// returns to where it was when the dialog closes.
+// returns to where it was when the dialog closes. It renders into <body>, so a dialog opened
+// from inside a section isn't painted over by later sections (their own stacking contexts).
 
 type Props = {
   title: ReactNode;
@@ -63,7 +65,7 @@ export function Modal({ title, onClose, children, cardClassName, closeDisabled =
     };
   }, []);
 
-  return (
+  return createPortal(
     <div
       className="modal"
       onPointerDown={(event) => {
@@ -95,6 +97,7 @@ export function Modal({ title, onClose, children, cardClassName, closeDisabled =
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

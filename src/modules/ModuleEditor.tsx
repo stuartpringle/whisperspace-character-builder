@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import { MODULE_AI_USE_LABEL, MODULE_LENGTHS, MODULE_LENGTH_LABEL, MODULE_SECTIONS_MAX, blockText, moduleFlow, moduleHasTool, withoutModuleFile, sectionMembers, withSectionMembers, withoutSectionMember, type HomebrewEntry, type HomebrewKind, type ModuleBlock, type ModuleDetails, type ModuleFile, type ModuleAiUse, type ModuleLength, type ModuleSection, type ModuleVersion, type NpcList, type UnpublishedModuleChanges } from "@whisperspace/sdk/platform-client";
+import { MODULE_AI_USE_LABEL, MODULE_LENGTHS, MODULE_LENGTH_LABEL, MODULE_SECTIONS_MAX, blockText, moduleFlow, moduleHasTool, withoutModuleFile, withoutSectionPins, sectionMembers, withSectionMembers, withoutSectionMember, type HomebrewEntry, type HomebrewKind, type ModuleBlock, type ModuleDetails, type ModuleFile, type ModuleAiUse, type ModuleLength, type ModuleSection, type ModuleVersion, type NpcList, type UnpublishedModuleChanges } from "@whisperspace/sdk/platform-client";
 import type { BuilderApp } from "../app/useBuilderApp";
 import { BESTIARY_PATH, MODULES_PATH } from "../app/paths";
 import { PageHeader } from "../ui/PageHeader";
@@ -301,7 +301,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
     if ((used || written || pointing) && !(await confirmDialog({ title: `Remove ${s.title}?`, message: `Its notes, read-aloud text and clues go${used ? `; its ${used} item(s) stay in the module, under "Not in a section"` : ""}${pointing ? `; ${pointing} lead(s) and clue(s) pointing to it stop pointing there` : ""}.`, confirmLabel: "Remove section", danger: true }))) return;
     // Leads to it go; clues that pointed at it stay, pointing nowhere.
     setDraft((d) => ({
-      ...d,
+      ...withoutSectionPins(d, s.id),
       sections: d.sections
         .filter((_, j) => j !== i)
         .map((x) => ({
@@ -425,6 +425,8 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
           files={files}
           onAdd={addFile}
           onImport={setImporting}
+          sections={draft.sections}
+          mapKey={moduleHasTool(draft, "mapkey")}
           onChange={(id, patch) => setDraft((d) => ({ ...d, files: (d.files ?? []).map((f) => (f.id === id ? { ...f, ...patch } : f)) }))}
           onRemove={(id) => setDraft((d) => withoutModuleFile(d, id))}
         />

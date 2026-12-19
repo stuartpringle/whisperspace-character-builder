@@ -8,6 +8,7 @@ import { readCsrfCookie } from "../platform/characterApi";
 import { memberKey, moduleFacts, useModuleMembers } from "./moduleMembers";
 import { SectionLeadsView, StoryView, WaysIn } from "./ModuleStory";
 import { SectionBlocksView } from "./SectionBlocks";
+import { SectionOnMaps } from "./MapKey";
 import { ModuleFilesView, useOpenModuleFile } from "./ModuleFiles";
 
 /** Someone else's module: what's in it, following it, and which version you're on. */
@@ -109,13 +110,14 @@ export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId
 
       {module?.files?.length ? (
         <Section title="Files">
-          <ModuleFilesView client={client} listId={listId} files={module.files} />
+          <ModuleFilesView client={client} listId={listId} files={module.files} sections={module.sections} mapKey={moduleHasTool(module, "mapkey")} />
         </Section>
       ) : null}
 
       {(module?.sections ?? []).map((section) => (
         <Section key={section.id} title={section.title}>
           {paths ? <WaysIn links={flow.links.get(section.id)} /> : null}
+          {module && moduleHasTool(module, "mapkey") ? <SectionOnMaps module={module} sectionId={section.id} /> : null}
           <SectionBlocksView
             section={section}
             sections={module?.sections ?? []}

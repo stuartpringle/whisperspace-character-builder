@@ -18,10 +18,12 @@ import {
   type ModuleFile,
   type ModuleMapAspect,
   type ModuleMapJob,
+  type ModuleSection,
   type PlatformClient,
   type UploadedModuleFile,
 } from "@whisperspace/sdk/platform-client";
 import { Modal } from "../ui/Modal";
+import { MapKeyDialog } from "./MapKey";
 import { readCsrfCookie } from "../platform/characterApi";
 import { alertDialog } from "../ui/dialogs";
 
@@ -71,10 +73,15 @@ export function ModuleFilesEditor({
   onRemove,
   onImport,
   isAdmin,
+  sections,
+  mapKey,
 }: {
   client: PlatformClient;
   listId: string;
   isAdmin: boolean;
+  /** For map keys: the sections a pin can be, and whether the tool is on. */
+  sections: Array<Pick<ModuleSection, "id" | "title">>;
+  mapKey: boolean;
   files: ModuleFile[];
   onAdd: (file: ModuleFile) => void;
   onChange: (fileId: string, patch: Partial<ModuleFile>) => void;
@@ -87,6 +94,7 @@ export function ModuleFilesEditor({
   const [stored, setStored] = useState<UploadedModuleFile[]>([]);
   const [drawing, setDrawing] = useState<ModuleMapJob[]>([]);
   const [askMap, setAskMap] = useState(false);
+  const [keyOf, setKeyOf] = useState<string | null>(null);
   // The editor passes a new onAdd each render; the polling below shouldn't restart for that.
   const onAddRef = useRef(onAdd);
   onAddRef.current = onAdd;
@@ -225,6 +233,10 @@ export function ModuleFilesEditor({
         </div>
       ) : null}
 
+      {keyOf && files.some((f) => f.id === keyOf) ? (
+        <MapKeyDialog client={client} listId={listId} map={files.find((f) => f.id === keyOf)!} sections={sections} onChange={(pins) => onChange(keyOf, { pins: pins.length ? pins : undefined })} onClose={() => setKeyOf(null)} />
+      ) : null}
+
       {askMap ? (
         <MapRequestDialog
           onClose={() => setAskMap(false)}
@@ -254,6 +266,7 @@ export function ModuleFilesEditor({
                 </select>
               )}
               {file.ai ? <AiTag /> : null}
+              {mapKey && file.kind === "map" ? <button type="button" className="ghost small" onClick={() => setKeyOf(file.id)}>Map key{file.pins?.length ? ` (${file.pins.length})` : ""}…</button> : null}
               {file.kind === "pdf" && onImport ? <button type="button" className="ghost small" onClick={() => onImport(file)} title="Turn parts of it into sections, read-aloud text, NPCs, handouts, tables and pictures">Import from it…</button> : null}
               <button type="button" className="ghost small" onClick={() => void open(file)}>Open</button>
               <button type="button" className="ghost icon-button" aria-label={`Remove ${moduleFileTitle(file)}`} title="Remove from the module" onClick={() => onRemove(file.id)}>×</button>
@@ -345,17 +358,20 @@ function MapRequestDialog({ onClose, onSubmit }: { onClose: () => void; onSubmit
 }
 
 /** Others' modules: the files, each with Open. */
-export function ModuleFilesView({ client, listId, files }: { client: PlatformClient; listId: string; files: ModuleFile[] }) {
+export function ModuleFilesView({ client, listId, files, sections, mapKey }: { client: PlatformClient; listId: string; files: ModuleFile[]; sections: Array<Pick<ModuleSection, "id" | "title">>; mapKey: boolean }) {
   const open = useOpenModuleFile(client, listId);
+  const [keyOf, setKeyOf] = useState<ModuleFile | null>(null);
   if (!files.length) return null;
   return (
     <ul className="module-items">
       {files.map((file) => (
         <li key={file.id} className="module-item">
           <FileLabel file={file} /> <small className="muted">{formatBytes(file.bytes)}</small>
+          {mapKey && file.pins?.length ? <button type="button" className="ghost small" onClick={() => setKeyOf(file)}>Map key ({file.pins.length})</button> : null}
           <button type="button" className="ghost small" onClick={() => void open(file)}>Open</button>
         </li>
       ))}
+      {keyOf ? <MapKeyDialog client={client} listId={listId} map={keyOf} sections={sections} onClose={() => setKeyOf(null)} /> : null}
     </ul>
   );
 }
