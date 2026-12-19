@@ -14,7 +14,8 @@ import {
 import type { BuilderApp } from "../../app/useBuilderApp";
 import { MODULES_PATH } from "../../app/paths";
 import { useDocumentTitle } from "../../ui/useDocumentTitle";
-import { downloadText } from "../../model/csv";
+import { downloadBlob, downloadText } from "../../model/csv";
+import { Menu } from "../../ui/Menu";
 import { PrintDoc } from "./PrintDoc";
 import { loadModuleFontFiles } from "./printFonts";
 
@@ -31,9 +32,10 @@ async function inBatches<T, R>(items: T[], size: number, fn: (item: T) => Promis
 }
 
 /**
- * /modules/:id/print: the module laid out in its print style (sdk moduleDocument + PrintDoc), to
- * print or save as a PDF from the browser (fonts are embedded by the browser), or to download as
- * Markdown. Another house style can be tried from the toolbar without changing the module.
+ * /modules/:id/print: the module laid out in its print style (sdk moduleDocument + PrintDoc) as a
+ * preview, exported as a PDF (modulePdf.ts, made here in the browser with its fonts and pictures)
+ * or Markdown, or printed. Another house style can be tried from the toolbar without changing the
+ * module.
  */
 export function ModulePrint({ app, listId, own }: { app: BuilderApp; listId: string; own?: PrintSource }) {
   const { platformClient: client, gearData, navigate } = app;
@@ -44,6 +46,8 @@ export function ModulePrint({ app, listId, own }: { app: BuilderApp; listId: str
   const [images, setImages] = useState<Map<string, string>>(new Map());
   const [styleChoice, setStyleChoice] = useState<number>(-1);
   const [fontsReady, setFontsReady] = useState(false);
+  const [making, setMaking] = useState<"pdf" | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
   useDocumentTitle(source ? `${source.name} (print)` : "Print");
   // The page prints as the document alone: no site header, footer or background (print.css).
   useEffect(() => {
@@ -123,13 +127,44 @@ export function ModulePrint({ app, listId, own }: { app: BuilderApp; listId: str
     };
     downloadText(`${slug(source.name)}.md`, moduleDocumentToMarkdown(doc, fileName), "text/markdown;charset=utf-8");
   };
+  const pdf = async () => {
+    if (!doc || !source || making) return;
+    setMaking("pdf");
+    setProblem(null);
+    try {
+      // The PDF code (pdf-lib, fontkit) loads only when someone asks for a PDF.
+      const [{ moduleToPdf }, { browserPdfAssets }] = await Promise.all([import("../pdf/modulePdf"), import("../pdf/pdfAssets")]);
+      const links = new Map(images);
+      const link = async (id: string) => {
+        if (!links.has(id)) {
+          const r = await client.getModuleFileLink(listId, id);
+          if (r.ok) links.set(id, r.data.url);
+        }
+        return links.get(id) ?? null;
+      };
+      const bytes = await moduleToPdf(doc, style, browserPdfAssets(link), { author: source.author });
+      downloadBlob(new Blob([bytes as BlobPart], { type: "application/pdf" }), `${slug(source.name)}.pdf`);
+    } catch (err) {
+      setProblem(`Couldn't make the PDF: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setMaking(null);
+    }
+  };
   const back = `${MODULES_PATH}/${encodeURIComponent(listId)}`;
 
   return (
     <div className="module-print-page">
       <div className="module-print-toolbar" role="toolbar" aria-label="Print">
-        <button type="button" disabled={!doc || !fontsReady} onClick={() => window.print()}>Print or save as PDF…</button>
-        <button type="button" className="ghost" disabled={!doc} onClick={markdown}>Download Markdown</button>
+        <Menu
+          label={making === "pdf" ? "Making the PDF…" : "Export ▾"}
+          buttonClassName=""
+          disabled={!doc || !!making}
+          items={[
+            { label: "PDF", hint: "Laid out in this style, fonts and pictures included", onSelect: () => void pdf() },
+            { label: "Markdown", hint: "Text, tables and the flowchart (Mermaid), for editing elsewhere", onSelect: markdown },
+            { label: "Print…", hint: "This page, through the browser's print dialog", disabled: !fontsReady, onSelect: () => window.print() },
+          ]}
+        />
         <label className="inline">
           <span className="muted">Style</span>
           <select value={styleChoice} onChange={(e) => setStyleChoice(Number(e.target.value))}>
@@ -137,7 +172,7 @@ export function ModulePrint({ app, listId, own }: { app: BuilderApp; listId: str
             {MODULE_HOUSE_STYLES.map((s, i) => <option key={s.name} value={i}>{s.name}</option>)}
           </select>
         </label>
-        <span className="muted">{!doc ? "Loading the module…" : !fontsReady ? "Loading fonts…" : `For a PDF, choose "Save as PDF" in the print dialog.`}</span>
+        <span className={problem ? "error" : "muted"} role={problem ? "alert" : undefined}>{problem ?? (!doc ? "Loading the module…" : !fontsReady ? "Loading fonts…" : "The preview below is what the PDF holds.")}</span>
         <a href={back} className="link-button" style={{ marginLeft: "auto", color: "inherit" }} onClick={(e) => { e.preventDefault(); void navigate(back); }}>Back to the module</a>
       </div>
       <div className="print-sheet" style={{ ["--ms-margin" as string]: `${style.page.margin}mm` }}>

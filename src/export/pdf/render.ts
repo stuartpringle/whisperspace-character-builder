@@ -1,5 +1,6 @@
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { wrapWords } from "./wrap";
+import { downloadBlob } from "../../model/csv";
 import type { CharacterSheet } from "../../model/character";
 import { formatCharacterPdfViewModel, type SkillsData } from "./format";
 import { getGridX, getGridY, PDF_TEMPLATE, PDF_TEMPLATE_HEIGHT, PDF_TEMPLATE_WIDTH } from "./template";
@@ -8,16 +9,6 @@ const TEMPLATE_URL = new URL("../../../assets/character sheet blank.pdf", import
 
 export type { SkillsData } from "./format";
 
-function downloadBlob(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 function sanitizeFilename(value: string): string {
   return value

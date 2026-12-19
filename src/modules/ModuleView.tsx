@@ -83,7 +83,7 @@ export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId
         subtitle={[list.author ? `By ${list.author}` : null, module ? moduleFacts(module) : null, list.version ? `Version ${list.version.label}` : null, `${list.followers} following`].filter(Boolean).join(" · ")}
         actions={
           <>
-            {module ? <a className="button ghost" href={`${MODULES_PATH}/${encodeURIComponent(listId)}/print`} target="_blank" rel="noopener">Print or export</a> : null}
+            {module ? <a className="button ghost" href={`${MODULES_PATH}/${encodeURIComponent(listId)}/print`} target="_blank" rel="noopener">Export (PDF, Markdown)</a> : null}
             {list.following ? (
               <button type="button" className="ghost" onClick={() => void unfollow()}>Unfollow</button>
             ) : (

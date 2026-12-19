@@ -389,7 +389,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
         }
         actions={
           <>
-            <a className="button ghost" href={`${MODULES_PATH}/${encodeURIComponent(list.id)}/print`} target="_blank" rel="noopener" title={dirty ? "Prints the module as saved" : undefined}>Print or export</a>
+            <a className="button ghost" href={`${MODULES_PATH}/${encodeURIComponent(list.id)}/print`} target="_blank" rel="noopener" title={dirty ? "Exports the module as saved" : undefined}>Export (PDF, Markdown)</a>
             <button type="button" className={changes?.any || !latest ? "primary" : "ghost"} onClick={openPublish}>Publish v{nextNumber}…</button>
           </>
         }
