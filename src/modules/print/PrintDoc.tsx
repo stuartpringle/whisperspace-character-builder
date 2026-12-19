@@ -1,6 +1,6 @@
 import { createElement, useMemo, type CSSProperties } from "react";
 import { parseHandoutText, renderHandoutText } from "@whisperspace/sdk";
-import { moduleStyleCssVars, type ModuleDocBlock, type ModuleDocument, type ModuleStyle } from "@whisperspace/sdk/platform-client";
+import { BADGE_INK, CREATOR_BADGE, CREATOR_KIT_LIVE, moduleFooterText, moduleStyleCssVars, type ModuleDocBlock, type ModuleDocument, type ModuleStyle } from "@whisperspace/sdk/platform-client";
 import { Flowchart } from "./Flowchart";
 import "./printFonts";
 import "./print.css";
@@ -13,11 +13,26 @@ function Rich({ text }: { text: string }) {
 /** A module document (sdk moduleDocument) laid out in a print style. imageUrl: a picture's link, once fetched. */
 export function PrintDoc({ doc, style, imageUrl }: { doc: ModuleDocument; style: ModuleStyle; imageUrl: (fileId: string) => string | undefined }) {
   const vars = moduleStyleCssVars(style) as CSSProperties;
+  // The footer line in the page's bottom margin when printing (Chrome draws @page margin boxes).
+  const footer = style.page.footer ? `@bottom-center { content: ${JSON.stringify(moduleFooterText(doc.title, doc.version))}; font: 7pt sans-serif; color: #6b7280; }` : "";
+  const badge = CREATOR_KIT_LIVE && style.page.badge;
   return (
     <article className="print-doc" style={vars}>
-      <style>{`@page { size: ${style.page.size === "letter" ? "letter" : "A4"}; margin: ${style.page.margin}mm; }`}</style>
-      {doc.blocks.map((b, i) => <PrintBlock key={i} block={b} imageUrl={imageUrl} />)}
+      <style>{`@page { size: ${style.page.size === "letter" ? "letter" : "A4"}; margin: ${style.page.margin}mm; ${footer} }`}</style>
+      {doc.blocks.map((b, i) => (
+        <PrintBlock key={i} block={b} imageUrl={imageUrl} />
+      )).flatMap((el, i) => (i === 0 && badge ? [el, <CompatibleBadge key="badge" />] : [el]))}
+      {style.page.footer ? <p className="ms-footer-preview">{moduleFooterText(doc.title, doc.version)}</p> : null}
     </article>
+  );
+}
+
+/** The "Compatible with Whisperspace" badge (creator kit): under the title, on the right (the PDF puts it in page 1's bottom corner). */
+function CompatibleBadge() {
+  return (
+    <svg className="ms-badge" viewBox={`0 0 ${CREATOR_BADGE.width} ${CREATOR_BADGE.height}`} role="img" aria-label="Compatible with Whisperspace">
+      {CREATOR_BADGE.paths.map((d, i) => <path key={i} d={d} fill={BADGE_INK.dark} />)}
+    </svg>
   );
 }
 

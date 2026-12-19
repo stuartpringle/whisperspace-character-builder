@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  CREATOR_KIT_LIVE,
   DEFAULT_MODULE_STYLE,
   MODULE_FONTS,
   MODULE_HOUSE_STYLES,
@@ -7,6 +8,7 @@ import {
   MODULE_TEXT_ROLE_HINT,
   MODULE_TEXT_ROLE_LABEL,
   MODULE_STYLE_TEXT_MAX,
+  moduleFooterText,
   cleanModuleStyle,
   moduleFileTitle,
   moduleFontFileRef,
@@ -28,6 +30,7 @@ import { loadModuleFontFiles } from "./printFonts";
 const SAMPLE: ModuleDocument = {
   title: "Sample",
   byline: "",
+  version: "1.0",
   blocks: [
     { kind: "heading", level: 1, text: "The Dock Job" },
     { kind: "text", role: "caption", text: "By You · One-shot · Enemy tier 1–2 · 3–5 players" },
@@ -120,6 +123,24 @@ export function ModuleStylePanel(props: {
             Accent
             <input type="color" value={style.accent} onChange={(e) => set({ ...style, accent: e.target.value })} />
           </label>
+        </div>
+        <div className="inline wrap">
+          <label className="inline-check" title={moduleFooterText("Module title", "1.0")}>
+            <input type="checkbox" checked={style.page.footer} onChange={(e) => set({ ...style, page: { ...style.page, footer: e.target.checked } })} />
+            Footer line on each page (“Made with Whisperspace”)
+          </label>
+          {CREATOR_KIT_LIVE ? (
+            <>
+              <label className="inline-check">
+                <input type="checkbox" checked={style.page.notice} onChange={(e) => set({ ...style, page: { ...style.page, notice: e.target.checked } })} />
+                Licence notice and SRD credit
+              </label>
+              <label className="inline-check">
+                <input type="checkbox" checked={style.page.badge} onChange={(e) => set({ ...style, page: { ...style.page, badge: e.target.checked } })} />
+                Show compatibility badge (page 1)
+              </label>
+            </>
+          ) : null}
         </div>
 
         <div className="module-style-roles">

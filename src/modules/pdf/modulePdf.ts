@@ -5,6 +5,11 @@
 import { PDFDocument, rgb, type PDFFont, type PDFImage, type PDFPage, type RGB } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import {
+  BADGE_INK,
+  BADGE_MIN_WIDTH_MM,
+  CREATOR_BADGE,
+  CREATOR_KIT_LIVE,
+  moduleFooterText,
   parseHandoutText,
   type HandoutInline,
   type ModuleDocBlock,
@@ -94,6 +99,8 @@ class Layout {
   bandTop = 0;
   /** The lowest point any column reached in this band. */
   bandBottom = 0;
+  /** The badge's corner of page 1 (bottom right, last column), kept clear of text: its height with a gap, or 0. */
+  badgeRoom = 0;
 
   constructor(doc: PDFDocument, style: ModuleStyle, fonts: Fonts) {
     this.doc = doc;
@@ -106,9 +113,15 @@ class Layout {
     this.newPage();
   }
 
+  /** Badge size on page 1: 28 mm wide (never under the 20 mm minimum). */
+  get badgeSize() {
+    const width = Math.max(BADGE_MIN_WIDTH_MM, 28) * MM;
+    return { width, height: (width * CREATOR_BADGE.height) / CREATOR_BADGE.width };
+  }
   get bottom() {
-    // Room for the footer.
-    return this.pageH - this.margin - 14;
+    // Room for the footer, and on page 1 for the badge in the last column's corner.
+    const badge = this.pages.length === 1 && this.col === this.cols - 1 ? this.badgeRoom : 0;
+    return this.pageH - this.margin - 14 - badge;
   }
   colX(col = this.col) {
     return this.margin + col * (this.colW + COLUMN_GAP);
@@ -495,17 +508,30 @@ class Layout {
     } else this.fullWidthEnd(height);
   }
 
-  async footers(title: string) {
+  /** Page numbers, and the footer line (style.page.footer) centred at the foot of each page. */
+  async footers(doc: ModuleDocument) {
     const c = this.role("caption");
     const font = await this.fonts.get(c.font, 400, false);
-    const size = Math.min(c.size, 8);
-    const t = drawable(font, title);
+    const size = Math.min(c.size, 7.5);
+    const footer = this.style.page.footer ? drawable(font, moduleFooterText(doc.title, doc.version)) : null;
+    const title = drawable(font, doc.title);
     this.pages.forEach((page, i) => {
       const y = this.margin - size * 1.2;
       const n = `${i + 1}`;
       page.drawText(n, { x: this.pageW - this.margin - font.widthOfTextAtSize(n, size), y, size, font, color: hex(c.color) });
-      if (i > 0) page.drawText(t, { x: this.margin, y, size, font, color: hex(c.color) });
+      if (footer) page.drawText(footer, { x: (this.pageW - font.widthOfTextAtSize(footer, size)) / 2, y, size, font, color: hex(c.color) });
+      else if (i > 0) page.drawText(title, { x: this.margin, y, size, font, color: hex(c.color) });
     });
+  }
+
+  /** The "Compatible with Whisperspace" badge, bottom right of page 1 (creator kit badge rules). */
+  badge() {
+    const page = this.pages[0];
+    const { width, height } = this.badgeSize;
+    const scale = width / CREATOR_BADGE.width;
+    const x = this.pageW - this.margin - width;
+    const top = this.pageH - this.margin - 14 - height;
+    for (const d of CREATOR_BADGE.paths) page.drawSvgPath(d, { x, y: this.pageH - top, scale, color: hex(BADGE_INK.dark), borderWidth: 0 });
   }
 }
 
@@ -518,9 +544,12 @@ export async function moduleToPdf(doc: ModuleDocument, style: ModuleStyle, asset
   pdf.setCreator("Whisperspace module builder");
   pdf.setProducer("Whisperspace (pdf-lib)");
   const layout = new Layout(pdf, style, new Fonts(pdf, assets));
+  const badge = CREATOR_KIT_LIVE && style.page.badge;
+  if (badge) layout.badgeRoom = layout.badgeSize.height + 8;
   const images = new Map<string, PDFImage | null>();
   for (const b of doc.blocks) await placeBlock(layout, pdf, b, assets, images);
-  await layout.footers(doc.title);
+  await layout.footers(doc);
+  if (badge) layout.badge();
   return pdf.save();
 }
 

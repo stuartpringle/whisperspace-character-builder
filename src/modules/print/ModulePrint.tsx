@@ -89,8 +89,8 @@ export function ModulePrint({ app, listId, own }: { app: BuilderApp; listId: str
     [styleChoice, source?.module.style]
   );
   const doc = useMemo(
-    () => (source && npcs && homebrew ? moduleDocument({ title: source.name, author: source.author, version: source.version, module: source.module, npcs, homebrew }) : null),
-    [source, npcs, homebrew]
+    () => (source && npcs && homebrew ? moduleDocument({ title: source.name, author: source.author, version: source.version, module: source.module, npcs, homebrew, notice: style.page.notice }) : null),
+    [source, npcs, homebrew, style.page.notice]
   );
 
   // Pictures and font files: links fetched once each.

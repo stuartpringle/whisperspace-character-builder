@@ -83,3 +83,12 @@
 .module-style-grid > div:last-child { position: sticky; top: calc(var(--ws-header-h, 0px) + 12px); align-self: start; }
 .module-style-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
 @media (max-width: 960px) { .module-style-grid { grid-template-columns: 1fr; } }
+
+/* Creator kit: the badge floats right under the title (browser printing can't pin it to page 1's
+   bottom corner the way the PDF does); the footer line prints in the page margin (@page in PrintDoc)
+   and shows at the end on screen. */
+.ms-badge { float: right; width: 28mm; height: auto; margin: 0 0 4mm 6mm; }
+.ms-footer-preview { margin: 8mm 0 0; text-align: center; font: 7pt sans-serif; color: #6b7280; }
+@media print {
+  .ms-footer-preview { display: none; }
+}
