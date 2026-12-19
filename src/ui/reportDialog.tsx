@@ -16,6 +16,7 @@ export const REPORT_REASONS: Array<{ id: ReportReason; label: string }> = [
   { id: "spam", label: "Spam or advertising" },
   { id: "broken", label: "Broken or wildly unbalanced" },
   { id: "stolen", label: "Copied from someone else without credit" },
+  { id: "ai", label: "Breaks the AI policy (or its AI label is wrong)" },
   { id: "other", label: "Something else" },
 ];
 

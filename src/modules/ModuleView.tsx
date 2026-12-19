@@ -11,6 +11,7 @@ import { SectionLeadsView, StoryView, WaysIn } from "./ModuleStory";
 import { SectionBlocksView } from "./SectionBlocks";
 import { SectionOnMaps } from "./MapKey";
 import { ModuleFilesView, useOpenModuleFile } from "./ModuleFiles";
+import { hideEntry, reportEntry } from "../ui/reportDialog";
 
 /** Someone else's module: what's in it, following it, and which version you're on. */
 export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId: string; onChanged: () => Promise<void> | void }) {
@@ -49,6 +50,7 @@ export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId
   if (missing) return <p className="muted">This module doesn't exist or isn't shared.</p>;
   if (!list) return <p className="muted page-loading">Loading…</p>;
   const module = list.module;
+  const reportTarget = { client, type: "list" as const, id: listId, name: list.name };
   const behind = list.following && list.version && list.latestVersion && list.version.id !== list.latestVersion.id;
 
   const follow = async (versionId?: string) => {
@@ -88,6 +90,11 @@ export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId
               <button type="button" className="ghost" onClick={() => void unfollow()}>Unfollow</button>
             ) : (
               <button type="button" disabled={busy} onClick={() => void follow()}>Follow</button>
+            )}
+            {user?.isAdmin ? (
+              <button type="button" className="ghost danger" onClick={() => void hideEntry(reportTarget).then((hidden) => hidden && void load())}>Hide from community</button>
+            ) : (
+              <button type="button" className="link-button" onClick={() => (user ? void reportEntry(reportTarget) : setAuthDialogOpen(true))}>Report</button>
             )}
           </>
         }

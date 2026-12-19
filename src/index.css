@@ -2877,6 +2877,19 @@ input.npc-card-check:checked,
 .report-reasons legend {
   margin-bottom: 6px;
 }
+/* One reason per row: the radio at its natural size (not .inline input's flex: 1), then its words. */
+.report-reasons label {
+  justify-content: flex-start;
+  gap: 8px;
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: 0.95rem;
+}
+.report-reasons label input {
+  flex: none;
+  width: auto;
+  margin: 0;
+}
 
 /* Collapsible sections (<details>) open on click, so their heading gets the link cursor. */
 summary {
