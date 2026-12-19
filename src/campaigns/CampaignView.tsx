@@ -16,6 +16,7 @@ import {
   type CampaignQuest,
   type CampaignQuestStatus,
   type CampaignState,
+  type CampaignCharacterRule,
   type CommunityNpcList,
   type NpcList,
   type PlatformClient,
@@ -28,11 +29,21 @@ import { SaveBar } from "../ui/SaveBar";
 import { countChanges } from "../ui/countChanges";
 import { alertDialog, confirmDialog } from "../ui/dialogs";
 import { useDocumentTitle } from "../ui/useDocumentTitle";
-import { listCharacters, readCsrfCookie } from "../platform/characterApi";
+import { readCsrfCookie } from "../platform/characterApi";
+import { GmSeats, MyCharacter, PregensEditor, ShownList } from "./CampaignSeats";
 
 /** What the GM edits with the save bar; module progress is saved as it's ticked (like Owlbear does). */
-type Draft = { name: string; description: string; quests: CampaignQuest[]; log: CampaignLogEntry[]; factions: CampaignFaction[]; notes: string };
-const draftOf = (c: Campaign): Draft => ({ name: c.name, description: c.description ?? "", quests: c.state.quests, log: c.state.log, factions: c.state.factions, notes: c.state.notes ?? "" });
+type Draft = { name: string; description: string; quests: CampaignQuest[]; log: CampaignLogEntry[]; factions: CampaignFaction[]; notes: string; characterRule: CampaignCharacterRule; pregens: string[] };
+const draftOf = (c: Campaign): Draft => ({
+  name: c.name,
+  description: c.description ?? "",
+  quests: c.state.quests,
+  log: c.state.log,
+  factions: c.state.factions,
+  notes: c.state.notes ?? "",
+  characterRule: c.state.characterRule,
+  pregens: c.state.pregens ?? [],
+});
 type ModuleInfo = Pick<CommunityNpcList, "id" | "name" | "module" | "owned">;
 
 /**
@@ -98,7 +109,7 @@ export function CampaignView({ app, campaignId, onChanged, onGone }: { app: Buil
     const r = await saveCampaign(client, campaign, (latest) => ({
       name: d.name.trim() || latest.name,
       description: d.description.trim() || null,
-      state: { ...latest.state, quests: d.quests, log: d.log, factions: d.factions, notes: d.notes.trim() || undefined },
+      state: { ...latest.state, quests: d.quests, log: d.log, factions: d.factions, notes: d.notes.trim() || undefined, characterRule: d.characterRule, pregens: d.pregens },
     }));
     setSaving(false);
     if (!r.ok) return setSaveError(r.error === "campaign_too_large" ? "The campaign is too large to save: shorten the log or notes." : "Couldn't save the campaign.");
@@ -107,6 +118,15 @@ export function CampaignView({ app, campaignId, onChanged, onGone }: { app: Buil
     await onChanged();
   };
   const set = (patch: Partial<Draft>) => setDraft((d) => (d ? { ...d, ...patch } : d));
+  // A change saved on its own (seats, characters): take the server's campaign, keeping unsaved edits.
+  const adopt = (next: Campaign) => {
+    setCampaign(next);
+    setDraft((d) => (d && changeCount ? d : draftOf(next)));
+  };
+  const removeShown = async (itemId: string) => {
+    const r = await client.removeCampaignShown(campaign.id, itemId, readCsrfCookie());
+    if (r.ok) setCampaign((c) => (c ? { ...c, state: { ...c.state, shown: c.state.shown.filter((x) => x.id !== itemId) } } : c));
+  };
 
   // Progress is saved as it's ticked; the change shows at once.
   const progress = async (change: CampaignProgressChange) => {
@@ -151,7 +171,7 @@ export function CampaignView({ app, campaignId, onChanged, onGone }: { app: Buil
     <>
       <PageHeader
         title={gm ? <input className="module-title-input" value={draft.name} maxLength={120} aria-label="Campaign name" onChange={(e) => set({ name: e.target.value })} /> : campaign.name}
-        subtitle={gm ? `You run this campaign · ${campaign.players.length === 1 ? "1 player" : `${campaign.players.length} players`}` : `Run by ${campaign.gm.name ?? "your GM"}`}
+        subtitle={gm ? `You run this campaign · ${campaign.seats.length === 1 ? "1 player" : `${campaign.seats.length} players`}` : `Run by ${campaign.gm.name ?? "your GM"}`}
         actions={gm ? <button type="button" className="ghost danger" onClick={() => void remove()}>Delete…</button> : <button type="button" className="ghost" onClick={() => void leave()}>Leave</button>}
       />
 
@@ -165,30 +185,29 @@ export function CampaignView({ app, campaignId, onChanged, onGone }: { app: Buil
         )}
       </Section>
 
-      <Section title="Players" description={gm ? "Send players the invite code (or link); they join from Campaigns in the builder and pick the character they're playing." : undefined}>
-        {gm ? <InviteCode client={client} campaign={campaign} onChange={(inviteCode) => setCampaign({ ...campaign, inviteCode })} /> : <MyCharacter app={app} campaign={campaign} onChange={setCampaign} />}
-        <ul className="campaign-players">
-          {campaign.players.map((p) => (
-            <li key={p.userId}>
-              <strong>{p.name ?? "A player"}</strong>
-              {p.character ? <> playing {p.character.shared ? <a href={`/character/${encodeURIComponent(p.character.id)}`}>{p.character.name}</a> : p.character.name}</> : <span className="muted"> (no character picked)</span>}
-              {gm ? (
-                <button
-                  type="button"
-                  className="ghost small"
-                  onClick={async () => {
-                    if (!(await confirmDialog({ title: `Remove ${p.name ?? "this player"}?`, message: "They can join again only with a current invite code.", confirmLabel: "Remove", danger: true }))) return;
-                    const r = await client.removeCampaignMember(campaign.id, p.userId, readCsrfCookie());
-                    if (r.ok) await load();
-                  }}
-                >
-                  Remove
-                </button>
-              ) : null}
-            </li>
-          ))}
-          {!campaign.players.length ? <li className="muted">No players yet.</li> : null}
-        </ul>
+      <Section title="Players" description={gm ? "Players join with the invite code (or link) and pick their character. Add the ones who won't sign in yourself: you keep their characters, and Owlbear still knows who they are." : undefined}>
+        {gm ? (
+          <>
+            <GmSeats client={client} campaign={campaign} onChange={adopt} />
+            <PregensEditor rule={draft.characterRule} pregens={draft.pregens} onChange={(characterRule, pregens) => set({ characterRule, pregens })} />
+          </>
+        ) : (
+          <>
+            <MyCharacter app={app} campaign={campaign} onChange={adopt} />
+            <ul className="campaign-players">
+              {campaign.seats.filter((s) => s.id !== campaign.mySeatId).map((s) => (
+                <li key={s.id}>
+                  <strong>{s.name}</strong>
+                  {s.character ? <> playing {s.character.shared ? <a href={`/character/${encodeURIComponent(s.character.id)}`}>{s.character.name}</a> : s.character.name}</> : null}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </Section>
+
+      <Section title="Seen at the table" description={gm ? "What you've shown players in Owlbear (handouts, clues, portraits). Players see what was shown to them." : "What the GM has shown you, to read again."}>
+        <ShownList items={campaign.state.shown} gm={gm} onRemove={(id) => void removeShown(id)} />
       </Section>
 
       {gm ? (
@@ -221,76 +240,6 @@ export function CampaignView({ app, campaignId, onChanged, onGone }: { app: Buil
 
       {gm ? <SaveBar count={changeCount} saving={saving} error={saveError} onSave={() => void save()} onDiscard={() => setDraft(draftOf(campaign))} leaveMessage="Discard your unsaved changes to this campaign?" /> : null}
     </>
-  );
-}
-
-function InviteCode({ client, campaign, onChange }: { client: PlatformClient; campaign: Campaign; onChange: (code: string | null) => void }) {
-  const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const code = campaign.inviteCode ?? null;
-  const link = code ? `${window.location.origin}/campaigns/join?code=${code}` : "";
-  const setInvite = async (on: boolean) => {
-    if (on && code && !(await confirmDialog({ title: "Make a new code?", message: "The current code and link stop working. Players already in the campaign stay.", confirmLabel: "New code" }))) return;
-    setBusy(true);
-    const r = await client.setCampaignInvite(campaign.id, on, readCsrfCookie());
-    setBusy(false);
-    if (r.ok) onChange(r.data.code);
-  };
-  return (
-    <div className="campaign-invite card-inset">
-      {code ? (
-        <>
-          <p>
-            Invite code <strong className="campaign-code">{formatInviteCode(code)}</strong>
-          </p>
-          <div className="inline wrap">
-            <button
-              type="button"
-              className="ghost small"
-              onClick={async () => {
-                await navigator.clipboard?.writeText(link).catch(() => undefined);
-                setCopied(true);
-                window.setTimeout(() => setCopied(false), 1500);
-              }}
-            >
-              {copied ? "Copied" : "Copy invite link"}
-            </button>
-            <button type="button" className="ghost small" disabled={busy} onClick={() => void setInvite(true)}>New code</button>
-            <button type="button" className="ghost small" disabled={busy} onClick={() => void setInvite(false)}>Turn invites off</button>
-          </div>
-        </>
-      ) : (
-        <div className="inline wrap">
-          <span className="muted">Invites are off.</span>
-          <button type="button" className="small" disabled={busy || campaign.players.length >= CAMPAIGN_LIMITS.players} onClick={() => void setInvite(true)}>Make an invite code</button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function MyCharacter({ app, campaign, onChange }: { app: BuilderApp; campaign: Campaign; onChange: (c: Campaign) => void }) {
-  const { platformClient: client, user } = app;
-  const [characters, setCharacters] = useState<Array<{ id: string; name: string }>>([]);
-  useEffect(() => {
-    void listCharacters().then((items) => setCharacters(items.map((c) => ({ id: c.id, name: c.name || "Unnamed" }))));
-  }, []);
-  const mine = campaign.players.find((p) => p.userId === user?.id);
-  return (
-    <label className="inline wrap">
-      <span>You're playing</span>
-      <select
-        value={mine?.character?.id ?? ""}
-        onChange={async (e) => {
-          const r = await client.setCampaignCharacter(campaign.id, e.target.value || null, readCsrfCookie());
-          if (r.ok) onChange(r.data.campaign);
-        }}
-      >
-        <option value="">No character yet</option>
-        {characters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-      </select>
-      {!characters.length ? <small className="muted">Save a character in the builder to pick it here.</small> : null}
-    </label>
   );
 }
 

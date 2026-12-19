@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type MouseEvent } from "react";
-import type { CampaignSummary } from "@whisperspace/sdk/platform-client";
+import type { CampaignJoinPreview, CampaignSummary } from "@whisperspace/sdk/platform-client";
 import type { BuilderApp } from "../app/useBuilderApp";
 import { CAMPAIGNS_PATH } from "../app/paths";
 import { PageShell } from "../app/chrome/PageShell";
@@ -40,11 +40,20 @@ export function CampaignsPage({ app }: { app: BuilderApp }) {
   const [joinError, setJoinError] = useState<string | null>(null);
 
   const open = (campaignId: string) => void navigate(`${CAMPAIGNS_PATH}/${encodeURIComponent(campaignId)}`);
-  const join = async () => {
+  // Seats the GM made for players who hadn't joined yet: someone joining may be one of them.
+  const [seatChoice, setSeatChoice] = useState<CampaignJoinPreview | null>(null);
+  const join = async (seatId?: string) => {
     if (!user) return setAuthDialogOpen(true);
     setJoinError(null);
-    const r = await client.joinCampaign(code, readCsrfCookie());
-    if (!r.ok) return setJoinError(r.error === "invalid_code" ? "That code doesn't work. Ask your GM for the current one." : r.error === "campaign_full" ? "That campaign is full." : "Couldn't join it.");
+    if (seatId === undefined && !seatChoice) {
+      const preview = await client.previewCampaignJoin(code);
+      if (!preview.ok) return setJoinError(preview.error === "invalid_code" ? "That code doesn't work. Ask your GM for the current one." : "Couldn't join it.");
+      if (preview.data.member) return open(preview.data.campaign.id);
+      if (preview.data.seats.length) return setSeatChoice(preview.data);
+    }
+    const r = await client.joinCampaign(code, readCsrfCookie(), seatId || undefined);
+    setSeatChoice(null);
+    if (!r.ok) return setJoinError(r.error === "invalid_code" ? "That code doesn't work. Ask your GM for the current one." : r.error === "campaign_full" ? "That campaign is full." : r.error === "seat_taken" ? "Someone already took that seat; pick another." : "Couldn't join it.");
     await load();
     open(r.data.campaign.id);
   };
@@ -91,8 +100,23 @@ export function CampaignsPage({ app }: { app: BuilderApp }) {
           }}
         >
           <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="ABCDE-FGHJK" aria-label="Invite code" maxLength={20} style={{ maxWidth: 220 }} />
-          <button type="submit" disabled={!code.trim()}>Join</button>
+          <button type="submit" disabled={!code.trim() || !!seatChoice}>Join</button>
         </form>
+        {seatChoice ? (
+          <div className="campaign-seat-choice card-inset">
+            <p>
+              <strong>{seatChoice.campaign.name}</strong>
+              {seatChoice.campaign.gm ? ` (run by ${seatChoice.campaign.gm})` : ""}: your GM already added some players. Are you one of them?
+            </p>
+            <div className="inline wrap">
+              {seatChoice.seats.map((seat) => (
+                <button key={seat.id} type="button" className="small" onClick={() => void join(seat.id)}>I'm {seat.name}</button>
+              ))}
+              <button type="button" className="ghost small" onClick={() => void join("")}>None of these</button>
+              <button type="button" className="ghost small" onClick={() => setSeatChoice(null)}>Cancel</button>
+            </div>
+          </div>
+        ) : null}
         {joinError ? <p className="notice">{joinError}</p> : null}
       </Section>
       {user ? (
