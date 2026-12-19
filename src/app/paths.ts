@@ -7,6 +7,8 @@ export const MODERATION_PATH = "/moderation";
 export const PREGENS_PATH = "/pregens";
 export const ENCOUNTERS_PATH = "/encounters";
 export const MODULES_PATH = "/modules";
+/** Campaigns: a GM's games, players join by invite code. */
+export const CAMPAIGNS_PATH = "/campaigns";
 /** Handouts: made for modules, so reached from the Modules page (the header lights up Modules). */
 export const HANDOUTS_PATH = "/handouts";
 export const TABLES_PATH = "/tables";

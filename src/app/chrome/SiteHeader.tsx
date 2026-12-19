@@ -1,6 +1,6 @@
 import type { MouseEvent } from "react";
 import { Menu, type MenuItem } from "../../ui/Menu";
-import { BESTIARY_PATH, ENCOUNTERS_PATH, FEATS_PATH, GEAR_PATH, MODERATION_PATH, MODULES_PATH, PREGENS_PATH, TABLES_PATH } from "../paths";
+import { BESTIARY_PATH, CAMPAIGNS_PATH, ENCOUNTERS_PATH, FEATS_PATH, GEAR_PATH, MODERATION_PATH, MODULES_PATH, PREGENS_PATH, TABLES_PATH } from "../paths";
 import type { AppPage } from "../constants";
 import type { BuilderApp } from "../useBuilderApp";
 
@@ -31,7 +31,10 @@ export function SiteHeader({ app }: { app: BuilderApp }) {
     { id: "feats", label: "Feats", href: FEATS_PATH, hint: "Feats, nanomancy, empathy" },
     { id: "pregens", label: "Pregens", href: PREGENS_PATH, hint: "Ready-to-play characters" },
   ];
-  const after = [{ id: "modules", label: "Modules", href: MODULES_PATH }];
+  const after = [
+    { id: "modules", label: "Modules", href: MODULES_PATH },
+    { id: "campaigns", label: "Campaigns", href: CAMPAIGNS_PATH },
+  ];
   /** The section lit up for a page: Handouts sits under Modules. */
   const current = (activeMenuPage === "handouts" ? "modules" : activeMenuPage) as AppPage;
   const inLibrary = library.some((s) => s.id === current);
