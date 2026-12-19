@@ -386,6 +386,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
         <ModuleFilesEditor
           client={client}
           listId={list.id}
+          isAdmin={!!app.user?.isAdmin}
           files={files}
           onAdd={(file) => setDraft((d) => ({ ...d, files: [...(d.files ?? []).filter((f) => f.id !== file.id), file] }))}
           onChange={(id, patch) => setDraft((d) => ({ ...d, files: (d.files ?? []).map((f) => (f.id === id ? { ...f, ...patch } : f)) }))}

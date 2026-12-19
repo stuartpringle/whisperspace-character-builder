@@ -1,20 +1,27 @@
 // A module's files (the PDF, maps, pictures): upload and describe them in the editor, open them from
 // the editor and the view. Uploads are stored straight away; a file joins the module when it's saved
 // (the save bar), and files left out are cleared from the server a day later. Files are only ever
-// opened through short-lived signed links from the API.
+// opened through short-lived signed links from the API. Admins can also have a battle map drawn
+// (AI, the host worker); uploads not in the module yet (a map finished after you left, an upload
+// you discarded) are listed so they can be added before they're cleared.
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import {
   MODULE_FILE_ACCEPT,
   MODULE_FILE_KIND_LABEL,
   MODULE_GRID_DEFAULT,
   formatBytes,
+  mapGridSize,
   moduleFileFromUpload,
   moduleFileProblem,
   moduleFileTitle,
   uploadModuleFile,
   type ModuleFile,
+  type ModuleMapAspect,
+  type ModuleMapJob,
   type PlatformClient,
+  type UploadedModuleFile,
 } from "@whisperspace/sdk/platform-client";
+import { Modal } from "../ui/Modal";
 import { readCsrfCookie } from "../platform/characterApi";
 import { alertDialog } from "../ui/dialogs";
 
@@ -58,9 +65,11 @@ export function ModuleFilesEditor({
   onAdd,
   onChange,
   onRemove,
+  isAdmin,
 }: {
   client: PlatformClient;
   listId: string;
+  isAdmin: boolean;
   files: ModuleFile[];
   onAdd: (file: ModuleFile) => void;
   onChange: (fileId: string, patch: Partial<ModuleFile>) => void;
@@ -68,13 +77,22 @@ export function ModuleFilesEditor({
 }) {
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [usage, setUsage] = useState<{ used: number; quota: number } | null>(null);
+  const [stored, setStored] = useState<UploadedModuleFile[]>([]);
+  const [drawing, setDrawing] = useState<ModuleMapJob[]>([]);
+  const [askMap, setAskMap] = useState(false);
+  // The editor passes a new onAdd each render; the polling below shouldn't restart for that.
+  const onAddRef = useRef(onAdd);
+  onAddRef.current = onAdd;
   const [dragOver, setDragOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const open = useOpenModuleFile(client, listId);
 
   const loadUsage = useCallback(async () => {
     const result = await client.listModuleFiles(listId);
-    if (result.ok) setUsage({ used: result.data.usedBytes, quota: result.data.quotaBytes });
+    if (result.ok) {
+      setUsage({ used: result.data.usedBytes, quota: result.data.quotaBytes });
+      setStored(result.data.items);
+    }
   }, [client, listId]);
   useEffect(() => void loadUsage(), [loadUsage]);
 
@@ -102,6 +120,28 @@ export function ModuleFilesEditor({
     void start([...e.dataTransfer.files]);
   };
 
+  // Maps being drawn: checked every few seconds; a finished one joins the module (unsaved, like an upload).
+  useEffect(() => {
+    if (!drawing.some((j) => j.status === "queued" || j.status === "running")) return;
+    const timer = setInterval(async () => {
+      for (const job of drawing.filter((j) => j.status === "queued" || j.status === "running")) {
+        const result = await client.getModuleMapJob(listId, job.id);
+        if (!result.ok) continue;
+        const next = result.data.job;
+        if (next.status === "done" && next.file) {
+          onAddRef.current({ ...moduleFileFromUpload(next.file), kind: "map", title: next.title, gridSize: mapGridSize(next.file.width ?? 0, next.squares) });
+          setDrawing((list) => list.filter((j) => j.id !== job.id));
+          void loadUsage();
+        } else {
+          setDrawing((list) => list.map((j) => (j.id === job.id ? next : j)));
+        }
+      }
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [drawing, client, listId, loadUsage]);
+
+  const listed = new Set(files.flatMap((f) => [f.id, ...(f.playerFileId ? [f.playerFileId] : [])]));
+  const notIn = stored.filter((f) => !listed.has(f.id) && !drawing.some((j) => j.file?.id === f.id));
   const images = files.filter((f) => f.kind !== "pdf");
   const playerOf = (id: string) => files.find((f) => f.playerFileId === id);
 
@@ -122,6 +162,7 @@ export function ModuleFilesEditor({
           <button type="button" className="link-button" onClick={() => input.current?.click()}>choose files</button>.
         </p>
         <p className="muted">PDFs up to 300 MB; PNG, JPEG or WebP pictures up to 50 MB. They join the module when you save.{usage ? ` Using ${formatBytes(usage.used)} of ${formatBytes(usage.quota)}.` : ""}</p>
+        {isAdmin ? <p><button type="button" className="ghost small" onClick={() => setAskMap(true)}>Generate a map with AI…</button></p> : null}
         <input
           ref={input}
           type="file"
@@ -149,6 +190,46 @@ export function ModuleFilesEditor({
           )}
         </div>
       ))}
+
+      {drawing.map((job) => (
+        <div key={job.id} className={`module-file-upload${job.status === "failed" ? " error" : ""}`}>
+          <span>🗺 {job.title}</span>
+          {job.status === "failed" ? (
+            <>
+              <span>{job.error ?? "Couldn't draw it."}</span>
+              <button type="button" className="ghost icon-button" aria-label={`Dismiss ${job.title}`} onClick={() => setDrawing((list) => list.filter((j) => j.id !== job.id))}>×</button>
+            </>
+          ) : (
+            <span className="muted">{job.status === "queued" ? "Waiting for the image worker…" : "Drawing (usually a few minutes)…"}</span>
+          )}
+        </div>
+      ))}
+
+      {notIn.length ? (
+        <div className="module-files-loose">
+          <p className="muted">Uploaded but not in the module (cleared a day after upload unless added):</p>
+          {notIn.map((f) => (
+            <div key={f.id} className="module-file-upload">
+              <span>{f.name}</span>
+              <small className="muted">{formatBytes(f.bytes)}</small>
+              <button type="button" className="ghost small" onClick={() => onAdd(moduleFileFromUpload(f))}>Add</button>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      {askMap ? (
+        <MapRequestDialog
+          onClose={() => setAskMap(false)}
+          onSubmit={async (request) => {
+            const result = await client.startModuleMapJob(listId, request, readCsrfCookie());
+            if (!result.ok) return uploadError(result.error, result.details);
+            setDrawing((list) => [...list, result.data.job]);
+            setAskMap(false);
+            return null;
+          }}
+        />
+      ) : null}
 
       {files.map((file) => {
         const usedAsPlayers = playerOf(file.id);
@@ -201,6 +282,57 @@ function uploadError(error: string, details: unknown): string {
   if (error === "too_many_files") return `A module can hold ${d.max ?? 200} files.`;
   if (error === "rate_limited") return "That's a lot of uploading: wait a while and try again.";
   return d.message ?? `Couldn't upload it (${error}).`;
+}
+
+/** Admins: describe a battle map for the image worker to draw. */
+function MapRequestDialog({ onClose, onSubmit }: { onClose: () => void; onSubmit: (request: { description: string; title?: string; squares: number; aspect: ModuleMapAspect }) => Promise<string | null> }) {
+  const [description, setDescription] = useState("");
+  const [title, setTitle] = useState("");
+  const [squares, setSquares] = useState(20);
+  const [aspect, setAspect] = useState<ModuleMapAspect>("landscape");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <Modal title="Generate a map with AI" onClose={onClose} closeDisabled={busy}>
+      <form
+        className="homebrew-fields"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!description.trim()) return setError("Describe the place to map.");
+          setBusy(true);
+          setError(await onSubmit({ description: description.trim(), ...(title.trim() ? { title: title.trim() } : {}), squares, aspect }));
+          setBusy(false);
+        }}
+      >
+        <label className="homebrew-field wide">
+          <span>The place</span>
+          <textarea rows={4} maxLength={2000} value={description} data-autofocus placeholder="A smugglers' dock on a rusting station ring: stacked cargo crates, a loading crane, a customs booth, an airlock at the north end." onChange={(e) => setDescription(e.target.value)} />
+        </label>
+        <label className="homebrew-field">
+          <span>Title</span>
+          <input value={title} maxLength={120} placeholder="Dock 9" onChange={(e) => setTitle(e.target.value)} />
+        </label>
+        <label className="homebrew-field">
+          <span>Squares across</span>
+          <input type="number" min={5} max={60} value={squares} onChange={(e) => setSquares(Math.max(5, Math.min(60, Math.round(Number(e.target.value)) || 20)))} />
+        </label>
+        <label className="homebrew-field">
+          <span>Shape</span>
+          <select value={aspect} onChange={(e) => setAspect(e.target.value as ModuleMapAspect)}>
+            <option value="landscape">Landscape</option>
+            <option value="square">Square</option>
+            <option value="portrait">Portrait</option>
+          </select>
+        </label>
+        <p className="muted wide">A top-down battle map in the house style, without grid lines (Owlbear draws the grid), sized so a square is 1.5 m. It uses the plan&apos;s image quota and joins the module as a map when it&apos;s done.</p>
+        {error ? <p className="error wide">{error}</p> : null}
+        <div className="inline wide">
+          <button type="submit" className="primary" disabled={busy}>{busy ? "Queuing…" : "Generate"}</button>
+          <button type="button" className="ghost" disabled={busy} onClick={onClose}>Cancel</button>
+        </div>
+      </form>
+    </Modal>
+  );
 }
 
 /** Others' modules: the files, each with Open. */

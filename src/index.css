@@ -3766,7 +3766,8 @@ button.gear-catalog-name:hover {
   color: #c3d3ee;
 }
 
-.homebrew-field.wide {
+.homebrew-field.wide,
+.homebrew-fields > .wide {
   grid-column: 1 / -1;
 }
 
