@@ -95,7 +95,7 @@ export function SectionBlocksEditor({
             onChange={(e) => e.target.value && add({ id: newModuleId(), type: "file", fileId: e.target.value })}
           >
             <option value="">+ Map or file…</option>
-            {files.filter((f) => !blocks.some((b) => b.type === "file" && b.fileId === f.id)).map((f) => <option key={f.id} value={f.id}>{moduleFileTitle(f)}</option>)}
+            {files.filter((f) => f.kind !== "font" && !blocks.some((b) => b.type === "file" && b.fileId === f.id)).map((f) => <option key={f.id} value={f.id}>{moduleFileTitle(f)}</option>)}
           </select>
         ) : null}
       </div>

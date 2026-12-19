@@ -703,7 +703,9 @@ textarea {
 }
 
 button,
-label.ghost {
+label.ghost,
+a.button {
+  text-decoration: none;
   border: none;
   font-family: inherit;
   font-size: 0.9rem;
@@ -724,7 +726,8 @@ label.ghost input {
 }
 
 button:hover,
-label.ghost:hover {
+label.ghost:hover,
+a.button:hover {
   transform: translateY(-1px);
   border-color: var(--ws-muted, #94a3b8);
   color: #fff;

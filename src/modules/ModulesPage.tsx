@@ -11,6 +11,7 @@ import { ModuleView } from "./ModuleView";
 import { moduleFacts } from "./moduleMembers";
 import { FindModules } from "./FindModules";
 import { NewModuleDialog } from "./NewModuleDialog";
+import { ModulePrint } from "./print/ModulePrint";
 
 // /modules: adventures and campaigns. A module is one of your lists with a cover, blurb, sections
 // and published versions (rules-api modules.php). /modules/:id edits your own, or reads someone
@@ -21,12 +22,18 @@ const routeId = () => {
   const [, , id] = window.location.pathname.split("/");
   return id ? decodeURIComponent(id) : null;
 };
+/** /modules/:id/print */
+const routePrint = () => window.location.pathname.split("/")[3] === "print";
 
 export function ModulesPage({ app }: { app: BuilderApp }) {
   const { platformClient: client, user, navigate } = app;
   const [id, setId] = useState<string | null>(routeId);
+  const [print, setPrint] = useState(routePrint);
   useEffect(() => {
-    const onPop = () => setId(routeId());
+    const onPop = () => {
+      setId(routeId());
+      setPrint(routePrint());
+    };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
@@ -47,6 +54,10 @@ export function ModulesPage({ app }: { app: BuilderApp }) {
   const [creating, setCreating] = useState(false);
 
   const ownList = id ? own.find((l) => l.id === id) : undefined;
+  if (id && print) {
+    if (user && !loaded) return <p className="muted page-loading">Loading…</p>;
+    return <ModulePrint app={app} listId={id} own={ownList?.module ? { name: ownList.name, author: user?.displayName ?? null, module: ownList.module } : undefined} />;
+  }
   if (id && (!loaded || ownList)) {
     return (
       <PageShell app={app}>

@@ -4,6 +4,7 @@ import type { BuilderApp } from "../app/useBuilderApp";
 import { BESTIARY_PATH, MODULES_PATH } from "../app/paths";
 import { PageHeader } from "../ui/PageHeader";
 import { Section } from "../ui/Section";
+import { ModuleStylePanel } from "./print/StylePanel";
 import { Modal } from "../ui/Modal";
 import { alertDialog, confirmDialog } from "../ui/dialogs";
 import { SaveBar } from "../ui/SaveBar";
@@ -386,7 +387,12 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
             <button type="button" className="link-button" onClick={() => void share(list.visibility !== "public")}>{list.visibility === "public" ? "Make private" : "Share publicly…"}</button>
           </span>
         }
-        actions={<button type="button" className={changes?.any || !latest ? "primary" : "ghost"} onClick={openPublish}>Publish v{nextNumber}…</button>}
+        actions={
+          <>
+            <a className="button ghost" href={`${MODULES_PATH}/${encodeURIComponent(list.id)}/print`} target="_blank" rel="noopener" title={dirty ? "Prints the module as saved" : undefined}>Print or export</a>
+            <button type="button" className={changes?.any || !latest ? "primary" : "ghost"} onClick={openPublish}>Publish v{nextNumber}…</button>
+          </>
+        }
       />
       {note ? <p className="notice">{note}</p> : null}
 
@@ -430,6 +436,10 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
           onChange={(id, patch) => setDraft((d) => ({ ...d, files: (d.files ?? []).map((f) => (f.id === id ? { ...f, ...patch } : f)) }))}
           onRemove={(id) => setDraft((d) => withoutModuleFile(d, id))}
         />
+      </Section>
+
+      <Section title="Print style" description="How the module looks printed or saved as a PDF: fonts, sizes and colours for each kind of text. The preview shows a sample.">
+        <ModuleStylePanel client={client} listId={list.id} style={draft.style} files={files} onChange={(style) => set({ style })} />
       </Section>
 
       <Section

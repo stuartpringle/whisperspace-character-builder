@@ -46,7 +46,7 @@ export function useOpenModuleFile(client: PlatformClient, listId: string) {
   );
 }
 
-const fileIcon = (file: Pick<ModuleFile, "kind">) => (file.kind === "pdf" ? "📄" : file.kind === "map" ? "🗺" : "🖼");
+const fileIcon = (file: Pick<ModuleFile, "kind">) => (file.kind === "pdf" ? "📄" : file.kind === "map" ? "🗺" : file.kind === "font" ? "🔤" : "🖼");
 
 /** A file as one line: icon, title, kind. */
 /** Marks a picture drawn with the AI map tool. */
@@ -157,7 +157,7 @@ export function ModuleFilesEditor({
 
   const listed = new Set(files.flatMap((f) => [f.id, ...(f.playerFileId ? [f.playerFileId] : [])]));
   const notIn = stored.filter((f) => !listed.has(f.id) && !drawing.some((j) => j.file?.id === f.id));
-  const images = files.filter((f) => f.kind !== "pdf");
+  const images = files.filter((f) => f.kind === "image" || f.kind === "map");
   const playerOf = (id: string) => files.find((f) => f.playerFileId === id);
 
   return (
@@ -257,8 +257,8 @@ export function ModuleFilesEditor({
             <div className="story-row">
               <span className="module-file-icon" aria-hidden="true">{fileIcon(file)}</span>
               <input value={file.title ?? ""} maxLength={120} placeholder={file.name} aria-label={`${file.name} title`} onChange={(e) => onChange(file.id, { title: e.target.value || undefined })} />
-              {file.kind === "pdf" ? (
-                <span className="tag-chip">PDF</span>
+              {file.kind === "pdf" || file.kind === "font" ? (
+                <span className="tag-chip">{MODULE_FILE_KIND_LABEL[file.kind]}</span>
               ) : (
                 <select value={file.kind} aria-label={`What ${moduleFileTitle(file)} is`} onChange={(e) => onChange(file.id, e.target.value === "map" ? { kind: "map", gridSize: file.gridSize ?? MODULE_GRID_DEFAULT } : { kind: "image", gridSize: undefined, playerFileId: undefined })}>
                   <option value="image">Picture</option>

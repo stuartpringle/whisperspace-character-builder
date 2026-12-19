@@ -1,0 +1,85 @@
+/* A module laid out for print (PrintDoc). Every size, font and colour comes from the module's
+   print style as --ms-<role>-* custom properties (sdk moduleStyleCssVars). */
+.print-doc {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+  background: #fff;
+  color: var(--ms-body-color);
+  column-count: var(--ms-columns);
+  column-gap: 7mm;
+  text-align: left;
+}
+.print-doc * { box-sizing: border-box; }
+.print-doc p, .print-doc ul, .print-doc ol { margin: 0 0 0.5em; }
+.print-doc .ms-label { display: block; margin-bottom: 0.2em; }
+.print-doc .ms-box {
+  padding: 0.6em 0.8em;
+  border-left: 3px solid var(--ms-accent);
+  break-inside: avoid;
+}
+
+.print-doc .ms-body, .print-doc .ms-heading1, .print-doc .ms-heading2, .print-doc .ms-heading3, .print-doc .ms-readAloud,
+.print-doc .ms-sidebar, .print-doc .ms-statBlock, .print-doc .ms-table, .print-doc .ms-caption {
+  margin-left: 0;
+  margin-right: 0;
+  letter-spacing: normal;
+}
+/* One rule per role, all from the style. */
+.print-doc .ms-body { font: var(--ms-body-style) var(--ms-body-weight) var(--ms-body-size) / var(--ms-body-line) var(--ms-body-font); color: var(--ms-body-color); text-transform: var(--ms-body-case); margin: var(--ms-body-before) 0 var(--ms-body-after); background: var(--ms-body-bg); }
+.print-doc .ms-heading1 { font: var(--ms-heading1-style) var(--ms-heading1-weight) var(--ms-heading1-size) / var(--ms-heading1-line) var(--ms-heading1-font); color: var(--ms-heading1-color); text-transform: var(--ms-heading1-case); margin: var(--ms-heading1-before) 0 var(--ms-heading1-after); background: var(--ms-heading1-bg); column-span: all; border-bottom: 2px solid var(--ms-accent); padding-bottom: 0.15em; }
+.print-doc .ms-heading2 { font: var(--ms-heading2-style) var(--ms-heading2-weight) var(--ms-heading2-size) / var(--ms-heading2-line) var(--ms-heading2-font); color: var(--ms-heading2-color); text-transform: var(--ms-heading2-case); margin: var(--ms-heading2-before) 0 var(--ms-heading2-after); background: var(--ms-heading2-bg); break-after: avoid; }
+.print-doc .ms-heading3 { font: var(--ms-heading3-style) var(--ms-heading3-weight) var(--ms-heading3-size) / var(--ms-heading3-line) var(--ms-heading3-font); color: var(--ms-heading3-color); text-transform: var(--ms-heading3-case); margin: var(--ms-heading3-before) 0 var(--ms-heading3-after); background: var(--ms-heading3-bg); break-after: avoid; }
+.print-doc .ms-readAloud { font: var(--ms-readAloud-style) var(--ms-readAloud-weight) var(--ms-readAloud-size) / var(--ms-readAloud-line) var(--ms-readAloud-font); color: var(--ms-readAloud-color); text-transform: var(--ms-readAloud-case); margin: var(--ms-readAloud-before) 0 var(--ms-readAloud-after); background: var(--ms-readAloud-bg); }
+.print-doc .ms-sidebar { font: var(--ms-sidebar-style) var(--ms-sidebar-weight) var(--ms-sidebar-size) / var(--ms-sidebar-line) var(--ms-sidebar-font); color: var(--ms-sidebar-color); text-transform: var(--ms-sidebar-case); margin: var(--ms-sidebar-before) 0 var(--ms-sidebar-after); background: var(--ms-sidebar-bg); }
+.print-doc .ms-statBlock { font: var(--ms-statBlock-style) var(--ms-statBlock-weight) var(--ms-statBlock-size) / var(--ms-statBlock-line) var(--ms-statBlock-font); color: var(--ms-statBlock-color); text-transform: var(--ms-statBlock-case); margin: var(--ms-statBlock-before) 0 var(--ms-statBlock-after); background: var(--ms-statBlock-bg); }
+.print-doc .ms-statBlock pre { font: inherit; white-space: pre-wrap; margin: 0; }
+.print-doc .ms-table { font: var(--ms-table-style) var(--ms-table-weight) var(--ms-table-size) / var(--ms-table-line) var(--ms-table-font); color: var(--ms-table-color); text-transform: var(--ms-table-case); margin: var(--ms-table-before) 0 var(--ms-table-after); background: var(--ms-table-bg); break-inside: avoid; }
+.print-doc .ms-caption { font: var(--ms-caption-style) var(--ms-caption-weight) var(--ms-caption-size) / var(--ms-caption-line) var(--ms-caption-font); color: var(--ms-caption-color); text-transform: var(--ms-caption-case); margin: var(--ms-caption-before) 0 var(--ms-caption-after); background: var(--ms-caption-bg); }
+
+.print-doc .ms-table table { width: 100%; border-collapse: collapse; font: inherit; }
+.print-doc .ms-table th { text-align: left; border-bottom: 1.5px solid var(--ms-accent); padding: 0.2em 0.4em; }
+.print-doc .ms-table td { border-bottom: 0.5px solid #d1d5db; padding: 0.2em 0.4em; vertical-align: top; }
+.print-doc .ms-table th:first-child, .print-doc .ms-table td:first-child { white-space: nowrap; width: 1%; }
+
+.print-doc .ms-image { margin: 0 0 0.6em; break-inside: avoid; }
+.print-doc .ms-image-frame { position: relative; width: 100%; }
+.print-doc .ms-image-frame img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.print-doc .ms-image-missing { display: grid; place-items: center; height: 100%; min-height: 3cm; border: 1px dashed #9ca3af; color: #6b7280; }
+.print-doc .ms-pin {
+  position: absolute; transform: translate(-50%, -50%);
+  min-width: 1.6em; height: 1.6em; padding: 0 0.3em; border-radius: 0.8em;
+  background: var(--ms-accent); color: #fff; border: 1.5px solid #fff;
+  font: 700 8pt/1.6em var(--ms-body-font); text-align: center;
+}
+.print-doc .ms-flowchart { column-span: all; margin: 0 0 1em; break-inside: avoid; }
+.print-flowchart { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.print-flow-node { display: flex; align-items: center; justify-content: center; height: 100%; padding: 2px 6px; text-align: center; font: 600 8.5pt/1.15 var(--ms-body-font); color: var(--ms-body-color); overflow: hidden; }
+.print-flow-label { font: 7pt var(--ms-caption-font); fill: var(--ms-caption-color); }
+
+/* The print page: a toolbar on screen, nothing but the document on paper. */
+.module-print-page { background: #e5e7eb; min-height: 100vh; padding: 16px; }
+.module-print-page .print-sheet { max-width: 210mm; margin: 0 auto; padding: var(--ms-margin, 16mm); background: #fff; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.18); }
+.module-print-toolbar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; max-width: 210mm; margin: 0 auto 12px; padding: 8px 12px; background: #111827; color: #f9fafb; border-radius: 6px; }
+.module-print-toolbar .muted { color: #cbd5e1; }
+.module-print-toolbar select { width: auto; }
+@media print {
+  .module-print-toolbar { display: none !important; }
+  .module-print-page { background: none; padding: 0; }
+  .module-print-page .print-sheet { max-width: none; padding: 0; box-shadow: none; }
+  html:has(body.module-printing), body.module-printing, body.module-printing #root, body.module-printing #root > .app { color-scheme: light !important; background: #fff !important; background-image: none !important; min-height: 0 !important; padding: 0 !important; margin: 0 !important; }
+  body.module-printing ws-header, body.module-printing ws-footer, body.module-printing #root > :not(.module-print-page) { display: none !important; }
+}
+
+/* The style panel's preview: one sample of each role at a reduced scale. */
+.module-style-preview { max-height: 520px; overflow: auto; border: 1px solid var(--border, #d1d5db); padding: 14px; background: #fff; }
+.module-style-preview .print-doc { column-count: 1; }
+.module-style-roles { display: grid; gap: 10px; }
+.module-style-role { display: grid; grid-template-columns: minmax(110px, 140px) repeat(auto-fit, minmax(110px, 1fr)); gap: 6px 10px; align-items: end; padding: 8px 0; border-top: 1px solid var(--border, #d1d5db); }
+.module-style-role > strong { align-self: center; }
+.module-style-role label { display: grid; gap: 2px; font-size: 0.85em; }
+.module-style-role label.inline-check { display: flex; gap: 6px; align-items: center; }
+.module-style-role input[type="checkbox"] { width: auto; }
+.module-style-grid input[type="color"] { padding: 2px; height: 36px; min-width: 64px; cursor: pointer; }
+.module-style-grid > div:last-child { position: sticky; top: calc(var(--ws-header-h, 0px) + 12px); align-self: start; }
+.module-style-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+@media (max-width: 960px) { .module-style-grid { grid-template-columns: 1fr; } }

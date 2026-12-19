@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { moduleFlow, moduleHasTool, type CommunityNpcList, type ModuleChanges, type ModuleVersion } from "@whisperspace/sdk/platform-client";
 import type { BuilderApp } from "../app/useBuilderApp";
 import { PageHeader } from "../ui/PageHeader";
+import { MODULES_PATH } from "../app/paths";
 import { Section } from "../ui/Section";
 import { Modal } from "../ui/Modal";
 import { readCsrfCookie } from "../platform/characterApi";
@@ -81,11 +82,14 @@ export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId
         title={list.name}
         subtitle={[list.author ? `By ${list.author}` : null, module ? moduleFacts(module) : null, list.version ? `Version ${list.version.label}` : null, `${list.followers} following`].filter(Boolean).join(" · ")}
         actions={
-          list.following ? (
-            <button type="button" className="ghost" onClick={() => void unfollow()}>Unfollow</button>
-          ) : (
-            <button type="button" disabled={busy} onClick={() => void follow()}>Follow</button>
-          )
+          <>
+            {module ? <a className="button ghost" href={`${MODULES_PATH}/${encodeURIComponent(listId)}/print`} target="_blank" rel="noopener">Print or export</a> : null}
+            {list.following ? (
+              <button type="button" className="ghost" onClick={() => void unfollow()}>Unfollow</button>
+            ) : (
+              <button type="button" disabled={busy} onClick={() => void follow()}>Follow</button>
+            )}
+          </>
         }
       />
       {behind ? (
