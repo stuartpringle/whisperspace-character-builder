@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import { MODULE_LENGTHS, MODULE_LENGTH_LABEL, moduleFlow, moduleHasTool, sectionMembers, withSectionMembers, withoutSectionMember, type HomebrewKind, type ModuleDetails, type ModuleLength, type ModuleSection, type ModuleVersion, type NpcList, type UnpublishedModuleChanges } from "@whisperspace/sdk/platform-client";
+import { MODULE_LENGTHS, MODULE_LENGTH_LABEL, blockText, moduleFlow, moduleHasTool, withoutModuleFile, sectionMembers, withSectionMembers, withoutSectionMember, type HomebrewKind, type ModuleDetails, type ModuleLength, type ModuleSection, type ModuleVersion, type NpcList, type UnpublishedModuleChanges } from "@whisperspace/sdk/platform-client";
 import type { BuilderApp } from "../app/useBuilderApp";
 import { BESTIARY_PATH, MODULES_PATH } from "../app/paths";
 import { PageHeader } from "../ui/PageHeader";
@@ -19,6 +19,7 @@ import { fromHomebrew, memberKey, useModuleMembers, type ModuleMember } from "./
 import { AddContentDialog } from "./AddContentDialog";
 import { FlowWarnings, SectionLeadsEditor, StoryEditor, ToolsEditor, WaysIn, newModuleId } from "./ModuleStory";
 import { SectionBlocksEditor } from "./SectionBlocks";
+import { ModuleFilesEditor, useOpenModuleFile } from "./ModuleFiles";
 
 const newSection = (n: number): ModuleSection => ({ id: newModuleId(), title: `Section ${n}`, blocks: [{ id: newModuleId(), type: "text", text: "" }] });
 const numberOrUndefined = (v: string) => (v.trim() === "" ? undefined : Math.max(1, Math.round(Number(v)) || 1));
@@ -127,6 +128,8 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
   const sectionDrag = useDragReorder(moveSection);
   const flow = useMemo(() => moduleFlow(draft), [draft]);
   const paths = moduleHasTool(draft, "paths");
+  const files = draft.files ?? [];
+  const openFile = useOpenModuleFile(client, list.id);
 
   // ---- versions --------------------------------------------------------------------------------
   const [versions, setVersions] = useState<ModuleVersion[]>([]);
@@ -259,7 +262,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
     const linked = flow.links.get(s.id);
     const pointing = (linked?.leadsIn.length ?? 0) + (linked?.cluesIn.length ?? 0);
     const used = sectionMembers(s).length;
-    const written = s.blocks.some((b) => b.type !== "member" && b.text.trim());
+    const written = s.blocks.some((b) => blockText(b)?.trim());
     if ((used || written || pointing) && !(await confirmDialog({ title: `Remove ${s.title}?`, message: `Its notes, read-aloud text and clues go${used ? `; its ${used} item(s) stay in the module, under "Not in a section"` : ""}${pointing ? `; ${pointing} lead(s) and clue(s) pointing to it stop pointing there` : ""}.`, confirmLabel: "Remove section", danger: true }))) return;
     // Leads to it go; clues that pointed at it stay, pointing nowhere.
     setDraft((d) => ({
@@ -379,6 +382,17 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
         <StoryEditor module={draft} set={set} handouts={shownMembers.filter((m) => m.kind === "handout")} />
       </Section>
 
+      <Section title="Files" description="The module's PDF, maps and pictures. Maps go into Owlbear scenes at their grid size; GMs who follow the module can open the rest.">
+        <ModuleFilesEditor
+          client={client}
+          listId={list.id}
+          files={files}
+          onAdd={(file) => setDraft((d) => ({ ...d, files: [...(d.files ?? []).filter((f) => f.id !== file.id), file] }))}
+          onChange={(id, patch) => setDraft((d) => ({ ...d, files: (d.files ?? []).map((f) => (f.id === id ? { ...f, ...patch } : f)) }))}
+          onRemove={(id) => setDraft((d) => withoutModuleFile(d, id))}
+        />
+      </Section>
+
       <Section
         title="Sections"
         description={`Acts or scenes, in order. Each is a list of blocks: text to read out, notes for the GM, the NPCs, encounters, handouts and tables it uses${paths ? ", clues found there; then where play can go next (a section with no leads carries on to the next)" : ""}. Drag content between sections, or sections to reorder.`}
@@ -407,6 +421,8 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
               onChange={(blocks) => setSection(i, { blocks })}
               member={(ref) => memberLine(byKey.get(memberKey(ref)), memberKey(ref), i)}
               onAddContent={() => setAdding(i)}
+              files={files}
+              onOpenFile={(f) => void openFile(f)}
             />
             {paths ? <SectionLeadsEditor section={section} sections={draft.sections} onChange={(patch) => setSection(i, patch)} /> : null}
           </div>

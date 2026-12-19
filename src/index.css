@@ -4536,3 +4536,48 @@ label.ghost.disabled {
 .section-blocks .module-notes {
   margin: 0;
 }
+
+/* Module files (modules/ModuleFiles.tsx). */
+.module-files {
+  display: grid;
+  gap: 8px;
+}
+.module-files-drop {
+  border: 1px dashed rgba(255, 255, 255, 0.25);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.module-files-drop p {
+  margin: 2px 0;
+}
+.module-files-drop.drop-target {
+  border-color: rgba(96, 165, 250, 0.8);
+  background: rgba(37, 99, 235, 0.08);
+}
+.module-file-upload {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.module-file-upload progress {
+  flex: 1;
+  min-width: 120px;
+}
+.module-file-upload.error span + span {
+  color: #fca5a5;
+}
+.module-file {
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding-top: 6px;
+}
+.module-file .story-row {
+  margin-bottom: 2px;
+}
+.module-file-icon {
+  font-size: 1.2em;
+}
+.module-file-map input[type="number"] {
+  width: 5em;
+  margin: 0 4px;
+}

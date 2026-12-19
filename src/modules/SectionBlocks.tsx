@@ -1,11 +1,12 @@
-// A module section's blocks, in order: GM notes, read-aloud text, clues (with the "paths" tool) and
-// the NPCs, encounters, handouts and tables it uses. The editor gives every block the same controls
+// A module section's blocks, in order: GM notes, read-aloud text, clues (with the "paths" tool),
+// the NPCs, encounters, handouts and tables it uses, and the module's files (maps, the PDF). The editor gives every block the same controls
 // (move up, move down, remove); the view shows them read-only for others' modules.
 import type { ReactNode } from "react";
-import { newModuleId, type ModuleBlock, type ModuleMemberRef, type ModuleSection } from "@whisperspace/sdk/platform-client";
+import { moduleFileTitle, newModuleId, type ModuleBlock, type ModuleFile, type ModuleMemberRef, type ModuleSection } from "@whisperspace/sdk/platform-client";
 import { HandoutText } from "../catalog/HandoutText";
+import { FileLabel } from "./ModuleFiles";
 
-const BLOCK_LABEL: Record<ModuleBlock["type"], string> = { text: "Notes", readAloud: "Read aloud", clue: "Clue", member: "Content" };
+const BLOCK_LABEL: Record<ModuleBlock["type"], string> = { text: "Notes", readAloud: "Read aloud", clue: "Clue", member: "Content", file: "File" };
 const titleOf = (sections: ModuleSection[], id?: string) => sections.find((s) => s.id === id)?.title ?? "";
 
 /** Whether a block shows: clues only with the paths tool (hidden ones are kept). */
@@ -18,6 +19,8 @@ export function SectionBlocksEditor({
   onChange,
   member,
   onAddContent,
+  files,
+  onOpenFile,
 }: {
   section: ModuleSection;
   sections: ModuleSection[];
@@ -27,6 +30,9 @@ export function SectionBlocksEditor({
   /** A member block's row content (chip, link, drag handle): the editor owns members. */
   member: (ref: ModuleMemberRef, block: ModuleBlock) => ReactNode;
   onAddContent: () => void;
+  /** The module's files, for file blocks. */
+  files: ModuleFile[];
+  onOpenFile: (file: ModuleFile) => void;
 }) {
   const blocks = section.blocks;
   const shown = blocks.map((b, i) => ({ b, i })).filter(({ b }) => blockShown(b, paths));
@@ -63,6 +69,8 @@ export function SectionBlocksEditor({
                   {others.map((s) => <option key={s.id} value={s.id}>→ {s.title}</option>)}
                 </select>
               </div>
+            ) : b.type === "file" ? (
+              <FileRow file={files.find((f) => f.id === b.fileId)} onOpen={onOpenFile} />
             ) : (
               member(b.member, b)
             )}
@@ -79,13 +87,24 @@ export function SectionBlocksEditor({
         <button type="button" className="ghost small" onClick={() => add({ id: newModuleId(), type: "text", text: "" })}>+ Notes</button>
         {paths ? <button type="button" className="ghost small" onClick={() => add({ id: newModuleId(), type: "clue", text: "" })}>+ Clue</button> : null}
         <button type="button" className="ghost small" onClick={onAddContent}>+ NPCs, encounters, handouts…</button>
+        {files.length ? (
+          <select
+            className="small"
+            value=""
+            aria-label={`Add one of the module's files to ${section.title}`}
+            onChange={(e) => e.target.value && add({ id: newModuleId(), type: "file", fileId: e.target.value })}
+          >
+            <option value="">+ Map or file…</option>
+            {files.filter((f) => !blocks.some((b) => b.type === "file" && b.fileId === f.id)).map((f) => <option key={f.id} value={f.id}>{moduleFileTitle(f)}</option>)}
+          </select>
+        ) : null}
       </div>
     </div>
   );
 }
 
 /** A section's blocks, read-only. */
-export function SectionBlocksView({ section, sections, paths, member }: { section: ModuleSection; sections: ModuleSection[]; paths: boolean; member: (ref: ModuleMemberRef) => ReactNode }) {
+export function SectionBlocksView({ section, sections, paths, member, files, onOpenFile }: { section: ModuleSection; sections: ModuleSection[]; paths: boolean; member: (ref: ModuleMemberRef) => ReactNode; files: ModuleFile[]; onOpenFile: (file: ModuleFile) => void }) {
   return (
     <div className="section-blocks">
       {section.blocks.filter((b) => blockShown(b, paths)).map((b) =>
@@ -95,6 +114,8 @@ export function SectionBlocksView({ section, sections, paths, member }: { sectio
           <p key={b.id} className="module-notes">{b.text}</p>
         ) : b.type === "clue" ? (
           <div key={b.id} className="module-item"><span className="tag-chip">Clue</span> {b.text}{b.to ? <span className="muted"> → {titleOf(sections, b.to)}</span> : null}</div>
+        ) : b.type === "file" ? (
+          <div key={b.id} className="module-item"><FileRow file={files.find((f) => f.id === b.fileId)} onOpen={onOpenFile} /></div>
         ) : (
           <MemberRow key={b.id} node={member(b.member)} />
         )
@@ -104,3 +125,10 @@ export function SectionBlocksView({ section, sections, paths, member }: { sectio
 }
 
 const MemberRow = ({ node }: { node: ReactNode }) => (node ? <div className="module-item">{node}</div> : null);
+
+const FileRow = ({ file, onOpen }: { file: ModuleFile | undefined; onOpen: (file: ModuleFile) => void }) => (
+  <span className="inline wrap">
+    <FileLabel file={file} />
+    {file ? <button type="button" className="ghost small" onClick={() => onOpen(file)}>Open</button> : null}
+  </span>
+);

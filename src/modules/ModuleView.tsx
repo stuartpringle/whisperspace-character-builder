@@ -8,6 +8,7 @@ import { readCsrfCookie } from "../platform/characterApi";
 import { memberKey, moduleFacts, useModuleMembers } from "./moduleMembers";
 import { SectionLeadsView, StoryView, WaysIn } from "./ModuleStory";
 import { SectionBlocksView } from "./SectionBlocks";
+import { ModuleFilesView, useOpenModuleFile } from "./ModuleFiles";
 
 /** Someone else's module: what's in it, following it, and which version you're on. */
 export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId: string; onChanged: () => Promise<void> | void }) {
@@ -42,6 +43,7 @@ export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId
   const byKey = useMemo(() => new Map(members.map((m) => [memberKey(m), m])), [members]);
   const flow = useMemo(() => moduleFlow({ sections: list?.module?.sections ?? [] }), [list?.module?.sections]);
   const paths = !!list?.module && moduleHasTool(list.module, "paths");
+  const openFile = useOpenModuleFile(client, listId);
   if (missing) return <p className="muted">This module doesn't exist or isn't shared.</p>;
   if (!list) return <p className="muted page-loading">Loading…</p>;
   const module = list.module;
@@ -105,6 +107,12 @@ export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId
         />
       ) : null}
 
+      {module?.files?.length ? (
+        <Section title="Files">
+          <ModuleFilesView client={client} listId={listId} files={module.files} />
+        </Section>
+      ) : null}
+
       {(module?.sections ?? []).map((section) => (
         <Section key={section.id} title={section.title}>
           {paths ? <WaysIn links={flow.links.get(section.id)} /> : null}
@@ -112,6 +120,8 @@ export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId
             section={section}
             sections={module?.sections ?? []}
             paths={paths}
+            files={module?.files ?? []}
+            onOpenFile={(f) => void openFile(f)}
             member={(ref) => {
               const m = byKey.get(memberKey(ref));
               return m ? <><span className="tag-chip">{m.kindLabel}</span> {m.href ? <a href={`${m.href}?list=${encodeURIComponent(listId)}`}>{m.name}</a> : m.name}</> : null;
