@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { moduleFlow, type CommunityNpcList, type ModuleChanges, type ModuleVersion } from "@whisperspace/sdk/platform-client";
+import { moduleFlow, moduleHasTool, type CommunityNpcList, type ModuleChanges, type ModuleVersion } from "@whisperspace/sdk/platform-client";
 import type { BuilderApp } from "../app/useBuilderApp";
 import { PageHeader } from "../ui/PageHeader";
 import { Section } from "../ui/Section";
 import { Modal } from "../ui/Modal";
 import { readCsrfCookie } from "../platform/characterApi";
 import { memberKey, moduleFacts, useModuleMembers } from "./moduleMembers";
-import { HandoutText } from "../catalog/HandoutText";
-import { SectionLinksView, StoryView } from "./ModuleStory";
+import { SectionLeadsView, StoryView, WaysIn } from "./ModuleStory";
+import { SectionBlocksView } from "./SectionBlocks";
 
 /** Someone else's module: what's in it, following it, and which version you're on. */
 export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId: string; onChanged: () => Promise<void> | void }) {
@@ -41,6 +41,7 @@ export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId
 
   const byKey = useMemo(() => new Map(members.map((m) => [memberKey(m), m])), [members]);
   const flow = useMemo(() => moduleFlow({ sections: list?.module?.sections ?? [] }), [list?.module?.sections]);
+  const paths = !!list?.module && moduleHasTool(list.module, "paths");
   if (missing) return <p className="muted">This module doesn't exist or isn't shared.</p>;
   if (!list) return <p className="muted page-loading">Loading…</p>;
   const module = list.module;
@@ -106,19 +107,17 @@ export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId
 
       {(module?.sections ?? []).map((section) => (
         <Section key={section.id} title={section.title}>
-          {section.readAloud ? <blockquote className="read-aloud" aria-label="Read aloud"><HandoutText text={section.readAloud} /></blockquote> : null}
-          {section.notes ? <p className="module-notes">{section.notes}</p> : null}
-          <SectionLinksView section={section} sections={module?.sections ?? []} links={flow.links.get(section.id)} />
-          <ul className="module-items">
-            {section.items.map((it) => {
-              const m = byKey.get(memberKey(it));
-              return m ? (
-                <li key={memberKey(it)} className="module-item">
-                  <span className="tag-chip">{m.kindLabel}</span> {m.href ? <a href={`${m.href}?list=${encodeURIComponent(listId)}`}>{m.name}</a> : m.name}
-                </li>
-              ) : null;
-            })}
-          </ul>
+          {paths ? <WaysIn links={flow.links.get(section.id)} /> : null}
+          <SectionBlocksView
+            section={section}
+            sections={module?.sections ?? []}
+            paths={paths}
+            member={(ref) => {
+              const m = byKey.get(memberKey(ref));
+              return m ? <><span className="tag-chip">{m.kindLabel}</span> {m.href ? <a href={`${m.href}?list=${encodeURIComponent(listId)}`}>{m.name}</a> : m.name}</> : null;
+            }}
+          />
+          {paths ? <SectionLeadsView section={section} sections={module?.sections ?? []} /> : null}
         </Section>
       ))}
 

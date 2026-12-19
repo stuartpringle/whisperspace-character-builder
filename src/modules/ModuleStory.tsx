@@ -1,12 +1,16 @@
 // A module's adventure structure: the GM's synopsis and background, hooks (ways in, each perhaps with
-// a handout), clocks, and per section the clues found there and the leads on to other sections.
-// Editors for the module editor and read-only views for others' modules; links come from the sdk's
-// moduleFlow, so the builder and Owlbear agree on what leads where.
+// a handout), its optional tools (clues and branching paths, clocks), clocks, and per section the
+// leads on to other sections (clues are section blocks, SectionBlocks.tsx). Editors for the module
+// editor and read-only views for others' modules; links come from the sdk's moduleFlow, so the
+// builder and Owlbear agree on what leads where.
 import {
   CLUES_WANTED,
   MODULE_CLOCK_SIZES,
+  MODULE_TOOLS,
+  MODULE_TOOL_LABEL,
+  moduleHasTool,
+  newModuleId,
   type ModuleClock,
-  type ModuleClue,
   type ModuleDetails,
   type ModuleFlow,
   type ModuleHook,
@@ -16,7 +20,7 @@ import {
 } from "@whisperspace/sdk/platform-client";
 import type { ModuleMember } from "./moduleMembers";
 
-export const newModuleId = () => Math.random().toString(36).slice(2, 10);
+export { newModuleId };
 
 const replaceAt = <T,>(list: T[], i: number, patch: Partial<T>) => list.map((x, j) => (j === i ? { ...x, ...patch } : x));
 const without = <T,>(list: T[], i: number) => list.filter((_, j) => j !== i);
@@ -25,7 +29,26 @@ const titleOf = (sections: ModuleSection[], id?: string) => sections.find((s) =>
 
 // ---- editors ---------------------------------------------------------------------------------
 
-/** Synopsis, background, hooks and clocks (the module editor's Story section). */
+/** Switch the module's optional tools on and off (switching off hides; nothing is deleted). */
+export function ToolsEditor({ module, set }: { module: ModuleDetails; set: (patch: Partial<ModuleDetails>) => void }) {
+  const tools = module.tools ?? [];
+  return (
+    <div className="module-tools">
+      {MODULE_TOOLS.map((tool) => (
+        <label key={tool} className="module-tool">
+          <input type="checkbox" checked={tools.includes(tool)} onChange={(e) => set({ tools: e.target.checked ? MODULE_TOOLS.filter((t) => t === tool || tools.includes(t)) : tools.filter((t) => t !== tool) })} />
+          <span>
+            <strong>{MODULE_TOOL_LABEL[tool].name}</strong>
+            <small className="muted"> {MODULE_TOOL_LABEL[tool].hint}</small>
+          </span>
+        </label>
+      ))}
+      <p className="muted story-hint">Switching one off hides it here and in Owlbear; nothing you wrote is deleted.</p>
+    </div>
+  );
+}
+
+/** Synopsis, background, hooks and (with the clocks tool) clocks: the module editor's Story section. */
 export function StoryEditor({ module, set, handouts }: { module: ModuleDetails; set: (patch: Partial<ModuleDetails>) => void; handouts: ModuleMember[] }) {
   const hooks = module.hooks ?? [];
   const clocks = module.clocks ?? [];
@@ -60,7 +83,7 @@ export function StoryEditor({ module, set, handouts }: { module: ModuleDetails; 
         </div>
       </div>
 
-      <div className="homebrew-field wide">
+      {moduleHasTool(module, "clocks") ? <div className="homebrew-field wide">
         <span>Clocks</span>
         <p className="muted story-hint">Countdowns to trouble: the GM ticks them in Owlbear, and can show them to players. &ldquo;Every N rounds&rdquo; also ticks with the round counter.</p>
         {clocks.map((clock, i) => (
@@ -81,32 +104,18 @@ export function StoryEditor({ module, set, handouts }: { module: ModuleDetails; 
         <div>
           <button type="button" className="ghost" onClick={() => set({ clocks: [...clocks, { id: newModuleId(), name: "", size: 6 }] })}>+ Clock</button>
         </div>
-      </div>
+      </div> : null}
     </div>
   );
 }
 
-/** A section's clues and leads, and what leads into it. */
-export function SectionLinksEditor({ section, sections, links, onChange }: { section: ModuleSection; sections: ModuleSection[]; links?: SectionLinks; onChange: (patch: Partial<ModuleSection>) => void }) {
-  const clues = section.clues ?? [];
+/** A section's leads on to other sections (the paths tool). */
+export function SectionLeadsEditor({ section, sections, onChange }: { section: ModuleSection; sections: ModuleSection[]; onChange: (patch: Partial<ModuleSection>) => void }) {
   const leads = section.leads ?? [];
   const others = sections.filter((s) => s.id !== section.id);
-  const setClue = (i: number, patch: Partial<ModuleClue>) => onChange({ clues: replaceAt(clues, i, patch) });
   const setLead = (i: number, patch: Partial<ModuleLead>) => onChange({ leads: replaceAt(leads, i, patch) });
   return (
     <div className="section-links">
-      <WaysIn links={links} />
-      {clues.map((clue, i) => (
-        <div key={clue.id} className="story-row">
-          <span className="tag-chip">Clue</span>
-          <input value={clue.text} maxLength={1000} placeholder="What the players can find here" aria-label={`${section.title} clue ${i + 1}`} onChange={(e) => setClue(i, { text: e.target.value })} />
-          <select value={clue.to ?? ""} aria-label={`${section.title} clue ${i + 1} points to`} onChange={(e) => setClue(i, { to: e.target.value || undefined })}>
-            <option value="">Points nowhere in particular</option>
-            {others.map((s) => <option key={s.id} value={s.id}>→ {s.title}</option>)}
-          </select>
-          <button type="button" className="ghost icon-button" aria-label={`Remove ${section.title} clue ${i + 1}`} title="Remove clue" onClick={() => onChange({ clues: orUndefined(without(clues, i)) })}>×</button>
-        </div>
-      ))}
       {leads.map((lead, i) => (
         <div key={i} className="story-row">
           <span className="tag-chip">Leads to</span>
@@ -117,10 +126,7 @@ export function SectionLinksEditor({ section, sections, links, onChange }: { sec
           <button type="button" className="ghost icon-button" aria-label={`Remove ${section.title} lead ${i + 1}`} title="Remove lead" onClick={() => onChange({ leads: orUndefined(without(leads, i)) })}>×</button>
         </div>
       ))}
-      <div className="inline wrap">
-        <button type="button" className="ghost small" onClick={() => onChange({ clues: [...clues, { id: newModuleId(), text: "" }] })}>+ Clue</button>
-        {others.length ? <button type="button" className="ghost small" onClick={() => onChange({ leads: [...leads, { to: others[0].id }] })}>+ Leads to…</button> : null}
-      </div>
+      {others.length ? <div><button type="button" className="ghost small" onClick={() => onChange({ leads: [...leads, { to: others[0].id }] })}>+ Leads to…</button></div> : null}
     </div>
   );
 }
@@ -142,7 +148,8 @@ export function FlowWarnings({ flow }: { flow: ModuleFlow }) {
   );
 }
 
-function WaysIn({ links }: { links?: SectionLinks }) {
+/** Where play reaches a section from (the paths tool): shown under its title. */
+export function WaysIn({ links }: { links?: SectionLinks }) {
   if (!links || (!links.leadsIn.length && !links.cluesIn.length)) return null;
   const from = [...new Set([...links.leadsIn.map((l) => l.from.title), ...links.cluesIn.map((c) => c.from.title)])];
   return (
@@ -158,7 +165,7 @@ function WaysIn({ links }: { links?: SectionLinks }) {
 /** Synopsis, background, hooks and clocks, read-only. */
 export function StoryView({ module, handoutLink }: { module: ModuleDetails; handoutLink: (id: string) => { name: string; href: string | null } | null }) {
   const hooks = module.hooks ?? [];
-  const clocks = module.clocks ?? [];
+  const clocks = moduleHasTool(module, "clocks") ? module.clocks ?? [] : [];
   if (!module.synopsis && !module.background && !hooks.length && !clocks.length) return null;
   return (
     <div className="module-story">
@@ -197,20 +204,11 @@ export function StoryView({ module, handoutLink }: { module: ModuleDetails; hand
   );
 }
 
-/** A section's clues, leads and ways in, read-only. */
-export function SectionLinksView({ section, sections, links }: { section: ModuleSection; sections: ModuleSection[]; links?: SectionLinks }) {
-  const clues = section.clues ?? [];
+/** A section's leads, read-only (the paths tool). */
+export function SectionLeadsView({ section, sections }: { section: ModuleSection; sections: ModuleSection[] }) {
   const leads = section.leads ?? [];
   return (
     <div className="section-links">
-      <WaysIn links={links} />
-      {clues.length ? (
-        <ul className="module-items">
-          {clues.map((c) => (
-            <li key={c.id} className="module-item"><span className="tag-chip">Clue</span> {c.text}{c.to ? <span className="muted"> → {titleOf(sections, c.to)}</span> : null}</li>
-          ))}
-        </ul>
-      ) : null}
       {leads.length ? (
         <ul className="module-items">
           {leads.map((l, i) => (

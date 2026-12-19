@@ -1,0 +1,106 @@
+// A module section's blocks, in order: GM notes, read-aloud text, clues (with the "paths" tool) and
+// the NPCs, encounters, handouts and tables it uses. The editor gives every block the same controls
+// (move up, move down, remove); the view shows them read-only for others' modules.
+import type { ReactNode } from "react";
+import { newModuleId, type ModuleBlock, type ModuleMemberRef, type ModuleSection } from "@whisperspace/sdk/platform-client";
+import { HandoutText } from "../catalog/HandoutText";
+
+const BLOCK_LABEL: Record<ModuleBlock["type"], string> = { text: "Notes", readAloud: "Read aloud", clue: "Clue", member: "Content" };
+const titleOf = (sections: ModuleSection[], id?: string) => sections.find((s) => s.id === id)?.title ?? "";
+
+/** Whether a block shows: clues only with the paths tool (hidden ones are kept). */
+export const blockShown = (block: ModuleBlock, paths: boolean) => block.type !== "clue" || paths;
+
+export function SectionBlocksEditor({
+  section,
+  sections,
+  paths,
+  onChange,
+  member,
+  onAddContent,
+}: {
+  section: ModuleSection;
+  sections: ModuleSection[];
+  /** The "paths" tool is on: clues show and can be added. */
+  paths: boolean;
+  onChange: (blocks: ModuleBlock[]) => void;
+  /** A member block's row content (chip, link, drag handle): the editor owns members. */
+  member: (ref: ModuleMemberRef, block: ModuleBlock) => ReactNode;
+  onAddContent: () => void;
+}) {
+  const blocks = section.blocks;
+  const shown = blocks.map((b, i) => ({ b, i })).filter(({ b }) => blockShown(b, paths));
+  const others = sections.filter((s) => s.id !== section.id);
+  const set = (i: number, patch: Partial<ModuleBlock>) => onChange(blocks.map((b, j) => (j === i ? ({ ...b, ...patch } as ModuleBlock) : b)));
+  const remove = (i: number) => onChange(blocks.filter((_, j) => j !== i));
+  // Moves past hidden blocks, so ↑/↓ always moves a visible step.
+  const move = (k: number, by: -1 | 1) => {
+    const from = shown[k].i;
+    const to = shown[k + by]?.i;
+    if (to === undefined) return;
+    const next = [...blocks];
+    [next[from], next[to]] = [next[to], next[from]];
+    onChange(next);
+  };
+  const add = (block: ModuleBlock) => onChange([...blocks, block]);
+  const label = (b: ModuleBlock, k: number) => `${section.title}: ${BLOCK_LABEL[b.type].toLowerCase()} (block ${k + 1})`;
+
+  return (
+    <div className="section-blocks">
+      {shown.map(({ b, i }, k) => (
+        <div key={b.id} className={`section-block block-${b.type}`}>
+          <div className="section-block-body">
+            {b.type === "text" ? (
+              <textarea rows={3} maxLength={4000} value={b.text} placeholder="Notes for the GM: what happens, where things are." aria-label={label(b, k)} onChange={(e) => set(i, { text: e.target.value })} />
+            ) : b.type === "readAloud" ? (
+              <textarea className="read-aloud-input" rows={2} maxLength={4000} value={b.text} placeholder="Read aloud: what the players see and hear. *italic* and **bold** work, as in handouts." aria-label={label(b, k)} onChange={(e) => set(i, { text: e.target.value })} />
+            ) : b.type === "clue" ? (
+              <div className="story-row">
+                <span className="tag-chip">Clue</span>
+                <input value={b.text} maxLength={1000} placeholder="What the players can find here" aria-label={label(b, k)} onChange={(e) => set(i, { text: e.target.value })} />
+                <select value={b.to ?? ""} aria-label={`${label(b, k)} points to`} onChange={(e) => set(i, { to: e.target.value || undefined })}>
+                  <option value="">Points nowhere in particular</option>
+                  {others.map((s) => <option key={s.id} value={s.id}>→ {s.title}</option>)}
+                </select>
+              </div>
+            ) : (
+              member(b.member, b)
+            )}
+          </div>
+          <div className="section-block-controls">
+            <button type="button" className="ghost icon-button" aria-label={`Move ${label(b, k)} up`} disabled={k === 0} onClick={() => move(k, -1)}>↑</button>
+            <button type="button" className="ghost icon-button" aria-label={`Move ${label(b, k)} down`} disabled={k === shown.length - 1} onClick={() => move(k, 1)}>↓</button>
+            <button type="button" className="ghost icon-button" aria-label={`Remove ${label(b, k)}`} title={b.type === "member" ? "Take it out of this section" : "Remove"} onClick={() => remove(i)}>×</button>
+          </div>
+        </div>
+      ))}
+      <div className="inline wrap section-block-add">
+        <button type="button" className="ghost small" onClick={() => add({ id: newModuleId(), type: "readAloud", text: "" })}>+ Read aloud</button>
+        <button type="button" className="ghost small" onClick={() => add({ id: newModuleId(), type: "text", text: "" })}>+ Notes</button>
+        {paths ? <button type="button" className="ghost small" onClick={() => add({ id: newModuleId(), type: "clue", text: "" })}>+ Clue</button> : null}
+        <button type="button" className="ghost small" onClick={onAddContent}>+ NPCs, encounters, handouts…</button>
+      </div>
+    </div>
+  );
+}
+
+/** A section's blocks, read-only. */
+export function SectionBlocksView({ section, sections, paths, member }: { section: ModuleSection; sections: ModuleSection[]; paths: boolean; member: (ref: ModuleMemberRef) => ReactNode }) {
+  return (
+    <div className="section-blocks">
+      {section.blocks.filter((b) => blockShown(b, paths)).map((b) =>
+        b.type === "readAloud" ? (
+          <blockquote key={b.id} className="read-aloud" aria-label="Read aloud"><HandoutText text={b.text} /></blockquote>
+        ) : b.type === "text" ? (
+          <p key={b.id} className="module-notes">{b.text}</p>
+        ) : b.type === "clue" ? (
+          <div key={b.id} className="module-item"><span className="tag-chip">Clue</span> {b.text}{b.to ? <span className="muted"> → {titleOf(sections, b.to)}</span> : null}</div>
+        ) : (
+          <MemberRow key={b.id} node={member(b.member)} />
+        )
+      )}
+    </div>
+  );
+}
+
+const MemberRow = ({ node }: { node: ReactNode }) => (node ? <div className="module-item">{node}</div> : null);

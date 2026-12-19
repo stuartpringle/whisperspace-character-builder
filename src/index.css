@@ -4484,3 +4484,55 @@ label.ghost.disabled {
   margin: 12px 0 4px;
   font-size: 1rem;
 }
+
+/* Module section blocks (modules/SectionBlocks.tsx): each block a row with the same controls. */
+.section-blocks {
+  display: grid;
+  gap: 6px;
+}
+.section-block {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+}
+.section-block-body {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+.section-block-body > textarea {
+  width: 100%;
+}
+.section-block-body .story-row {
+  margin-bottom: 0;
+}
+.section-block-controls {
+  display: flex;
+  gap: 2px;
+  opacity: 0.55;
+}
+.section-block:hover .section-block-controls,
+.section-block:focus-within .section-block-controls {
+  opacity: 1;
+}
+.section-block-add {
+  gap: 6px;
+}
+.module-tools {
+  display: grid;
+  gap: 8px;
+}
+.module-tool {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.module-tool input {
+  margin-top: 4px;
+}
+.section-blocks + .section-links {
+  margin-top: 6px;
+}
+.section-blocks .module-notes {
+  margin: 0;
+}

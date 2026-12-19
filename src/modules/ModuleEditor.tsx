@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import { MODULE_LENGTHS, MODULE_LENGTH_LABEL, moduleFlow, type HomebrewKind, type ModuleDetails, type ModuleLength, type ModuleSection, type ModuleVersion, type NpcList, type UnpublishedModuleChanges } from "@whisperspace/sdk/platform-client";
+import { MODULE_LENGTHS, MODULE_LENGTH_LABEL, moduleFlow, moduleHasTool, sectionMembers, withSectionMembers, withoutSectionMember, type HomebrewKind, type ModuleDetails, type ModuleLength, type ModuleSection, type ModuleVersion, type NpcList, type UnpublishedModuleChanges } from "@whisperspace/sdk/platform-client";
 import type { BuilderApp } from "../app/useBuilderApp";
 import { BESTIARY_PATH, MODULES_PATH } from "../app/paths";
 import { PageHeader } from "../ui/PageHeader";
@@ -17,9 +17,10 @@ import { HomebrewEditor } from "../catalog/HomebrewEditor";
 import { useCatalogData } from "../catalog/useCatalogData";
 import { fromHomebrew, memberKey, useModuleMembers, type ModuleMember } from "./moduleMembers";
 import { AddContentDialog } from "./AddContentDialog";
-import { FlowWarnings, SectionLinksEditor, StoryEditor, newModuleId } from "./ModuleStory";
+import { FlowWarnings, SectionLeadsEditor, StoryEditor, ToolsEditor, WaysIn, newModuleId } from "./ModuleStory";
+import { SectionBlocksEditor } from "./SectionBlocks";
 
-const newSection = (n: number): ModuleSection => ({ id: newModuleId(), title: `Section ${n}`, items: [] });
+const newSection = (n: number): ModuleSection => ({ id: newModuleId(), title: `Section ${n}`, blocks: [{ id: newModuleId(), type: "text", text: "" }] });
 const numberOrUndefined = (v: string) => (v.trim() === "" ? undefined : Math.max(1, Math.round(Number(v)) || 1));
 const names = (items: Array<{ name: string }>, max = 3) => `${items.slice(0, max).map((i) => i.name).join(", ")}${items.length > max ? ` and ${items.length - max} more` : ""}`;
 const DRAG_TYPE = "application/x-ws-module-item";
@@ -125,6 +126,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
     });
   const sectionDrag = useDragReorder(moveSection);
   const flow = useMemo(() => moduleFlow(draft), [draft]);
+  const paths = moduleHasTool(draft, "paths");
 
   // ---- versions --------------------------------------------------------------------------------
   const [versions, setVersions] = useState<ModuleVersion[]>([]);
@@ -147,10 +149,10 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
 
   // ---- members ---------------------------------------------------------------------------------
   const byKey = useMemo(() => new Map(shownMembers.map((m) => [memberKey(m), m])), [shownMembers]);
-  const placed = new Set(draft.sections.flatMap((s) => s.items.map(memberKey)));
+  const placed = new Set(draft.sections.flatMap((s) => sectionMembers(s).map(memberKey)));
   const unplaced = shownMembers.filter((m) => !placed.has(memberKey(m)));
   const privateMembers = shownMembers.filter((m) => !m.shared);
-  const sectionOf = (key: string) => draft.sections.find((s) => s.items.some((it) => memberKey(it) === key))?.title ?? null;
+  const sectionOf = (key: string) => draft.sections.find((s) => sectionMembers(s).some((it) => memberKey(it) === key))?.title ?? null;
 
   const makePublic = async () => {
     const ok = await confirmDialog({
@@ -185,7 +187,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
     const key = memberKey(m);
     setPendingAdd((prev) => prev.filter((x) => memberKey(x) !== key));
     if (members.some((x) => memberKey(x) === key)) setPendingRemove((prev) => new Set(prev).add(key));
-    setDraft((d) => ({ ...d, sections: d.sections.map((s) => ({ ...s, items: s.items.filter((it) => memberKey(it) !== key) })) }));
+    setDraft((d) => ({ ...d, sections: d.sections.map((s) => withoutSectionMember(s, key)) }));
   };
 
   // ---- adding: existing content, or new in place ----------------------------------------------
@@ -195,12 +197,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
     const keys = new Set(added.map(memberKey));
     setPendingRemove((prev) => new Set([...prev].filter((k) => !keys.has(k))));
     setPendingAdd((prev) => [...prev.filter((m) => !keys.has(memberKey(m))), ...added]);
-    setDraft((d) => ({
-      ...d,
-      sections: d.sections.map((s, j) =>
-        j === section ? { ...s, items: [...s.items, ...added.filter((m) => !s.items.some((x) => memberKey(x) === memberKey(m))).map(({ type, id }) => ({ type, id }))] } : s
-      ),
-    }));
+    setDraft((d) => ({ ...d, sections: d.sections.map((s, j) => (j === section ? withSectionMembers(s, added) : s)) }));
     setAdding(null);
   };
   const create = async (section: number, kind: "npc" | HomebrewKind) => {
@@ -245,13 +242,13 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
       setDragItem(null);
       setDropOn(null);
       if (from === to) return;
-      const item = byKey.get(key) ?? draftRef.current.sections[from]?.items.find((it) => memberKey(it) === key);
+      const item = byKey.get(key) ?? (from >= 0 ? sectionMembers(draftRef.current.sections[from]).find((it) => memberKey(it) === key) : undefined);
       if (!item) return;
       setDraft((d) => ({
         ...d,
         sections: d.sections.map((s, j) => {
-          const without = j === from ? s.items.filter((it) => memberKey(it) !== key) : s.items;
-          return j === to && !without.some((it) => memberKey(it) === key) ? { ...s, items: [...without, { type: item.type, id: item.id }] } : { ...s, items: without };
+          const without = j === from ? withoutSectionMember(s, key) : s;
+          return j === to ? withSectionMembers(without, [{ type: item.type, id: item.id }]) : without;
         }),
       }));
     },
@@ -261,7 +258,9 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
     const s = draft.sections[i];
     const linked = flow.links.get(s.id);
     const pointing = (linked?.leadsIn.length ?? 0) + (linked?.cluesIn.length ?? 0);
-    if ((s.items.length || s.notes || s.readAloud || s.clues?.length || pointing) && !(await confirmDialog({ title: `Remove ${s.title}?`, message: `Its notes and clues go${s.items.length ? `; its ${s.items.length} item(s) stay in the module, under "Not in a section"` : ""}${pointing ? `; ${pointing} lead(s) and clue(s) pointing to it stop pointing there` : ""}.`, confirmLabel: "Remove section", danger: true }))) return;
+    const used = sectionMembers(s).length;
+    const written = s.blocks.some((b) => b.type !== "member" && b.text.trim());
+    if ((used || written || pointing) && !(await confirmDialog({ title: `Remove ${s.title}?`, message: `Its notes, read-aloud text and clues go${used ? `; its ${used} item(s) stay in the module, under "Not in a section"` : ""}${pointing ? `; ${pointing} lead(s) and clue(s) pointing to it stop pointing there` : ""}.`, confirmLabel: "Remove section", danger: true }))) return;
     // Leads to it go; clues that pointed at it stay, pointing nowhere.
     setDraft((d) => ({
       ...d,
@@ -270,7 +269,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
         .map((x) => ({
           ...x,
           leads: x.leads?.some((l) => l.to === s.id) ? x.leads.filter((l) => l.to !== s.id) : x.leads,
-          clues: x.clues?.some((c) => c.to === s.id) ? x.clues.map((c) => (c.to === s.id ? { id: c.id, text: c.text } : c)) : x.clues,
+          blocks: x.blocks.some((b) => b.type === "clue" && b.to === s.id) ? x.blocks.map((b) => (b.type === "clue" && b.to === s.id ? { id: b.id, type: "clue" as const, text: b.text } : b)) : x.blocks,
         })),
     }));
   };
@@ -302,17 +301,26 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
     }
   };
 
-  const memberChip = (m: ModuleMember | undefined, key: string, from: number, onRemove: () => void, removeLabel: string) => (
-    <li key={key} className={`module-item${dragItem?.key === key ? " dragging" : ""}`} {...itemDragProps(key, from)}>
+  const memberLabel = (m: ModuleMember | undefined) =>
+    m ? (
+      <>
+        <span className="tag-chip">{m.kindLabel}</span> {m.href ? <a href={m.href}>{m.name}</a> : m.name}
+        {!m.shared ? <small className="balance-flag"> private</small> : null}
+      </>
+    ) : (
+      <span className="muted">(no longer in the module)</span>
+    );
+  // In a section: a block (its controls come from the block list); drag it to another section.
+  const memberLine = (m: ModuleMember | undefined, key: string, from: number) => (
+    <div className={`module-item${dragItem?.key === key ? " dragging" : ""}`} {...itemDragProps(key, from)} title="Drag to another section">
       <span className="drag-grip" aria-hidden="true">⠿</span>
-      {m ? (
-        <>
-          <span className="tag-chip">{m.kindLabel}</span> {m.href ? <a href={m.href}>{m.name}</a> : m.name}
-          {!m.shared ? <small className="balance-flag"> private</small> : null}
-        </>
-      ) : (
-        <span className="muted">(no longer in the module)</span>
-      )}
+      {memberLabel(m)}
+    </div>
+  );
+  const memberChip = (m: ModuleMember, key: string, onRemove: () => void, removeLabel: string) => (
+    <li key={key} className={`module-item${dragItem?.key === key ? " dragging" : ""}`} {...itemDragProps(key, -1)}>
+      <span className="drag-grip" aria-hidden="true">⠿</span>
+      {memberLabel(m)}
       <button type="button" className="ghost icon-button" aria-label={removeLabel} title={removeLabel} onClick={onRemove}>×</button>
     </li>
   );
@@ -363,16 +371,20 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
         ) : null}
       </div>
 
-      <Section title="Story" description="For the GM: what's going on, ways to draw the players in, and clocks counting down to trouble.">
+      <Section title="Tools" description="Optional parts, for the modules that want them.">
+        <ToolsEditor module={draft} set={set} />
+      </Section>
+
+      <Section title="Story" description={`For the GM: what's going on and ways to draw the players in${moduleHasTool(draft, "clocks") ? ", and clocks counting down to trouble" : ""}.`}>
         <StoryEditor module={draft} set={set} handouts={shownMembers.filter((m) => m.kind === "handout")} />
       </Section>
 
       <Section
         title="Sections"
-        description="Acts or scenes, in order: text to read out, notes for the GM, what each uses, the clues found there and where play can go next. A section with no leads carries on to the next. Drag items between sections, or sections to reorder."
+        description={`Acts or scenes, in order. Each is a list of blocks: text to read out, notes for the GM, the NPCs, encounters, handouts and tables it uses${paths ? ", clues found there; then where play can go next (a section with no leads carries on to the next)" : ""}. Drag content between sections, or sections to reorder.`}
       >
         {loading ? <p className="muted">Loading…</p> : null}
-        <FlowWarnings flow={flow} />
+        {paths ? <FlowWarnings flow={flow} /> : null}
         {draft.sections.map((section, i) => (
           <div
             key={section.id}
@@ -387,26 +399,23 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
               <button type="button" className="ghost icon-button" aria-label={`Move ${section.title} down`} disabled={i === draft.sections.length - 1} onClick={() => moveSection(i, i + 1)}>↓</button>
               <button type="button" className="ghost icon-button" aria-label={`Remove ${section.title}`} title="Remove section" onClick={() => void removeSection(i)}>🗑</button>
             </div>
-            <textarea className="read-aloud-input" rows={2} maxLength={4000} value={section.readAloud ?? ""} placeholder="Read aloud (optional): what the players see and hear as it starts. *italic* and **bold** work, as in handouts." aria-label={`${section.title} read-aloud text`} onChange={(e) => setSection(i, { readAloud: e.target.value || undefined })} />
-            <textarea rows={3} maxLength={4000} value={section.notes ?? ""} placeholder="Notes for the GM: what happens, where things are." aria-label={`${section.title} notes`} onChange={(e) => setSection(i, { notes: e.target.value || undefined })} />
-            <SectionLinksEditor section={section} sections={draft.sections} links={flow.links.get(section.id)} onChange={(patch) => setSection(i, patch)} />
-            {section.items.length ? (
-              <ul className="module-items">
-                {section.items.map((it) =>
-                  memberChip(byKey.get(memberKey(it)), memberKey(it), i, () => setSection(i, { items: section.items.filter((x) => memberKey(x) !== memberKey(it)) }), `Take ${byKey.get(memberKey(it))?.name ?? "it"} out of ${section.title}`)
-                )}
-              </ul>
-            ) : null}
-            <div>
-              <button type="button" className="ghost" onClick={() => setAdding(i)}>+ Add NPCs, encounters, handouts…</button>
-            </div>
+            {paths ? <WaysIn links={flow.links.get(section.id)} /> : null}
+            <SectionBlocksEditor
+              section={section}
+              sections={draft.sections}
+              paths={paths}
+              onChange={(blocks) => setSection(i, { blocks })}
+              member={(ref) => memberLine(byKey.get(memberKey(ref)), memberKey(ref), i)}
+              onAddContent={() => setAdding(i)}
+            />
+            {paths ? <SectionLeadsEditor section={section} sections={draft.sections} onChange={(patch) => setSection(i, patch)} /> : null}
           </div>
         ))}
         <button type="button" className="ghost" onClick={() => set({ sections: [...draft.sections, newSection(draft.sections.length + 1)] })}>+ New section</button>
         {unplaced.length ? (
           <div className={`module-unplaced card-inset${dropOn === -1 ? " drop-target" : ""}`} {...(dragItem ? dropProps(-1) : {})}>
             <p className="muted">Not in a section (still part of the module){draft.sections.length ? ": drag into a section" : ""}.</p>
-            <ul className="module-items">{unplaced.map((m) => memberChip(m, memberKey(m), -1, () => removeFromModule(m), `Take ${m.name} out of the module`))}</ul>
+            <ul className="module-items">{unplaced.map((m) => memberChip(m, memberKey(m), () => removeFromModule(m), `Take ${m.name} out of the module`))}</ul>
           </div>
         ) : null}
       </Section>
@@ -477,7 +486,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
           client={client}
           homebrew={homebrew.items}
           sectionTitle={draft.sections[adding].title}
-          inSection={new Set(draft.sections[adding].items.map(memberKey))}
+          inSection={new Set(sectionMembers(draft.sections[adding]).map(memberKey))}
           sectionOf={sectionOf}
           onAdd={(added) => addItems(adding, added)}
           onCreate={(kind) => void create(adding, kind)}

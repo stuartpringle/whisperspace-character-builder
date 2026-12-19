@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { HomebrewItem, HomebrewKind, ModuleDetails, NpcSummary, PlatformClient } from "@whisperspace/sdk/platform-client";
+import { moduleMemberKey, withSectionMembers, type HomebrewItem, type HomebrewKind, type ModuleDetails, type NpcSummary, type PlatformClient } from "@whisperspace/sdk/platform-client";
 import { HOMEBREW_KIND_LABEL } from "../catalog/homebrewForm";
 import { homebrewEntryPath } from "../catalog/catalogLinks";
 import { BESTIARY_PATH } from "../app/paths";
@@ -7,7 +7,7 @@ import { BESTIARY_PATH } from "../app/paths";
 /** A list member as a module shows it. */
 export type ModuleMember = { type: "npc" | "homebrew"; id: string; name: string; kindLabel: string; kind?: HomebrewKind; href: string | null; shared: boolean };
 
-export const memberKey = (m: { type: string; id: string }) => `${m.type}:${m.id}`;
+export const memberKey = moduleMemberKey;
 
 export function fromNpc(n: NpcSummary): ModuleMember {
   return { type: "npc", id: n.id, name: n.name, kindLabel: `NPC · tier ${n.tier}`, href: `${BESTIARY_PATH}/${encodeURIComponent(n.id)}`, shared: n.visibility !== "private" };
@@ -63,7 +63,7 @@ export async function addToModuleSection(
   const next: ModuleDetails = {
     ...current,
     sections: current.sections.map((s) =>
-      s.id === sectionId ? { ...s, items: [...s.items, ...items.filter((i) => !s.items.some((x) => memberKey(x) === memberKey(i)))] } : s
+      s.id === sectionId ? withSectionMembers(s, items) : s
     ),
   };
   if (module) return { ok: true, module: next };
