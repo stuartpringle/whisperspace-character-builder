@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import { MODULE_AI_NOTE_MAX, MODULE_AI_USE_LABEL, MODULE_LENGTHS, MODULE_LENGTH_LABEL, MODULE_SECTIONS_MAX, blockText, moduleFlow, moduleHasTool, withoutModuleFile, withoutSectionPins, sectionMembers, withSectionMembers, withoutSectionMember, type HomebrewEntry, type HomebrewKind, type ModuleBlock, type ModuleDetails, type ModuleFile, type ModuleAiUse, type ModuleLength, type ModuleSection, type ModuleVersion, type NpcList, type UnpublishedModuleChanges } from "@whisperspace/sdk/platform-client";
+import { MODULE_AI_NOTE_MAX, MODULE_AI_USE_LABEL, MODULE_MATURE_HINT, MODULE_MATURE_LABEL, MODULE_LENGTHS, MODULE_LENGTH_LABEL, MODULE_SECTIONS_MAX, blockText, moduleFlow, moduleHasTool, withoutModuleFile, withoutSectionPins, sectionMembers, withSectionMembers, withoutSectionMember, type HomebrewEntry, type HomebrewKind, type ModuleBlock, type ModuleDetails, type ModuleFile, type ModuleAiUse, type ModuleLength, type ModuleSection, type ModuleVersion, type NpcList, type UnpublishedModuleChanges } from "@whisperspace/sdk/platform-client";
 import type { BuilderApp } from "../app/useBuilderApp";
 import { BESTIARY_PATH, MODULES_PATH } from "../app/paths";
 import { PageHeader } from "../ui/PageHeader";
@@ -526,6 +526,16 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
             {draft.aiUse === "none" && aiDrawn.length
               ? `It has pictures drawn with AI (${aiDrawn.join(", ")}): it can't be saved as "Made without AI" while they're in it.`
               : <>Shown on the module's card, with your note beside it; GMs can look for modules made without AI. Maps drawn with the AI map tool count as AI content. See the <a href="https://whisperspace.com/ai-policy" target="_blank" rel="noopener">AI use policy</a>.</>}
+          </p>
+          <label className="homebrew-field">
+            <span>Mature content</span>
+            <select value={draft.mature ? "yes" : ""} onChange={(e) => set({ mature: e.target.value === "yes" || undefined })}>
+              <option value="">No</option>
+              <option value="yes">{MODULE_MATURE_LABEL}</option>
+            </select>
+          </label>
+          <p className="muted homebrew-field wide">
+            {MODULE_MATURE_HINT} Mature modules say so on their card and the first page of the export, and GMs can hide them when browsing.
           </p>
           {/* Tiers are the enemies' (NPC tiers 0–5): characters have none. */}
           {(["tierMin", "tierMax", "playersMin", "playersMax"] as const).map((field) => (
