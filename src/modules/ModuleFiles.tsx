@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState, type DragEvent } from "react"
 import {
   MODULE_FILE_ACCEPT,
   MODULE_FILE_KIND_LABEL,
+  MODULE_FILE_TYPES,
   MODULE_GRID_DEFAULT,
   formatBytes,
   mapGridSize,
@@ -90,7 +91,7 @@ export function ModuleFilesEditor({
   onImport?: (file: ModuleFile) => void;
 }) {
   const [uploads, setUploads] = useState<Upload[]>([]);
-  const [usage, setUsage] = useState<{ used: number; quota: number } | null>(null);
+  const [usage, setUsage] = useState<{ used: number; quota: number; pdfMax?: number } | null>(null);
   const [stored, setStored] = useState<UploadedModuleFile[]>([]);
   const [drawing, setDrawing] = useState<ModuleMapJob[]>([]);
   const [askMap, setAskMap] = useState(false);
@@ -105,7 +106,7 @@ export function ModuleFilesEditor({
   const loadUsage = useCallback(async () => {
     const result = await client.listModuleFiles(listId);
     if (result.ok) {
-      setUsage({ used: result.data.usedBytes, quota: result.data.quotaBytes });
+      setUsage({ used: result.data.usedBytes, quota: result.data.quotaBytes, pdfMax: result.data.pdfMaxBytes });
       setStored(result.data.items);
     }
   }, [client, listId]);
@@ -115,7 +116,7 @@ export function ModuleFilesEditor({
   const start = async (picked: File[]) => {
     for (const file of picked) {
       const key = `${file.name}:${Date.now()}:${Math.random()}`;
-      const problem = moduleFileProblem(file);
+      const problem = moduleFileProblem(file, usage?.pdfMax);
       setUploads((list) => [...list, { key, name: file.name, sent: 0, total: file.size, ...(problem ? { error: problem } : {}) }]);
       if (problem) continue;
       const result = await uploadModuleFile(client, listId, file, { csrfToken: readCsrfCookie(), onProgress: (sent) => setUpload(key, { sent }) });
@@ -176,7 +177,7 @@ export function ModuleFilesEditor({
           Drop the module&apos;s PDF, maps and pictures here, or{" "}
           <button type="button" className="link-button" onClick={() => input.current?.click()}>choose files</button>.
         </p>
-        <p className="muted">PDFs up to 300 MB; PNG, JPEG or WebP pictures up to 50 MB. They join the module when you save.{usage ? ` Using ${formatBytes(usage.used)} of ${formatBytes(usage.quota)}.` : ""}</p>
+        <p className="muted">PDFs up to {formatBytes(usage?.pdfMax ?? MODULE_FILE_TYPES["application/pdf"].maxBytes)}; PNG, JPEG or WebP pictures up to 50 MB. They join the module when you save.{usage ? ` Using ${formatBytes(usage.used)} of ${formatBytes(usage.quota)}.` : ""}</p>
         {isAdmin ? <p><button type="button" className="ghost small" onClick={() => setAskMap(true)}>Generate a map with AI…</button></p> : null}
         <input
           ref={input}
