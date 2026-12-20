@@ -58,7 +58,9 @@ class Fonts {
             try {
               // Whole, not subset: fontkit's subsetter crashes on some glyphs while saving (outside
               // any catch). The bundled fonts are already Latin-only files of a few dozen KB.
-              return await this.doc.embedFont(bytes);
+              // Contextual alternates off: Inter's swap "(" before a capital for a glyph whose width
+              // pdf-lib measures wrongly, leaving a gap ("( CC BY 4.0) .").
+              return await this.doc.embedFont(bytes, { features: { calt: false, case: false } });
             } catch {
               // Not a font fontkit reads: try the next.
             }
