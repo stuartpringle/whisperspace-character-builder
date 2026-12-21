@@ -13,7 +13,7 @@ import { countChanges } from "../ui/countChanges";
 import { useDragReorder } from "../ui/useDragReorder";
 import { readCsrfCookie } from "../platform/characterApi";
 import { describeNpcError, withDisplayName } from "../bestiary/client";
-import { deleteNpcListConfirmed, shareNpcList } from "../bestiary/shareList";
+import { deleteNpcListConfirmed, shareNpcList, duplicateNpcList } from "../bestiary/shareList";
 import { ImageField } from "../catalog/ImageField";
 import { HomebrewEditor } from "../catalog/HomebrewEditor";
 import { useCatalogData } from "../catalog/useCatalogData";
@@ -169,6 +169,11 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
   const unplaced = shownMembers.filter((m) => !placed.has(memberKey(m)));
   const privateMembers = shownMembers.filter((m) => !m.shared);
   const sectionOf = (key: string) => draft.sections.find((s) => sectionMembers(s).some((it) => memberKey(it) === key))?.title ?? null;
+
+  const duplicate = async () => {
+    const copy = await duplicateNpcList(client, list);
+    if (copy) void navigate(`${MODULES_PATH}/${encodeURIComponent(copy.id)}`);
+  };
 
   const makePublic = async () => {
     const ok = await confirmDialog({
@@ -427,6 +432,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
                 { label: "Copy link", hint: list.visibility === "public" ? "Anyone can open it" : "Private: only you can open it", onSelect: () => void copyLink(`${window.location.origin}${MODULES_PATH}/${encodeURIComponent(list.id)}`, "Link to this module").then((ok) => ok && flashCopied()) },
                 { label: "Preview as followers see it", hint: dirty ? "Shows what's saved" : undefined, onSelect: () => void navigate(`${MODULES_PATH}/${encodeURIComponent(list.id)}/preview`) },
                 { label: "Run in a campaign…", hint: "Track the sections played and clues found", onSelect: () => setRunning(true) },
+                { label: "Duplicate module", hint: dirty ? "A private copy of what's saved" : "A private copy to start another from", onSelect: () => void duplicate() },
               ]}
             />
             <button type="button" className={changes?.any || !latest ? "primary" : "ghost"} onClick={openPublish}>Publish v{nextNumber}…</button>

@@ -66,3 +66,11 @@ export async function deleteNpcListConfirmed(client: PlatformClient, list: NpcLi
   }
   return true;
 }
+
+/** A private copy of your list or module (same members, the module as saved, copies of its files); the copy, or null (it said what went wrong). */
+export async function duplicateNpcList(client: PlatformClient, list: NpcList): Promise<NpcList | null> {
+  const result = await client.duplicateNpcList(list.id, csrfToken());
+  if (result.ok) return result.data.list;
+  await alertDialog({ title: `Couldn't copy "${list.name}"`, message: describeNpcError(result) });
+  return null;
+}

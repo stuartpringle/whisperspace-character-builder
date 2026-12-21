@@ -1,5 +1,5 @@
 import { copyName } from "../ui/copyName";
-import { deleteNpcListConfirmed, shareNpcList } from "./shareList";
+import { deleteNpcListConfirmed, shareNpcList, duplicateNpcList } from "./shareList";
 import { addToModuleSection } from "../modules/moduleMembers";
 import { clearLeaveGuard, confirmLeave } from "../ui/leaveGuard";
 import { alertDialog, confirmDialog } from "../ui/dialogs";
@@ -211,6 +211,13 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
   };
 
   const [listNote, setListNote] = useState("");
+  const duplicateList = async (list: NpcList) => {
+    const copy = await duplicateNpcList(client, list);
+    if (!copy) return;
+    await refreshLists();
+    selectList(copy.id);
+    setListNote(`Made "${copy.name}".`);
+  };
   const [npcCopied, flashNpcCopied] = useFlash();
   const shareList = async (list: NpcList, share: boolean) => {
     const note = await shareNpcList(client, list, share);
@@ -865,6 +872,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
                       ? { label: "Make private", hint: "Followers stop seeing it", onSelect: () => void shareList(activeList, false) }
                       : !activeList.hidden && { label: "Share publicly…", hint: "Anyone can find and follow it", onSelect: () => void shareList(activeList, true) },
                     activeList.visibility === "public" && { label: "Copy link", onSelect: () => void copyListLink(activeList.id) },
+                    { label: "Duplicate list", hint: "A private copy with the same NPCs", onSelect: () => void duplicateList(activeList) },
                     { label: "Delete list", hint: "Its NPCs stay in your bestiary", danger: true, onSelect: () => void deleteList(activeList) },
                   ]}
                 />
