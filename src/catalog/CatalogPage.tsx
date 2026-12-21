@@ -5,10 +5,10 @@ import { PageShell } from "../app/chrome/PageShell";
 import type { BuilderApp } from "../app/useBuilderApp";
 import { csrfToken } from "../bestiary/client";
 import { withMyVersions } from "@whisperspace/sdk";
-import { homebrewLabel, homebrewCatalogId, type HomebrewItem } from "../model/homebrew";
+import { homebrewLabel, homebrewCatalogId, homebrewIdFromCatalogId, type HomebrewItem } from "../model/homebrew";
 import { findKeywordText, type KeywordTable } from "../model/keywords";
 import { confirmDialog, alertDialog } from "../ui/dialogs";
-import { hideEntry, reportEntry } from "../ui/reportDialog";
+import { hiddenNote, hideEntry, reportEntry } from "../ui/reportDialog";
 import { ListPickerDialog, inListsText, type ListTarget } from "../bestiary/NpcLists";
 import { parseGameplayEffect } from "../ui/GameplayEffectEditor";
 import { PageHeader } from "../ui/PageHeader";
@@ -112,8 +112,21 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
     void loadCommunity();
   }, [loadCommunity, user?.id]);
 
+  // An entry the URL names that none of those include: one an admin opens from the moderation
+  // queue (hidden, or someone's private entry; the API lets admins read any). Fetched on its own.
+  const [linked, setLinked] = useState<HomebrewItem | null>(null);
+  const linkedId = route.id ? homebrewIdFromCatalogId(route.id) : null;
+  const loaded = useMemo(() => new Set([...homebrew.items, ...community].map((i) => i.id)), [homebrew.items, community]);
+  useEffect(() => {
+    if (!user?.isAdmin || !linkedId || loaded.has(linkedId) || linked?.id === linkedId) return;
+    void platformClient.getHomebrew(linkedId).then((r) => { if (r.ok) setLinked(r.data.item); });
+  }, [user?.isAdmin, linkedId, loaded, linked?.id, platformClient]);
+
   // Your versions (copies) replace the originals they were made from.
-  const items = useMemo(() => withMyVersions([...homebrew.items, ...community.filter((c) => !c.owned)]), [homebrew.items, community]);
+  const items = useMemo(() => {
+    const extra = linked && !loaded.has(linked.id) ? [linked] : [];
+    return withMyVersions([...homebrew.items, ...community.filter((c) => !c.owned), ...extra]);
+  }, [homebrew.items, community, linked, loaded]);
   const itemById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const status = config.status(app);
   const { all, editorSetup } = useCatalogData(app, items);
@@ -706,7 +719,7 @@ function GearDetail({
         </dl>
       ) : null}
       {item?.hidden ? (
-        <p className="npc-error" role="note">A moderator hid this from the community. It's still yours to use and edit, but it can't be shared again unless a moderator restores it.</p>
+        <p className="npc-error" role="note">{hiddenNote(!!item.owned)}</p>
       ) : null}
       {item?.description ? (
         <p className="gear-notes"><span className="muted">Notes: </span>{item.description}</p>

@@ -11,7 +11,7 @@ import { SectionLeadsView, StoryView, WaysIn } from "./ModuleStory";
 import { SectionBlocksView } from "./SectionBlocks";
 import { SectionOnMaps } from "./MapKey";
 import { ModuleFilesView, useOpenModuleFile } from "./ModuleFiles";
-import { hideEntry, reportEntry } from "../ui/reportDialog";
+import { hiddenNote, hideEntry, reportEntry } from "../ui/reportDialog";
 
 /** Someone else's module: what's in it, following it, and which version you're on. */
 export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId: string; onChanged: () => Promise<void> | void }) {
@@ -88,10 +88,10 @@ export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId
             {module ? <a className="button ghost" href={`${MODULES_PATH}/${encodeURIComponent(listId)}/print`} target="_blank" rel="noopener">Export (PDF, Markdown)</a> : null}
             {list.following ? (
               <button type="button" className="ghost" onClick={() => void unfollow()}>Unfollow</button>
-            ) : (
+            ) : list.visibility === "public" ? (
               <button type="button" disabled={busy} onClick={() => void follow()}>Follow</button>
-            )}
-            {user?.isAdmin ? (
+            ) : null}
+            {list.hidden ? null : user?.isAdmin ? (
               <button type="button" className="ghost danger" onClick={() => void hideEntry(reportTarget).then((hidden) => hidden && void load())}>Hide from community</button>
             ) : (
               <button type="button" className="link-button" onClick={() => void reportEntry(reportTarget, user ? undefined : () => setAuthDialogOpen(true))}>Report</button>
@@ -106,8 +106,9 @@ export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId
         </p>
       ) : null}
       {module?.cover ? <img className="module-cover" src={module.cover} alt="" /> : null}
+      {list.hidden ? <p className="npc-error" role="note">{hiddenNote(list.owned)}</p> : null}
       {module?.blurb ? <p className="module-blurb">{module.blurb}</p> : list.description ? <p className="module-blurb">{list.description}</p> : null}
-      {!list.following ? <p className="muted">Open anything below to look it over. Follow it to use its NPCs, encounters, handouts and loot in the builder and in Owlbear. You stay on the version you follow until you choose to update.</p> : null}
+      {!list.following && list.visibility === "public" ? <p className="muted">Open anything below to look it over. Follow it to use its NPCs, encounters, handouts and loot in the builder and in Owlbear. You stay on the version you follow until you choose to update.</p> : null}
 
       {module ? (
         <StoryView

@@ -24,12 +24,9 @@ const REASON_LABEL = Object.fromEntries(REPORT_REASONS.map((r) => [r.id, r.label
 const RESOLUTION_LABEL: Record<string, string> = { hidden: "Hidden", restored: "Restored", promoted: "Made official", dismissed: "Dismissed" };
 
 /** Where an entry opens in the builder (null when only its owner can see it now). */
-/**
- * Where to open an entry: the module page, the bestiary, or the catalog. Null unless it's shared
- * or official: hidden and private entries have no page an admin can open (they'd see "not shared").
- */
+/** Where to open an entry: the module page, the bestiary, or the catalog (admins can read hidden and private ones). */
 function entryLink(type: ReportType, id: string, target: ModerationTarget | null): string | null {
-  if (!target || target.visibility === "private") return null;
+  if (!target) return null;
   if (type === "npc") return `${BESTIARY_PATH}/${encodeURIComponent(id)}`;
   if (type === "list") return target.isModule ? `${MODULES_PATH}/${encodeURIComponent(id)}` : `${BESTIARY_PATH}?list=${encodeURIComponent(id)}`;
   return homebrewEntryPath(target.kind, id);

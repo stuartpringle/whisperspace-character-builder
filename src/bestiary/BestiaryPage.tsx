@@ -3,7 +3,7 @@ import { deleteNpcListConfirmed, shareNpcList } from "./shareList";
 import { addToModuleSection } from "../modules/moduleMembers";
 import { clearLeaveGuard, confirmLeave } from "../ui/leaveGuard";
 import { alertDialog, confirmDialog } from "../ui/dialogs";
-import { hideEntry, reportEntry, type ReportTarget } from "../ui/reportDialog";
+import { hiddenNote, hideEntry, reportEntry, type ReportTarget } from "../ui/reportDialog";
 import { useDocumentTitle } from "../ui/useDocumentTitle";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CommunityNpcList, NpcList } from "@whisperspace/sdk/platform-client";
@@ -615,7 +615,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
           )}
         </div>
         {quick === "text" && current ? <StatBlockTextDialog npc={current.record} gear={gear} onClose={() => setQuick(null)} /> : null}
-        {current?.meta.hidden && current.meta.owned ? <p className="npc-error" role="note">{HIDDEN_NOTE}</p> : null}
+        {current?.meta.hidden ? <p className="npc-error" role="note">{hiddenNote(!!current.meta.owned)}</p> : null}
         {current && current.meta.editable && current.record.tags?.includes(NPC_AI_DRAFT_TAG) ? (
           <div className="npc-ai-banner" role="note">
             <span><strong>AI draft.</strong> Check it before use: edit anything that doesn't fit.</span>
@@ -795,7 +795,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
                     <p className="muted">Shared publicly · {activeList.followers ?? 0} follower{activeList.followers === 1 ? "" : "s"}</p>
                   ) : null}
                   {activeList.description ? <p className="muted">{activeList.description}</p> : null}
-                  {activeList.hidden ? <p className="npc-error" role="note">{HIDDEN_NOTE}</p> : null}
+                  {activeList.hidden ? <p className="npc-error" role="note">{hiddenNote(true)}</p> : null}
                   {activeList.visibility === "public" && activeList.hiddenCount ? (
                     <p className="muted list-hidden-note">
                       {activeList.hiddenCount} of the {activeList.hiddenCount === 1 ? "entry" : "entries"} here {activeList.hiddenCount === 1 ? "is" : "are"} private, so only you see{" "}
@@ -807,6 +807,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
                 <>
                   <p className="muted">{listByline(otherList)}</p>
                   {otherList.description ? <p className="muted">{otherList.description}</p> : null}
+                  {otherList.hidden ? <p className="npc-error" role="note">{hiddenNote(otherList.owned)}</p> : null}
                 </>
               ) : activeListId ? null : (
                 <p className="muted">{scopeInfo.about}</p>
@@ -845,7 +846,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
                   />
                 </>
               )}
-              {otherList ? (
+              {otherList && (otherList.following || otherList.visibility === "public") ? (
                 <button type="button" className={otherList.following ? "ghost" : "primary"} aria-pressed={otherList.following} onClick={() => void followOther(otherList)}>
                   {otherList.following ? "Following ✓" : "Follow"}
                 </button>
@@ -1076,7 +1077,6 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-const HIDDEN_NOTE = "A moderator hid this from the community. It's still yours to use and edit, but it can't be shared again unless a moderator restores it.";
 
 /** Report (or, for admins, Hide) menu items for someone else's shared NPC or list; none when target is null. */
 function moderationItems(target: ReportTarget | null, user: BestiaryUser, onHidden: () => void, onRequestLogin: () => void) {

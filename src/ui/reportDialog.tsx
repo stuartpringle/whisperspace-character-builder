@@ -66,6 +66,12 @@ function settle(sent: boolean) {
   done?.resolve(sent);
 }
 
+/** The note on something a moderator hid: what it means for its owner, or for an admin reading it. */
+export const hiddenNote = (owned: boolean) =>
+  owned
+    ? "A moderator hid this from the community. It's still yours to use and edit, but it can't be shared again unless a moderator restores it."
+    : "A moderator hid this from the community: only its author and admins can see it. Restore it from the Moderation page.";
+
 /** Admin: hide a shared entry from the community at once (it goes private; its owner keeps it). */
 export async function hideEntry(target: ReportTarget): Promise<boolean> {
   const ok = await confirmDialog({
