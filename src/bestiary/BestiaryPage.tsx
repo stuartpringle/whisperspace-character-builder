@@ -36,6 +36,7 @@ import { NpcImagePanel } from "./NpcImages";
 import { AiGenerateDialog } from "./AiGenerate";
 import { ListFormDialog, ListPickerDialog, inListsText } from "./NpcLists";
 import { ListHomebrew } from "./ListHomebrew";
+import type { OfficialEntry } from "../catalog/officialEntries";
 import { BulkActions } from "./BulkActions";
 import { Menu } from "../ui/Menu";
 import { PasteStatBlockDialog, StatBlockTextDialog, TemplateDialog } from "./QuickNpc";
@@ -51,6 +52,8 @@ type Props = {
   onNavigate?: (path: string) => void;
   /** Homebrew made here (an encounter from selected NPCs), for the app's homebrew. */
   onHomebrewMade?: (item: HomebrewItem) => void;
+  /** Official rules entries by key, to name the ones a list holds. */
+  officialEntries?: Map<string, OfficialEntry>;
 };
 
 import { BESTIARY_PATH, MODULES_PATH } from "../app/paths";
@@ -109,7 +112,7 @@ function groupFamilies<T extends { tier: number; tags?: string[] }>(items: T[]):
   return out;
 }
 
-export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, onHomebrewMade }: Props) {
+export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, onHomebrewMade, officialEntries }: Props) {
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.pathname));
   // Another page of the app (e.g. back to the module an NPC was made for).
   const leaveTo = async (path: string) => {
@@ -1044,6 +1047,8 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
             <ListHomebrew
               client={client}
               listId={activeListId}
+              official={(activeList ?? (otherList?.id === activeListId ? otherList : null))?.official ?? []}
+              officialEntries={officialEntries}
               owned={Boolean(activeList)}
               onOpen={(path) => (onNavigate ? onNavigate(path) : window.location.assign(path))}
               onChanged={() => void refreshLists()}

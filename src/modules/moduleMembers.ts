@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { moduleMemberKey, withSectionMembers, type HomebrewItem, type HomebrewKind, type ModuleDetails, type NpcSummary, type PlatformClient } from "@whisperspace/sdk/platform-client";
 import { HOMEBREW_KIND_LABEL } from "../catalog/homebrewForm";
 import { homebrewEntryPath } from "../catalog/catalogLinks";
 import { BESTIARY_PATH } from "../app/paths";
+import { officialEntryName, type OfficialEntry } from "../catalog/officialEntries";
+import { parseOfficialKey } from "@whisperspace/sdk";
+import { addListMember } from "../bestiary/NpcLists";
 
-/** A list member as a module shows it. */
-export type ModuleMember = { type: "npc" | "homebrew"; id: string; name: string; kindLabel: string; kind?: HomebrewKind; href: string | null; shared: boolean };
+/** A list member as a module shows it (an official rules entry's id is its key). */
+export type ModuleMember = { type: "npc" | "homebrew" | "official"; id: string; name: string; kindLabel: string; kind?: HomebrewKind; href: string | null; shared: boolean };
 
 export const memberKey = moduleMemberKey;
 
@@ -20,15 +23,34 @@ export function fromHomebrew(h: HomebrewItem): ModuleMember {
   return { type: "homebrew", id: h.id, name: h.name, kindLabel: HOMEBREW_KIND_LABEL[h.kind] ?? h.kind, kind: h.kind, href: homebrewEntryPath(h.kind, h.id), shared: h.visibility !== "private" };
 }
 
-/** The members of a list (as the viewer sees it: a module version for others than its owner). */
-export function useModuleMembers(client: PlatformClient, listId: string | null) {
-  const [members, setMembers] = useState<ModuleMember[]>([]);
+/** An official rules entry (by its key) as a module member; named by its key's id if the rules no longer have it. */
+export function fromOfficial(key: string, entries: Map<string, OfficialEntry>): ModuleMember {
+  const entry = entries.get(key);
+  const kind = entry?.kind ?? parseOfficialKey(key)?.kind;
+  return { type: "official", id: key, name: officialEntryName(entries, key), kindLabel: `${kind ? HOMEBREW_KIND_LABEL[kind] ?? kind : "Entry"} · core rules`, kind, href: entry?.path ?? null, shared: true };
+}
+
+const byKindAndName = (a: ModuleMember, b: ModuleMember) => a.kindLabel.localeCompare(b.kindLabel) || a.name.localeCompare(b.name);
+
+/**
+ * The members of a list (as the viewer sees it: a module version for others than its owner).
+ * official: the list's official entries' keys (on the list object), named from `entries`.
+ */
+const NO_ENTRIES = new Map<string, OfficialEntry>();
+
+export function useModuleMembers(client: PlatformClient, listId: string | null, official: string[] = [], entries: Map<string, OfficialEntry> = NO_ENTRIES) {
+  const [fetched, setMembers] = useState<ModuleMember[]>([]);
+  const officialKeys = official.join("\n");
+  const members = useMemo(
+    () => [...fetched, ...(officialKeys ? officialKeys.split("\n").map((key) => fromOfficial(key, entries)) : [])].sort(byKindAndName),
+    [fetched, officialKeys, entries]
+  );
   const [loading, setLoading] = useState(true);
   const load = useCallback(async () => {
     if (!listId) return;
     setLoading(true);
     const [npcs, homebrew] = await Promise.all([client.listNpcs("default", { list: listId }), client.listHomebrew({ list: listId })]);
-    setMembers([...(npcs.ok ? npcs.data.items.map(fromNpc) : []), ...(homebrew.ok ? homebrew.data.items.map(fromHomebrew) : [])].sort((a, b) => a.kindLabel.localeCompare(b.kindLabel) || a.name.localeCompare(b.name)));
+    setMembers([...(npcs.ok ? npcs.data.items.map(fromNpc) : []), ...(homebrew.ok ? homebrew.data.items.map(fromHomebrew) : [])]);
     setLoading(false);
   }, [client, listId]);
   useEffect(() => void load(), [load]);
@@ -45,15 +67,14 @@ export async function addToModuleSection(
   client: PlatformClient,
   listId: string,
   sectionId: string | null,
-  items: Array<{ type: "npc" | "homebrew"; id: string }>,
+  items: Array<{ type: "npc" | "homebrew" | "official"; id: string }>,
   csrfToken: string | undefined,
   module?: ModuleDetails
 ): Promise<{ ok: boolean; module?: ModuleDetails }> {
   const npcIds = items.filter((i) => i.type === "npc").map((i) => i.id);
-  const homebrewIds = items.filter((i) => i.type === "homebrew").map((i) => i.id);
   const results = await Promise.all([
     ...(npcIds.length ? [client.changeNpcListMembers(listId, { add: npcIds }, csrfToken)] : []),
-    ...homebrewIds.map((id) => client.addHomebrewToList(listId, id, csrfToken)),
+    ...items.filter((i) => i.type !== "npc").map((i) => addListMember(client, listId, { kind: i.type, id: i.id }, csrfToken)),
   ]);
   if (results.some((r) => !r.ok)) return { ok: false };
   if (!sectionId) return { ok: true };

@@ -3,7 +3,8 @@ import type { HomebrewItem, HomebrewKind, NpcSummary, PlatformClient } from "@wh
 import { HOMEBREW_KIND_LABEL, withMyNpcVersions } from "@whisperspace/sdk/platform-client";
 import { withMyVersions } from "@whisperspace/sdk";
 import { Modal } from "../ui/Modal";
-import { fromHomebrew, fromNpc, memberKey, type ModuleMember } from "./moduleMembers";
+import { fromHomebrew, fromNpc, fromOfficial, memberKey, type ModuleMember } from "./moduleMembers";
+import type { OfficialEntry } from "../catalog/officialEntries";
 
 /** What a module section can have made for it in place (NPCs open the Bestiary's editor). */
 export const MODULE_NEW_KINDS: Array<{ kind: "npc" | HomebrewKind; label: string }> = [
@@ -28,15 +29,16 @@ const FILTERS: Array<{ id: Filter; label: string }> = [
 ];
 const MAIN_KINDS = new Set<string>(["encounter", "handout", "loottable", "rolltable", "pregen"]);
 
-type Choice = { type: "npc" | "homebrew"; id: string; name: string; filter: Filter; detail: string; member: ModuleMember };
+type Choice = { type: "npc" | "homebrew" | "official"; id: string; name: string; filter: Filter; detail: string; member: ModuleMember };
 
 /**
  * A module section's "+ Add": make something new for it, or tick existing NPCs and homebrew (yours,
- * official, and what's in your lists) to add. Adding is part of the module's unsaved changes until saved.
+ * official, and what's in your lists) or the core rules' gear and feats to add. Adding is part of the module's unsaved changes until saved.
  */
 export function AddContentDialog({
   client,
   homebrew,
+  officialEntries,
   sectionTitle,
   inSection,
   sectionOf,
@@ -46,6 +48,8 @@ export function AddContentDialog({
 }: {
   client: PlatformClient;
   homebrew: HomebrewItem[];
+  /** The core rules' gear and feats, by key. */
+  officialEntries?: Map<string, OfficialEntry>;
   sectionTitle: string;
   /** Member keys already in this section. */
   inSection: Set<string>;
@@ -87,8 +91,16 @@ export function AddContentDialog({
       member: fromHomebrew(h),
       detail: `${HOMEBREW_KIND_LABEL[h.kind] ?? h.kind}${h.visibility === "official" ? " · official" : h.owned ? (h.visibility === "private" ? " · private" : "") : h.author ? ` · by ${h.author}` : ""}`,
     }));
-    return [...fromNpcs, ...homebrewChoices].sort((a, b) => a.name.localeCompare(b.name));
-  }, [npcs, homebrew]);
+    const officialChoices = [...(officialEntries?.values() ?? [])].map<Choice>((e) => ({
+      type: "official",
+      id: e.key,
+      name: e.name,
+      filter: MAIN_KINDS.has(e.kind) ? (e.kind as Filter) : "other",
+      member: fromOfficial(e.key, officialEntries!),
+      detail: `${HOMEBREW_KIND_LABEL[e.kind] ?? e.kind} · core rules`,
+    }));
+    return [...fromNpcs, ...homebrewChoices, ...officialChoices].sort((a, b) => a.name.localeCompare(b.name));
+  }, [npcs, homebrew, officialEntries]);
 
   const q = query.trim().toLowerCase();
   const shown = choices.filter((c) => (filter === "all" || c.filter === filter) && (!q || c.name.toLowerCase().includes(q) || c.detail.toLowerCase().includes(q)));
@@ -111,7 +123,7 @@ export function AddContentDialog({
         ))}
       </div>
       <div className="add-content-filters">
-        <input type="search" value={query} placeholder="Find NPCs and homebrew…" aria-label="Find NPCs and homebrew" data-autofocus onChange={(e) => setQuery(e.target.value)} />
+        <input type="search" value={query} placeholder="Find NPCs, homebrew and rules entries…" aria-label="Find NPCs, homebrew and rules entries" data-autofocus onChange={(e) => setQuery(e.target.value)} />
         <div className="inline wrap catalog-source-chips" role="group" aria-label="Show">
           {FILTERS.map((f) => (
             <button key={f.id} type="button" className={`ghost${filter === f.id ? " active" : ""}`} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>{f.label}</button>

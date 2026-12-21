@@ -19,9 +19,11 @@ import { Menu } from "../../ui/Menu";
 import { PrintDoc } from "./PrintDoc";
 import { loadModuleFontFiles } from "./printFonts";
 import { Unavailable } from "../../ui/Unavailable";
+import { useOfficialEntries } from "../../catalog/officialEntries";
 
 /** What to print: your own module as saved, or someone else's as you see it (getCommunityList). */
-export type PrintSource = { name: string; author?: string | null; version?: string | null; module: ModuleDetails };
+/** official: the list's official rules entries' keys. */
+export type PrintSource = { name: string; author?: string | null; version?: string | null; module: ModuleDetails; official?: string[] };
 
 const slug = (s: string) => fileSlug(s, "module");
 
@@ -68,7 +70,7 @@ export function ModulePrint({ app, listId, own }: { app: BuilderApp; listId: str
       if (!r.ok) return setMissing(r.status);
       if (!r.data.list.module) return setMissing(404);
       const list = r.data.list;
-      setSource({ name: list.name, author: list.author, version: list.version?.label ?? null, module: list.module! });
+      setSource({ name: list.name, author: list.author, version: list.version?.label ?? null, module: list.module!, official: list.official });
     });
     return () => {
       active = false;
@@ -92,13 +94,23 @@ export function ModulePrint({ app, listId, own }: { app: BuilderApp; listId: str
     };
   }, [client, listId, gear]);
 
+  // The core rules' entries it holds, from the rules data (no request).
+  const officialEntries = useOfficialEntries(app);
+  const official = useMemo(
+    () => new Map((source?.official ?? []).flatMap((key) => {
+      const e = officialEntries.get(key);
+      return e ? [[key, { kind: e.kind, name: e.name, entry: e.entry, description: e.text }] as const] : [];
+    })),
+    [source?.official, officialEntries]
+  );
+
   const style = useMemo(
     () => (styleChoice >= 0 ? MODULE_HOUSE_STYLES[styleChoice] : source?.module.style ? cleanModuleStyle(source.module.style) : DEFAULT_MODULE_STYLE),
     [styleChoice, source?.module.style]
   );
   const doc = useMemo(
-    () => (source && npcs && homebrew ? moduleDocument({ title: source.name, author: source.author, version: source.version, module: source.module, npcs, homebrew, notice: style.page.notice }) : null),
-    [source, npcs, homebrew, style.page.notice]
+    () => (source && npcs && homebrew ? moduleDocument({ title: source.name, author: source.author, version: source.version, module: source.module, npcs, homebrew, official, notice: style.page.notice }) : null),
+    [source, npcs, homebrew, official, style.page.notice]
   );
 
   // Pictures and font files: links fetched once each.

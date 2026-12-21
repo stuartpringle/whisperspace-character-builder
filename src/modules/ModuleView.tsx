@@ -7,6 +7,7 @@ import { Section } from "../ui/Section";
 import { Modal } from "../ui/Modal";
 import { readCsrfCookie } from "../platform/characterApi";
 import { memberKey, moduleFacts, useModuleMembers } from "./moduleMembers";
+import { useOfficialEntries } from "../catalog/officialEntries";
 import { SectionLeadsView, StoryView, WaysIn } from "./ModuleStory";
 import { SectionBlocksView } from "./SectionBlocks";
 import { SectionOnMaps } from "./MapKey";
@@ -26,7 +27,8 @@ export function ModuleView({ app, listId, onChanged, preview = false }: { app: B
   const [list, setList] = useState<CommunityNpcList | null>(null);
   const [missing, setMissing] = useState<number | null>(null); // the failed load's status
   const [versions, setVersions] = useState<ModuleVersion[]>([]);
-  const { members, reload: reloadMembers } = useModuleMembers(client, listId);
+  const officialEntries = useOfficialEntries(app);
+  const { members, reload: reloadMembers } = useModuleMembers(client, listId, list?.official, officialEntries);
   const [changes, setChanges] = useState<ModuleChanges | null>(null);
   const [busy, setBusy] = useState(false);
   const [running, setRunning] = useState(false);

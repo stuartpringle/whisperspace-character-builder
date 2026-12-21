@@ -30,6 +30,8 @@ import { useFlash } from "../ui/useFlash";
 import { MoveButtons, moveItem } from "../ui/MoveButtons";
 import { GuidelinesNote } from "../ui/guidelines";
 import { useChangedSince, useGuardedClose } from "../ui/useGuardedClose";
+import { addListMember, removeListMember } from "../bestiary/NpcLists";
+import { useOfficialEntries } from "../catalog/officialEntries";
 
 const newSection = (n: number): ModuleSection => ({ id: newModuleId(), title: `Section ${n}`, blocks: [{ id: newModuleId(), type: "text", text: "" }] });
 const numberOrUndefined = (v: string) => (v.trim() === "" ? undefined : Math.max(1, Math.round(Number(v)) || 1));
@@ -49,7 +51,8 @@ const MODULE_TABS = ["write", "files", "look", "details"] as const;
 
 export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: NpcList; onChanged: () => Promise<void> | void }) {
   const { platformClient: client, navigate, homebrew } = app;
-  const { members, loading, reload: reloadMembers } = useModuleMembers(client, list.id);
+  const officialEntries = useOfficialEntries(app);
+  const { members, loading, reload: reloadMembers } = useModuleMembers(client, list.id, list.official, officialEntries);
   const { editorSetup } = useCatalogData(app, homebrew.items);
 
   // ---- the draft: module details and sections, name, and what's in it (saved with the save bar) ----
@@ -107,8 +110,8 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
     const npcIds = (ms: ModuleMember[]) => ms.filter((m) => m.type === "npc").map((m) => m.id);
     const results = await Promise.all([
       ...(npcIds(toAdd).length || npcIds(toRemove).length ? [client.changeNpcListMembers(list.id, { add: npcIds(toAdd), remove: npcIds(toRemove) }, csrf)] : []),
-      ...toAdd.filter((m) => m.type === "homebrew").map((m) => client.addHomebrewToList(list.id, m.id, csrf)),
-      ...toRemove.filter((m) => m.type === "homebrew").map((m) => client.removeHomebrewFromList(list.id, m.id, csrf)),
+      ...toAdd.filter((m) => m.type !== "npc").map((m) => addListMember(client, list.id, { kind: m.type, id: m.id }, csrf)),
+      ...toRemove.filter((m) => m.type !== "npc").map((m) => removeListMember(client, list.id, { kind: m.type, id: m.id }, csrf)),
     ]);
     const failedChange = results.find((r) => !r.ok);
     let problem = failedChange && !failedChange.ok ? `Couldn't change what's in the module.${failedChange.message ? ` ${failedChange.message}` : ""}` : null;
@@ -122,13 +125,13 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
       const result = await client.updateNpcList(list.id, { name: name.trim() }, csrf);
       if (!result.ok) problem = result.message ? `Couldn't rename it: ${result.message}` : "Couldn't rename it.";
     }
-    await reloadMembers();
+    // The list (its official entries) and its NPCs and homebrew, before the pending changes clear.
+    await Promise.all([reloadMembers(), onChanged()]);
     setPendingAdd([]);
     setPendingRemove(new Set());
     setSaving(false);
     setSaveError(problem);
     void refreshChanges();
-    await onChanged();
     return !problem;
   };
   useEffect(() => setName((n) => (n.trim() === list.name ? list.name : n)), [list.name]);
@@ -644,6 +647,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
         <AddContentDialog
           client={client}
           homebrew={homebrew.items}
+          officialEntries={officialEntries}
           sectionTitle={draft.sections[adding].title}
           inSection={new Set(sectionMembers(draft.sections[adding]).map(memberKey))}
           sectionOf={sectionOf}

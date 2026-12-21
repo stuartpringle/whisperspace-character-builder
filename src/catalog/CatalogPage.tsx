@@ -5,6 +5,7 @@ import { PageShell } from "../app/chrome/PageShell";
 import type { BuilderApp } from "../app/useBuilderApp";
 import { csrfToken } from "../bestiary/client";
 import { withMyVersions } from "@whisperspace/sdk";
+import { officialRowKey } from "./officialEntries";
 import { homebrewLabel, homebrewCatalogId, homebrewIdFromCatalogId, type HomebrewItem } from "../model/homebrew";
 import { findKeywordText, type KeywordTable } from "../model/keywords";
 import { confirmDialog, alertDialog } from "../ui/dialogs";
@@ -355,6 +356,12 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
   const addToList = (item: HomebrewItem) => (
     <button type="button" className="ghost" onClick={() => requireLogin() && setListPicker({ kind: "homebrew", id: item.id, name: item.name })}>Add to list…</button>
   );
+  // And official rules entries, by key: a module's shop can list the core rulebook's rifles.
+  const addOfficialToList = (row: CatalogRow) => {
+    const key = officialRowKey(row);
+    if (!key) return null;
+    return <button type="button" className="ghost" onClick={() => requireLogin() && setListPicker({ kind: "official", id: key, name: row.name })}>Add to list…</button>;
+  };
 
   // Gear and feats go straight onto one of your saved characters.
   const [adding, setAdding] = useState<{ row: CatalogRow; addition: NonNullable<ReturnType<typeof sheetAddition>> } | null>(null);
@@ -417,6 +424,7 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
     return (
       <>
         <a href={kind.rulesLink(row.name)} target="_blank" rel="noreferrer">In the rules ↗</a>
+        {addOfficialToList(row)}
         {vary}
       </>
     );

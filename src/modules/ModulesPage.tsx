@@ -64,7 +64,7 @@ export function ModulesPage({ app }: { app: BuilderApp }) {
   const ownList = id ? own.find((l) => l.id === id) : undefined;
   if (id && print) {
     if (user && !loaded) return <p className="muted page-loading">Loading…</p>;
-    return <ModulePrint app={app} listId={id} own={ownList?.module ? { name: ownList.name, author: user?.displayName ?? null, module: ownList.module } : undefined} />;
+    return <ModulePrint app={app} listId={id} own={ownList?.module ? { name: ownList.name, author: user?.displayName ?? null, module: ownList.module, official: ownList.official } : undefined} />;
   }
   if (id && preview) return <PageShell app={app}><ModuleView app={app} listId={id} onChanged={load} preview /></PageShell>;
   if (id && loadError && !ownList) return <PageShell app={app}>{loadFailed}</PageShell>;

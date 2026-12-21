@@ -15,10 +15,11 @@ type ListFields = { name: string; description: string | null };
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-/** "3 NPCs · 2 homebrew" (NPCs left out of a homebrew-only list, homebrew when there is some). */
-export function listContentsText(list: { count: number; homebrewCount?: number }): string {
+/** "3 NPCs · 2 homebrew · 4 rules entries" (NPCs left out of a list without any, the others when there are some). */
+export function listContentsText(list: { count: number; homebrewCount?: number; official?: string[] }): string {
   const homebrew = list.homebrewCount ? `${list.homebrewCount} homebrew` : null;
-  return [list.count || !homebrew ? plural(list.count, "NPC") : null, homebrew].filter(Boolean).join(" · ");
+  const official = list.official?.length ? plural(list.official.length, "rules entry").replace(/entrys$/, "entries") : null;
+  return [list.count || (!homebrew && !official) ? plural(list.count, "NPC") : null, homebrew, official].filter(Boolean).join(" · ");
 }
 
 /**
@@ -26,14 +27,33 @@ export function listContentsText(list: { count: number; homebrewCount?: number }
  * your lists and modules that hold it, or "" when none do (or they can't be checked).
  */
 export async function inListsText(client: PlatformClient, target: Pick<ListTarget, "kind" | "id">): Promise<string> {
-  const result = await client.listNpcLists(target.kind === "npc" ? target.id : { homebrew: target.id });
+  const result = await listMembership(client, target).lists();
   if (!result.ok) return "";
   const names = result.data.items.filter((l) => l.contains).map((l) => (l.module ? `${l.name} (module)` : l.name));
   return names.length ? ` It's also taken out of: ${names.join(", ")}.` : "";
 }
 
-/** What a list picker adds: an NPC or a homebrew entry (gear or feat). */
-export type ListTarget = { kind: "npc" | "homebrew"; id: string; name: string };
+/** What a list picker adds: an NPC, a homebrew entry (gear or feat), or an official rules entry (id: its key, officialKey). */
+export type ListTarget = { kind: "npc" | "homebrew" | "official"; id: string; name: string };
+
+type MemberRef = Pick<ListTarget, "kind" | "id">;
+
+/** Adds an NPC, homebrew entry or official entry to one of your lists. */
+export const addListMember = (client: PlatformClient, listId: string, { kind, id }: MemberRef, csrf = csrfToken()) =>
+  kind === "npc" ? client.addNpcToList(listId, id, csrf) : kind === "homebrew" ? client.addHomebrewToList(listId, id, csrf) : client.addOfficialToList(listId, id, csrf);
+/** Takes it out again. */
+export const removeListMember = (client: PlatformClient, listId: string, { kind, id }: MemberRef, csrf = csrfToken()) =>
+  kind === "npc" ? client.removeNpcFromList(listId, id, csrf) : kind === "homebrew" ? client.removeHomebrewFromList(listId, id, csrf) : client.removeOfficialFromList(listId, id, csrf);
+
+/** Your lists (each saying whether it holds the target), and adding it to or taking it out of one. */
+export function listMembership(client: PlatformClient, target: MemberRef) {
+  const { kind, id } = target;
+  return {
+    lists: () => client.listNpcLists(kind === "npc" ? id : kind === "homebrew" ? { homebrew: id } : { official: id }),
+    add: (listId: string) => addListMember(client, listId, target),
+    remove: (listId: string) => removeListMember(client, listId, target),
+  };
+}
 
 /** New list / Rename: name and an optional description. Resolves with an error message or "". */
 export function ListFormDialog({
@@ -99,14 +119,15 @@ export function ListPickerDialog({
 }) {
   const { id } = target;
   const isNpc = target.kind === "npc";
-  const add = (listId: string) => (isNpc ? client.addNpcToList(listId, id, csrfToken()) : client.addHomebrewToList(listId, id, csrfToken()));
+  const membership = listMembership(client, target);
+  const add = membership.add;
   const [lists, setLists] = useState<NpcList[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
   const [error, setError] = useState("");
 
   const load = async () => {
-    const result = await client.listNpcLists(isNpc ? id : { homebrew: id });
+    const result = await membership.lists();
     if (result.ok) setLists(result.data.items);
     else setError(describeNpcError(result));
   };
@@ -118,11 +139,7 @@ export function ListPickerDialog({
   const toggle = async (list: NpcList) => {
     setBusy(list.id);
     setError("");
-    const result = list.contains
-      ? isNpc
-        ? await client.removeNpcFromList(list.id, id, csrfToken())
-        : await client.removeHomebrewFromList(list.id, id, csrfToken())
-      : await add(list.id);
+    const result = list.contains ? await membership.remove(list.id) : await add(list.id);
     setBusy(null);
     if (!result.ok) return setError(describeNpcError(result));
     setLists((prev) => prev?.map((l) => (l.id === list.id ? { ...result.data.list, contains: !list.contains } : l)) ?? null);
