@@ -160,3 +160,14 @@ function ReportDialog({ request: r }: { request: Request }) {
     </Modal>
   );
 }
+
+/**
+ * Report (or, for admins, Hide) menu items for someone else's shared entry; none when target is
+ * null. Signing in first when needed.
+ */
+export function moderationItems(target: ReportTarget | null, user: { isAdmin?: boolean } | null | undefined, onHidden: () => void, onRequestLogin: () => void) {
+  if (!target) return [];
+  return user?.isAdmin
+    ? [{ label: "Hide from community", hint: "Moderator", danger: true, onSelect: () => void hideEntry(target).then((hidden) => hidden && onHidden()) }]
+    : [{ label: "Report…", hint: "Tell the moderators", onSelect: () => void reportEntry(target, user ? undefined : onRequestLogin) }];
+}

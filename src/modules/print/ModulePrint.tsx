@@ -48,8 +48,10 @@ export function ModulePrint({ app, listId, own }: { app: BuilderApp; listId: str
   const [images, setImages] = useState<Map<string, string>>(new Map());
   const [styleChoice, setStyleChoice] = useState<number>(-1);
   const [fontsReady, setFontsReady] = useState(false);
-  const [making, setMaking] = useState<"pdf" | null>(null);
+  const [making, setMaking] = useState<"pdf" | "markdown" | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  /** Parts that failed to load and would be left out of an export: NPCs, other content, pictures. */
+  const [gaps, setGaps] = useState<{ npcs: number; content: boolean; pictures: number }>({ npcs: 0, content: false, pictures: 0 });
   useDocumentTitle(source ? `${source.name} (print)` : "Print");
   // The page prints as the document alone: no site header, footer or background (print.css).
   useEffect(() => {
@@ -80,6 +82,8 @@ export function ModulePrint({ app, listId, own }: { app: BuilderApp; listId: str
       const [npcList, hb] = await Promise.all([client.listNpcs("default", { list: listId }), client.listHomebrew({ list: listId })]);
       const records = npcList.ok ? await inBatches(npcList.data.items, 6, async (n) => [n.id, await client.getNpc(n.id, { list: listId })] as const) : [];
       if (!active) return;
+      const npcsMissing = records.filter(([, r]) => !r.ok).length;
+      setGaps((g) => ({ ...g, npcs: npcsMissing, content: !npcList.ok || !hb.ok }));
       setNpcs(new Map(records.flatMap(([id, r]) => (r.ok ? [[id, { record: r.data.record, statBlock: npcToStatBlockText(r.data.record, gear) }] as const] : []))));
       setHomebrew(new Map(hb.ok ? hb.data.items.map((h) => [h.id, { kind: h.kind, name: h.name, entry: h.entry as Record<string, unknown>, description: h.description }] as const) : []));
     })();
@@ -103,7 +107,9 @@ export function ModulePrint({ app, listId, own }: { app: BuilderApp; listId: str
     let active = true;
     const ids = [...new Set(doc.blocks.flatMap((b) => (b.kind === "image" ? [b.fileId] : [])))];
     void inBatches(ids, 6, async (id) => [id, await client.getModuleFileLink(listId, id)] as const).then((links) => {
-      if (active) setImages(new Map(links.flatMap(([id, r]) => (r.ok ? [[id, r.data.url] as const] : []))));
+      if (!active) return;
+      setImages(new Map(links.flatMap(([id, r]) => (r.ok ? [[id, r.data.url] as const] : []))));
+      setGaps((g) => ({ ...g, pictures: links.filter(([, r]) => !r.ok).length }));
     });
     return () => {
       active = false;
@@ -129,13 +135,43 @@ export function ModulePrint({ app, listId, own }: { app: BuilderApp; listId: str
     );
   }
   const files = source?.module.files ?? [];
-  const markdown = () => {
-    if (!doc || !source) return;
-    const fileName = (id: string) => {
+  /** Markdown alone, or (with pictures) a .zip of the Markdown and its pictures. */
+  const markdown = async () => {
+    if (!doc || !source || making) return;
+    const pictureIds = [...new Set(doc.blocks.flatMap((b) => (b.kind === "image" ? [b.fileId] : [])))];
+    const names = new Map<string, string>();
+    const used = new Set<string>();
+    for (const id of pictureIds) {
       const f = files.find((x) => x.id === id);
-      return f ? encodeURI(`${slug(f.title || f.name.replace(/\.[^.]+$/, ""))}.${MODULE_FILE_TYPES[f.mime]?.ext ?? "png"}`) : id;
-    };
-    downloadText(`${slug(source.name)}.md`, moduleDocumentToMarkdown(doc, fileName), "text/markdown;charset=utf-8");
+      const base = f ? slug(f.title || f.name.replace(/\.[^.]+$/, "")) || "picture" : id;
+      const ext = f ? MODULE_FILE_TYPES[f.mime]?.ext ?? "png" : "png";
+      let name = `${base}.${ext}`;
+      for (let n = 2; used.has(name); n++) name = `${base}-${n}.${ext}`;
+      used.add(name);
+      names.set(id, name);
+    }
+    const text = moduleDocumentToMarkdown(doc, (id) => encodeURI(names.get(id) ?? id));
+    if (!pictureIds.length) return downloadText(`${slug(source.name)}.md`, text, "text/markdown;charset=utf-8");
+    setMaking("markdown");
+    setProblem(null);
+    try {
+      const pictures = await inBatches(pictureIds, 4, async (id) => {
+        const url = images.get(id) ?? (await client.getModuleFileLink(listId, id).then((r) => (r.ok ? r.data.url : null)));
+        if (!url) return null;
+        // Signed links: no cookies needed (and the file server allows any origin without them).
+        const res = await fetch(url).catch(() => null);
+        return res?.ok ? { name: names.get(id)!, data: new Uint8Array(await res.arrayBuffer()) } : null;
+      });
+      const { makeZip } = await import("../../export/zip");
+      const got = pictures.filter((p): p is NonNullable<typeof p> => p !== null);
+      const zip = makeZip([{ name: `${slug(source.name)}.md`, data: new TextEncoder().encode(text) }, ...got]);
+      downloadBlob(new Blob([zip as BlobPart], { type: "application/zip" }), `${slug(source.name)}.zip`);
+      if (got.length < pictureIds.length) setProblem(`${pictureIds.length - got.length} of the pictures couldn't be downloaded and are missing from the zip.`);
+    } catch (err) {
+      setProblem(`Couldn't make the zip: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setMaking(null);
+    }
   };
   const pdf = async () => {
     if (!doc || !source || making) return;
@@ -166,12 +202,12 @@ export function ModulePrint({ app, listId, own }: { app: BuilderApp; listId: str
     <div className="module-print-page">
       <div className="module-print-toolbar" role="toolbar" aria-label="Print">
         <Menu
-          label={making === "pdf" ? "Making the PDF…" : "Export ▾"}
+          label={making === "pdf" ? "Making the PDF…" : making === "markdown" ? "Making the zip…" : "Export ▾"}
           buttonClassName=""
           disabled={!doc || !!making}
           items={[
             { label: "PDF", hint: "Laid out in this style, fonts and pictures included", onSelect: () => void pdf() },
-            { label: "Markdown", hint: "Text, tables and the flowchart (Mermaid), for editing elsewhere", onSelect: markdown },
+            { label: "Markdown", hint: "Text, tables and the flowchart (Mermaid), for editing elsewhere; with pictures, a .zip that includes them", onSelect: () => void markdown() },
             { label: "Print…", hint: "This page, through the browser's print dialog", disabled: !fontsReady, onSelect: () => window.print() },
           ]}
         />
@@ -185,6 +221,13 @@ export function ModulePrint({ app, listId, own }: { app: BuilderApp; listId: str
         <span className={problem ? "error" : "muted"} role={problem ? "alert" : undefined}>{problem ?? (!doc ? "Loading the module…" : !fontsReady ? "Loading fonts…" : "The preview below is what the PDF holds.")}</span>
         <a href={back} className="link-button" style={{ marginLeft: "auto", color: "inherit" }} onClick={(e) => { e.preventDefault(); void navigate(back); }}>Back to the module</a>
       </div>
+      {gaps.npcs || gaps.content || gaps.pictures ? (
+        <p className="notice module-print-gaps" role="alert">
+          Some of the module couldn't be loaded, so an export now would leave it out:{" "}
+          {[gaps.content ? "some of its NPCs and content" : null, gaps.npcs ? `${gaps.npcs} NPC${gaps.npcs === 1 ? "" : "s"}` : null, gaps.pictures ? `${gaps.pictures} picture${gaps.pictures === 1 ? "" : "s"}` : null].filter(Boolean).join(", ")}.{" "}
+          <button type="button" className="link-button" onClick={() => window.location.reload()}>Reload to try again</button>
+        </p>
+      ) : null}
       <div className="print-sheet" style={{ ["--ms-margin" as string]: `${style.page.margin}mm` }}>
         {doc ? <PrintDoc doc={doc} style={style} imageUrl={(id) => images.get(id)} /> : <p className="muted">Loading…</p>}
       </div>

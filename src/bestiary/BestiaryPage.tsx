@@ -3,7 +3,7 @@ import { deleteNpcListConfirmed, shareNpcList } from "./shareList";
 import { addToModuleSection } from "../modules/moduleMembers";
 import { clearLeaveGuard, confirmLeave } from "../ui/leaveGuard";
 import { alertDialog, confirmDialog } from "../ui/dialogs";
-import { hiddenNote, hideEntry, reportEntry, type ReportTarget } from "../ui/reportDialog";
+import { hiddenNote, moderationItems } from "../ui/reportDialog";
 import { useDocumentTitle } from "../ui/useDocumentTitle";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CommunityNpcList, NpcList } from "@whisperspace/sdk/platform-client";
@@ -54,6 +54,7 @@ type Props = {
 };
 
 import { BESTIARY_PATH, MODULES_PATH } from "../app/paths";
+import { copyLink } from "../ui/copyLink";
 
 export { BESTIARY_PATH };
 
@@ -216,12 +217,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
     void refreshLists();
   };
   const copyListLink = async (id: string) => {
-    try {
-      await navigator.clipboard.writeText(listLink(id));
-      setListNote("Link copied.");
-    } catch {
-      await alertDialog({ title: "Link to this list", message: listLink(id) });
-    }
+    if (await copyLink(listLink(id), "Link to this list")) setListNote("Link copied.");
   };
   const followOther = async (list: CommunityNpcList) => {
     if (!user) return onRequestLogin();
@@ -1077,14 +1073,6 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-
-/** Report (or, for admins, Hide) menu items for someone else's shared NPC or list; none when target is null. */
-function moderationItems(target: ReportTarget | null, user: BestiaryUser, onHidden: () => void, onRequestLogin: () => void) {
-  if (!target) return [];
-  return user?.isAdmin
-    ? [{ label: "Hide from community", hint: "Moderator", danger: true, onSelect: () => void hideEntry(target).then((hidden) => hidden && onHidden()) }]
-    : [{ label: "Report…", hint: "Tell the moderators", onSelect: () => void reportEntry(target, user ? undefined : onRequestLogin) }];
-}
 
 /** The few labels worth a glance: who it belongs to (when not simply yours and private), and flags. */
 function CardChips({ item, familySize }: { item: NpcSummary; familySize: number }) {

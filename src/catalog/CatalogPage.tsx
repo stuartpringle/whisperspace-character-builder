@@ -20,6 +20,7 @@ import { describeHomebrewError } from "./homebrewForm";
 import { catalogToCsv, csvToHomebrew } from "./catalogCsv";
 import { csvFilename, downloadText } from "../model/csv";
 import { plainClick } from "../ui/AppLink";
+import { copyLink } from "../ui/copyLink";
 
 // A catalog page (Gear, Feats): official entries from the rules data plus homebrew (your own and
 // what the community shares, from the character API's /homebrew). Anyone can browse; signed-in
@@ -671,14 +672,7 @@ function GearDetail({
   actions: ReactNode;
 }) {
   const [copied, setCopied] = useState(false);
-  const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(window.location.href);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
-  };
+  const copyEntryLink = async () => setCopied(await copyLink(window.location.href, "Link to this entry"));
   const effects = Array.isArray(row.entry.gameplayEffects) ? (row.entry.gameplayEffects as string[]) : [];
   const official = !row.homebrew || row.homebrew.visibility === "official";
   return (
@@ -728,7 +722,14 @@ function GearDetail({
         <span className="tag-chip" title={official ? "Part of the game" : "Made by a player"}>{official ? "Official" : homebrewLabel(row.homebrew)}</span>
         {item?.uses ? <span className="muted" title="Others who copied it or put it in a list">Used by {item.uses}</span> : null}
         {actions}
-        <button type="button" className="link-button" onClick={() => void copyLink()}>{copied ? "Link copied" : "Copy link"}</button>
+        <button
+          type="button"
+          className="link-button"
+          title={row.homebrew && row.homebrew.visibility === "private" ? "Private: only you can open it" : undefined}
+          onClick={() => void copyEntryLink()}
+        >
+          {copied ? (row.homebrew?.visibility === "private" ? "Link copied (private: only you can open it)" : "Link copied") : "Copy link"}
+        </button>
       </div>
     </div>
   );

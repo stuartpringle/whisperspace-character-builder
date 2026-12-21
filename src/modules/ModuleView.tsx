@@ -11,12 +11,17 @@ import { SectionLeadsView, StoryView, WaysIn } from "./ModuleStory";
 import { SectionBlocksView } from "./SectionBlocks";
 import { SectionOnMaps } from "./MapKey";
 import { ModuleFilesView, useOpenModuleFile } from "./ModuleFiles";
-import { hiddenNote, hideEntry, reportEntry } from "../ui/reportDialog";
+import { hiddenNote, moderationItems } from "../ui/reportDialog";
+import { Menu } from "../ui/Menu";
+import { copyLink } from "../ui/copyLink";
+import { AppLink } from "../ui/AppLink";
+import { RunInCampaignDialog } from "./RunInCampaign";
 import { Unavailable } from "../ui/Unavailable";
 import { alertDialog } from "../ui/dialogs";
+import { useFlash } from "../ui/useFlash";
 
 /** Someone else's module: what's in it, following it, and which version you're on. */
-export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId: string; onChanged: () => Promise<void> | void }) {
+export function ModuleView({ app, listId, onChanged, preview = false }: { app: BuilderApp; listId: string; onChanged: () => Promise<void> | void; preview?: boolean }) {
   const { platformClient: client, user, homebrew, setAuthDialogOpen, navigate } = app;
   const [list, setList] = useState<CommunityNpcList | null>(null);
   const [missing, setMissing] = useState<number | null>(null); // the failed load's status
@@ -24,6 +29,8 @@ export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId
   const { members, reload: reloadMembers } = useModuleMembers(client, listId);
   const [changes, setChanges] = useState<ModuleChanges | null>(null);
   const [busy, setBusy] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [copied, flashCopied] = useFlash();
   /** Your own NPCs copied from somewhere (sourceNpcId): "my version" of this module's NPCs. */
   const [myNpcCopies, setMyNpcCopies] = useState<Array<{ name: string; sourceId: string }>>([]);
   useEffect(() => {
@@ -87,20 +94,33 @@ export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId
         subtitle={[list.author ? `By ${list.author}` : null, module ? moduleFacts(module) : null, list.version ? `Version ${list.version.label}` : null, `${list.followers} following`].filter(Boolean).join(" · ")}
         actions={
           <>
+            {copied ? <span className="muted" role="status">Link copied</span> : null}
             {module ? <a className="button ghost" href={`${MODULES_PATH}/${encodeURIComponent(listId)}/print`} target="_blank" rel="noopener">Export (PDF, Markdown)</a> : null}
-            {list.following ? (
+            {preview ? null : list.following ? (
               <button type="button" className="ghost" onClick={() => void unfollow()}>Unfollow</button>
             ) : list.visibility === "public" ? (
               <button type="button" disabled={busy} onClick={() => void follow()}>Follow</button>
             ) : null}
-            {list.hidden ? null : user?.isAdmin ? (
-              <button type="button" className="ghost danger" onClick={() => void hideEntry(reportTarget).then((hidden) => hidden && void load())}>Hide from community</button>
-            ) : (
-              <button type="button" className="link-button" onClick={() => void reportEntry(reportTarget, user ? undefined : () => setAuthDialogOpen(true))}>Report</button>
-            )}
+            <Menu
+              label="⋯"
+              ariaLabel={`More for ${list.name}`}
+              buttonClassName="ghost icon-button"
+              align="end"
+              items={[
+                { label: "Copy link", hint: list.visibility === "public" ? undefined : "Private: only you can open it", onSelect: () => void copyLink(`${window.location.origin}${MODULES_PATH}/${encodeURIComponent(listId)}`, "Link to this module").then((ok) => ok && flashCopied()) },
+                module && { label: "Run in a campaign…", hint: "Track the sections played and clues found", onSelect: () => (user ? setRunning(true) : setAuthDialogOpen(true)) },
+                ...(preview ? [] : moderationItems(list.hidden ? null : reportTarget, user, () => void load(), () => setAuthDialogOpen(true))),
+              ]}
+            />
           </>
         }
       />
+      {preview ? (
+        <p className="notice">
+          This is how followers see your module.{" "}
+          <AppLink href={`${MODULES_PATH}/${encodeURIComponent(listId)}`} navigate={navigate}>Back to editing</AppLink>
+        </p>
+      ) : null}
       {behind ? (
         <p className="notice module-update">
           Version {list.latestVersion!.label} is out (you're on {list.version!.label}).{" "}
@@ -110,7 +130,7 @@ export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId
       {module?.cover ? <img className="module-cover" src={module.cover} alt="" /> : null}
       {list.hidden ? <p className="npc-error" role="note">{hiddenNote(list.owned)}</p> : null}
       {module?.blurb ? <p className="module-blurb">{module.blurb}</p> : list.description ? <p className="module-blurb">{list.description}</p> : null}
-      {!list.following && list.visibility === "public" ? <p className="muted">Open anything below to look it over. Follow it to use its NPCs, encounters, handouts and loot in the builder and in Owlbear. You stay on the version you follow until you choose to update.</p> : null}
+      {!preview && !list.following && list.visibility === "public" ? <p className="muted">Open anything below to look it over. Follow it to use its NPCs, encounters, handouts and loot in the builder and in Owlbear. You stay on the version you follow until you choose to update.</p> : null}
 
       {module ? (
         <StoryView
@@ -175,6 +195,7 @@ export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId
           onClose={() => setChanges(null)}
         />
       ) : null}
+      {running ? <RunInCampaignDialog app={app} listId={listId} name={list.name} onClose={() => setRunning(false)} /> : null}
     </>
   );
 }

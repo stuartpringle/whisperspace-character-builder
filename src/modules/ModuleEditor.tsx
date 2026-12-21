@@ -23,6 +23,10 @@ import { FlowWarnings, TemplateLeftovers, SectionLeadsEditor, StoryEditor, Tools
 import { SectionBlocksEditor } from "./SectionBlocks";
 import { ModuleFilesEditor, useOpenModuleFile } from "./ModuleFiles";
 import { PdfImporter, type PdfImportActions } from "./PdfImporter";
+import { RunInCampaignDialog } from "./RunInCampaign";
+import { Menu } from "../ui/Menu";
+import { copyLink } from "../ui/copyLink";
+import { useFlash } from "../ui/useFlash";
 
 const newSection = (n: number): ModuleSection => ({ id: newModuleId(), title: `Section ${n}`, blocks: [{ id: newModuleId(), type: "text", text: "" }] });
 const numberOrUndefined = (v: string) => (v.trim() === "" ? undefined : Math.max(1, Math.round(Number(v)) || 1));
@@ -48,6 +52,8 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
   // ---- the draft: module details and sections, name, and what's in it (saved with the save bar) ----
   const [savedModule, setSavedModule] = useState<ModuleDetails>(() => list.module ?? { sections: [] });
   const [draft, setDraft] = useState<ModuleDetails>(savedModule);
+  const [copied, flashCopied] = useFlash();
+  const [running, setRunning] = useState(false);
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const [name, setName] = useState(list.name);
@@ -408,7 +414,19 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
         }
         actions={
           <>
+            {copied ? <span className="muted" role="status">Link copied</span> : null}
             <a className="button ghost" href={`${MODULES_PATH}/${encodeURIComponent(list.id)}/print`} target="_blank" rel="noopener" title={dirty ? "Exports the module as saved" : undefined}>Export (PDF, Markdown)</a>
+            <Menu
+              label="⋯"
+              ariaLabel={`More for ${list.name}`}
+              buttonClassName="ghost icon-button"
+              align="end"
+              items={[
+                { label: "Copy link", hint: list.visibility === "public" ? "Anyone can open it" : "Private: only you can open it", onSelect: () => void copyLink(`${window.location.origin}${MODULES_PATH}/${encodeURIComponent(list.id)}`, "Link to this module").then((ok) => ok && flashCopied()) },
+                { label: "Preview as followers see it", hint: dirty ? "Shows what's saved" : undefined, onSelect: () => void navigate(`${MODULES_PATH}/${encodeURIComponent(list.id)}/preview`) },
+                { label: "Run in a campaign…", hint: "Track the sections played and clues found", onSelect: () => setRunning(true) },
+              ]}
+            />
             <button type="button" className={changes?.any || !latest ? "primary" : "ghost"} onClick={openPublish}>Publish v{nextNumber}…</button>
           </>
         }
@@ -586,7 +604,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
                 <li key={v.id}>
                   <strong>{v.label}</strong> <small className="muted">{new Date(v.createdAt).toLocaleDateString()}</small>{" "}
                   <button type="button" className="ghost small" onClick={() => setEditingVersion(v)}>Edit…</button>{" "}
-                  {versions.length > 1 ? <button type="button" className="ghost small danger" onClick={() => void withdraw(v)}>Withdraw…</button> : null}
+                  {versions.length > 1 ? <button type="button" className="ghost small danger" onClick={() => void withdraw(v)}>Withdraw…</button> : <small className="muted">The only version can't be withdrawn: publish a newer one first, or make the module private.</small>}
                   {v.changelog ? <p>{v.changelog}</p> : null}
                 </li>
               ))}
@@ -601,6 +619,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
         </Section>
       </div>
 
+      {running ? <RunInCampaignDialog app={app} listId={list.id} name={list.name} onClose={() => setRunning(false)} /> : null}
       {editingVersion ? (
         <VersionDialog
           version={editingVersion}

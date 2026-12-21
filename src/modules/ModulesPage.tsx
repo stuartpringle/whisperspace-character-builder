@@ -25,15 +25,19 @@ const routeId = () => {
 };
 /** /modules/:id/print */
 const routePrint = () => window.location.pathname.split("/")[3] === "print";
+/** /modules/:id/preview: your own module as its followers see it. */
+const routePreview = () => window.location.pathname.split("/")[3] === "preview";
 
 export function ModulesPage({ app }: { app: BuilderApp }) {
   const { platformClient: client, user, navigate } = app;
   const [id, setId] = useState<string | null>(routeId);
   const [print, setPrint] = useState(routePrint);
+  const [preview, setPreview] = useState(routePreview);
   useEffect(() => {
     const onPop = () => {
       setId(routeId());
       setPrint(routePrint());
+      setPreview(routePreview());
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
@@ -62,6 +66,7 @@ export function ModulesPage({ app }: { app: BuilderApp }) {
     if (user && !loaded) return <p className="muted page-loading">Loading…</p>;
     return <ModulePrint app={app} listId={id} own={ownList?.module ? { name: ownList.name, author: user?.displayName ?? null, module: ownList.module } : undefined} />;
   }
+  if (id && preview) return <PageShell app={app}><ModuleView app={app} listId={id} onChanged={load} preview /></PageShell>;
   if (id && loadError && !ownList) return <PageShell app={app}>{loadFailed}</PageShell>;
   if (id && (!loaded || ownList)) {
     return (

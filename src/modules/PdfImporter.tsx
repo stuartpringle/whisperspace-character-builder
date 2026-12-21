@@ -436,12 +436,15 @@ function PdfPage({ doc, pageNumber, width, cropping, crop, onCrop, onSelect }: {
   const layer = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ w: number; h: number; scale: number } | null>(null);
   const [drawFailed, setDrawFailed] = useState(false);
+  /** The page has no text to select (a scanned page, or text drawn as pictures). */
+  const [noText, setNoText] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     let task: { cancel: () => void } | null = null;
     let text: { cancel: () => void } | null = null;
     setDrawFailed(false);
+    setNoText(false);
     void (async () => {
       const page = await doc.getPage(pageNumber);
       if (cancelled || !canvas.current || !layer.current) return;
@@ -459,6 +462,7 @@ function PdfPage({ doc, pageNumber, width, cropping, crop, onCrop, onSelect }: {
       const textLayer = new pdfjs.TextLayer({ textContentSource: page.streamTextContent(), container: layer.current, viewport });
       text = textLayer;
       await Promise.all([render.promise, textLayer.render()]);
+      if (!cancelled) setNoText(!layer.current.textContent?.trim());
     })().catch((err: unknown) => {
       if (!cancelled && (err as { name?: string })?.name !== "RenderingCancelledException") setDrawFailed(true);
     });
@@ -488,6 +492,7 @@ function PdfPage({ doc, pageNumber, width, cropping, crop, onCrop, onSelect }: {
       <canvas ref={canvas} style={{ width: "100%", height: "100%" }} />
       <div ref={layer} className="textLayer" />
       {drawFailed ? <p className="error pdf-import-page-error">Couldn&apos;t draw this page.</p> : null}
+      {noText && !drawFailed && !cropping ? <p className="notice pdf-import-page-error">This page has no text to select (it may be scanned). Crop its pictures, and type or paste its text instead.</p> : null}
       {cropping ? (
         <div
           className="pdf-import-crop"

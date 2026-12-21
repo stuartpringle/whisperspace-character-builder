@@ -13,6 +13,8 @@ import { Menu } from "../../ui/Menu";
 import { PREGENS_PATH } from "../paths";
 import type { BuilderApp } from "../useBuilderApp";
 import { CharacterSummaryCards } from "../CharacterSummary";
+import { copyLink } from "../../ui/copyLink";
+import { useFlash } from "../../ui/useFlash";
 
 /** The public/owner view of one saved character (/character/:id). */
 export function ViewPage({ app }: { app: BuilderApp }) {
@@ -61,16 +63,10 @@ export function ViewPage({ app }: { app: BuilderApp }) {
   }, [platformClient, viewSheet, skillsData]);
 
   const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copied, flashCopied] = useFlash();
   const link = viewId ? `${window.location.origin}/character/${viewId}` : "";
-  const copyLink = async () => {
-    try {
-      await navigator.clipboard?.writeText(link);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      await alertDialog({ title: "Couldn't copy the link", message: link });
-    }
+  const copyCharacterLink = async () => {
+    if (await copyLink(link, "Link to this character")) flashCopied();
   };
   const copyToMine = async (source: CharacterSheet, name: string) => {
     if (!user) return setAuthDialogOpen(true);
@@ -128,7 +124,7 @@ export function ViewPage({ app }: { app: BuilderApp }) {
                     align="end"
                     disabled={busy}
                     items={[
-                      { label: "Copy link", hint: viewVisibility === "public" ? "Anyone with the link can view it" : "Private: only you can open it", onSelect: () => void copyLink() },
+                      { label: "Copy link", hint: viewVisibility === "public" ? "Anyone with the link can view it" : "Private: only you can open it", onSelect: () => void copyCharacterLink() },
                       { label: "Duplicate", onSelect: () => void copyToMine(viewSheet, `${viewSheet.name || "Unnamed Character"} (copy)`) },
                       { label: "Share as pregen…", hint: "A ready-to-play copy others can use", onSelect: () => void navigate(`${PREGENS_PATH}?share=${encodeURIComponent(viewId)}`) },
                       {
@@ -148,7 +144,7 @@ export function ViewPage({ app }: { app: BuilderApp }) {
                 </>
               ) : (
                 <>
-                  <button className="ghost" onClick={() => void copyLink()}>Copy link</button>
+                  <button className="ghost" onClick={() => void copyCharacterLink()}>Copy link</button>
                   <button className="primary" disabled={busy} title="A private copy in your account, to play or change" onClick={() => void copyToMine(viewSheet, viewSheet.name || "Unnamed Character")}>
                     Copy to my characters
                   </button>
