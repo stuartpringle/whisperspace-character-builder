@@ -25,6 +25,8 @@ import { plainClick } from "../ui/AppLink";
 import { copyLink } from "../ui/copyLink";
 import { LoadError } from "../ui/LoadError";
 import { AddToCharacterDialog, sheetAddition } from "./AddToCharacter";
+import { AiLabel } from "../ui/AiUse";
+import { contentAiLabel } from "@whisperspace/sdk";
 
 // A catalog page (Gear, Feats): official entries from the rules data plus homebrew (your own and
 // what the community shares, from the character API's /homebrew). Anyone can browse; signed-in
@@ -658,6 +660,7 @@ function GearTable({
                     <span>
                       {row.name}
                       {label ? <span className="gear-catalog-source">{label}</span> : null}
+                      <AiLabel item={row.homebrew} />
                     </span>
                   </button>
                 </th>
@@ -751,6 +754,7 @@ function GearDetail({
       {item?.description ? (
         <p className="gear-notes"><span className="muted">Notes: </span>{item.description}</p>
       ) : null}
+      {contentAiLabel(item) ? <p className="gear-notes muted">{contentAiLabel(item)}.</p> : null}
       <div className="inline wrap gear-detail-actions">
         <span className="tag-chip" title={official ? "Part of the game" : "Made by a player"}>{official ? "Official" : homebrewLabel(row.homebrew)}</span>
         {item?.uses ? <span className="muted" title="Others who copied it or put it in a list">Used by {item.uses}</span> : null}

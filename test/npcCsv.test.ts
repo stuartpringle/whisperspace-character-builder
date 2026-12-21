@@ -33,3 +33,14 @@ test("bad rows are reported with their line", () => {
   assert.equal(parsed.problems.length, 3);
   assert.match(parsed.problems[0], /^Row 2 \(A\): Tier/);
 });
+
+test("the Made with AI column: blank, yes, or what AI was used for; left out, the NPC keeps its own", () => {
+  const csv = npcsToCsv([{ record: { ...guard, aiUse: "some", aiNote: "the tactics" }, owned: true }]);
+  const parsed = csvToNpcs(csv, () => true);
+  assert.equal(npcFromCsv(guard, parsed.rows[0].fields).aiNote, "the tactics");
+  const yes = csvToNpcs("Name,Made with AI\nA,yes\nB,\n", () => false);
+  assert.equal(yes.rows[0].fields.aiUse, "some");
+  assert.equal(npcFromCsv({ ...guard, aiUse: "some" }, yes.rows[1].fields).aiUse, undefined, "a blank cell says no");
+  const without = csvToNpcs("Id,Name\ng1,Dock Guard\n", () => true);
+  assert.equal(npcFromCsv({ ...guard, aiUse: "some" }, without.rows[0].fields).aiUse, "some");
+});

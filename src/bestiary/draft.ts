@@ -64,7 +64,10 @@ export function cleanNpc(npc: NpcRecordV1): NpcRecordV1 {
   for (const key of ["attacks", "armour", "specials", "tags"] as const) {
     if (!out[key]?.length) delete out[key];
   }
-  for (const key of ["faction", "description", "notes"] as const) {
+  // A note on AI use only goes with saying AI was used.
+  if (out.aiUse !== "some") delete out.aiUse;
+  out.aiNote = out.aiUse ? trimmed(out.aiNote) : undefined;
+  for (const key of ["faction", "description", "notes", "aiNote"] as const) {
     if (out[key] === undefined) delete out[key];
   }
   if (out.tactics && out.tactics.name === undefined) delete out.tactics.name;

@@ -8,6 +8,7 @@ import type { HomebrewEntry, HomebrewInput, HomebrewItem, HomebrewKind } from "@
 import { HOMEBREW_FIELDS, HOMEBREW_HAS_EFFECTS, HOMEBREW_KIND_LABEL, fromForm, isStructuredField, toForm } from "./homebrewForm";
 import { parseCsv, toCsv } from "../model/csv";
 import type { CatalogRow } from "./catalogTypes";
+import { AI_COLUMN, aiCell, aiFromCell } from "../model/aiCsv";
 
 export const CSV_IMPORT_MAX_ROWS = 300;
 
@@ -44,6 +45,7 @@ function headers(kinds: HomebrewKind[]): string[] {
     ...(kinds.some((k) => HOMEBREW_HAS_EFFECTS[k]) ? [EFFECTS] : []),
     ...(hasData(kinds) ? [DATA] : []),
     NOTES,
+    AI_COLUMN,
   ];
 }
 
@@ -68,6 +70,7 @@ export function catalogToCsv(kinds: HomebrewKind[], rows: CatalogRow[], itemOf: 
       ...(kinds.some((k) => HOMEBREW_HAS_EFFECTS[k]) ? [effects.join("\n")] : []),
       ...(hasData(kinds) ? [Object.keys(data).length ? JSON.stringify(data) : ""] : []),
       item?.description ?? "",
+      aiCell(item),
     ]);
   }
   return toCsv(out);
@@ -152,7 +155,11 @@ export function csvToHomebrew(text: string, kinds: HomebrewKind[], owned: (id: s
       problems.push(`Row ${line}: its id is your ${HOMEBREW_KIND_LABEL[mine.kind]}, not a ${HOMEBREW_KIND_LABEL[kind]}.`);
       return;
     }
-    rows.push({ line, id: mine ? mine.id : null, input: mine ? { kind, entry, description } : { kind, entry, description, visibility: "private" } });
+    // Without the column an updated entry keeps its own word on AI use.
+    const aiAt = col(AI_COLUMN);
+    const ai = aiAt === undefined ? { aiUse: mine?.aiUse, aiNote: mine?.aiNote } : aiFromCell(cell(aiAt));
+    const aiInput = { aiUse: ai.aiUse ?? null, aiNote: ai.aiUse ? ai.aiNote ?? null : null };
+    rows.push({ line, id: mine ? mine.id : null, input: mine ? { kind, entry, description, ...aiInput } : { kind, entry, description, ...aiInput, visibility: "private" } });
   });
   return { rows, problems };
 }

@@ -54,6 +54,7 @@ import { confirmLeave } from "../ui/leaveGuard";
 import { SaveBar } from "../ui/SaveBar";
 import { countChanges } from "../ui/countChanges";
 import { NAME_MAX_LENGTH } from "../app/constants";
+import { AiUseField } from "../ui/AiUse";
 
 const STEPS = ["Basics", "Competencies", "Attacks & Armour", "Specials & Tactics", "Images & Sharing"] as const;
 
@@ -740,6 +741,7 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
       <Field label="GM notes">
         <textarea value={npc.notes ?? ""} onChange={(e) => patch({ notes: e.target.value })} />
       </Field>
+      <AiUseField noun="NPC" value={{ aiUse: npc.aiUse, aiNote: npc.aiNote }} aiMade={meta?.aiMade} onChange={(ai) => patch({ aiUse: ai.aiUse, aiNote: ai.aiNote })} />
       <div className="npc-images">
       <h4 className="npc-subhead">Images</h4>
       {!meta ? (

@@ -16,6 +16,9 @@ export type HomebrewMark = {
   versionOf?: string;
   /** The original changed after your version was made. */
   originalUpdated?: boolean;
+  /** Its author says AI was used (sdk contentAi.ts), and what for. */
+  aiUse?: "some";
+  aiNote?: string;
 };
 
 type CatalogExtras = { id?: string; homebrew?: HomebrewMark; gameplayEffects?: string[] };

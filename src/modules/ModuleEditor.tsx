@@ -124,7 +124,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
     if (!problem && JSON.stringify(module) !== JSON.stringify(savedModule)) {
       const result = await client.setListModule(list.id, module, csrf);
       if (result.ok) setSavedModule(module);
-      else problem = result.error === "module_too_large" ? "This module is too large to save." : result.error === "ai_content" ? `It has pictures drawn with AI (${aiDrawn.join(", ")}), so it can't say "Made without AI". Change that under Details, or remove them.` : result.message ? `Couldn't save the module: ${result.message}` : "Couldn't save the module.";
+      else problem = result.error === "module_too_large" ? "This module is too large to save." : result.error === "ai_content" ? `${result.message ?? "It has content made with AI"} Change "AI content" under Details, or take that out.` : result.message ? `Couldn't save the module: ${result.message}` : "Couldn't save the module.";
     }
     if (!problem && name.trim() && name.trim() !== list.name) {
       const result = await client.updateNpcList(list.id, { name: name.trim() }, csrf);
@@ -654,7 +654,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
             <p className="muted homebrew-field wide">
               {draft.aiUse === "none" && aiDrawn.length
                 ? `It has pictures drawn with AI (${aiDrawn.join(", ")}): it can't be saved as "Made without AI" while they're in it.`
-                : <>Shown on the module's card, with your note beside it; GMs can look for modules made without AI. Maps drawn with the AI map tool count as AI content. See the <a href="https://whisperspace.com/ai-policy" target="_blank" rel="noopener">AI use policy</a>.</>}
+                : <>Shown on the module's card, with your note beside it; GMs can look for modules made without AI. Maps drawn with the AI map tool, and NPCs and homebrew made with AI, count as AI content. See the <a href="https://whisperspace.com/ai-policy" target="_blank" rel="noopener">AI use policy</a>.</>}
             </p>
             <label className="homebrew-field">
               <span>Mature content</span>

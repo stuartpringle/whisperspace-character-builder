@@ -36,6 +36,7 @@ export const homebrewMark = (item: HomebrewItem): HomebrewMark => ({
   owned: item.owned,
   hidden: item.hidden,
   lists: item.lists?.map((l) => l.name),
+  ...(item.aiUse ? { aiUse: item.aiUse, ...(item.aiNote ? { aiNote: item.aiNote } : {}) } : {}),
   ...(item.versionOf
     ? { versionOf: item.versionOf.author ? `${item.versionOf.name} by ${item.versionOf.author}` : item.versionOf.name, ...(item.versionOf.updated ? { originalUpdated: true } : {}) }
     : {}),

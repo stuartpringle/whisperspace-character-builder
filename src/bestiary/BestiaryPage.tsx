@@ -62,6 +62,7 @@ type Props = {
 import { BESTIARY_PATH, MODULES_PATH } from "../app/paths";
 import { copyLink } from "../ui/copyLink";
 import { useFlash } from "../ui/useFlash";
+import { AiLabel } from "../ui/AiUse";
 
 export { BESTIARY_PATH };
 
@@ -727,7 +728,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
             />
           </details>
         ) : null}
-        {current ? <NpcStatBlock npc={current.record} gear={gear} /> : <p>{npcError || "Loading…"}</p>}
+        {current ? <NpcStatBlock npc={current.record} gear={gear} aiMade={current.meta.aiMade} /> : <p>{npcError || "Loading…"}</p>}
       </section>
     );
   }
@@ -1170,6 +1171,7 @@ function CardChips({ item, familySize }: { item: NpcSummary; familySize: number 
     item.whisperTouched && <span key="w" className="tag-chip npc-whisper-chip">Whisper-Touched</span>,
     item.imagesPending && <span key="d" className="tag-chip npc-drawing-chip" title="The AI is drawing its portrait and token">Drawing images…</span>,
     item.tags?.includes(NPC_AI_DRAFT_TAG) && <span key="a" className="tag-chip npc-ai-chip" title="AI-written; not yet checked">AI draft</span>,
+    !item.tags?.includes(NPC_AI_DRAFT_TAG) && <AiLabel key="ai" item={item} />,
     familySize > 1 && <span key="f" className="tag-chip" title="Generated together as tiers of one NPC">Family of {familySize}</span>,
     item.visibility === "public" && (item.uses ?? 0) > 0 && (
       <span key="u" className="tag-chip" title="Others who copied it or put it in a list">Used by {item.uses}</span>
