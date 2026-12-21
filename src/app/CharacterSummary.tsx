@@ -1,4 +1,4 @@
-import { EMPATHIC_ABILITIES, empathPathKeyLabel } from "@whisperspace/sdk";
+import { EMPATHIC_ABILITIES, empathPathKeyLabel, isWhisperspaceMediaUrl } from "@whisperspace/sdk";
 import type { AttributeKey, CharacterSheet } from "../model/character";
 import { ATTRIBUTE_FULL_LABELS, ATTRIBUTE_LABELS } from "../model/labels";
 import { activeArmour, armourList } from "../model/armour";
@@ -40,7 +40,8 @@ export function CharacterSummaryCards({ sheet, skillLabelById }: { sheet: Charac
   const empathPaths = empathPathsFor(sheet);
   const addedAbilities = sheet.empathy?.abilities ?? [];
   const feats = (sheet.feats ?? []).filter((feat) => feat.name?.trim());
-  const pictures = (["portrait", "token"] as const).filter((kind) => sheet.images?.[kind]);
+  // Only the API's own media: a file edited by hand can't make the page load pictures from elsewhere.
+  const pictures = (["portrait", "token"] as const).filter((kind) => isWhisperspaceMediaUrl(sheet.images?.[kind]));
   return (
     <div className="review-grid">
       {pictures.length ? (

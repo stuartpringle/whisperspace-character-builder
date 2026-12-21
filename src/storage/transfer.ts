@@ -2,6 +2,7 @@ import type { CharacterSheet } from "../model/character";
 import {
   characterJsonFile,
   downloadCharacterJson,
+  isWhisperspaceMediaUrl,
   normalizeImportedCharacterRecord,
 } from "@whisperspace/sdk";
 import type { SkillsData } from "../export/pdf/render";
@@ -58,7 +59,7 @@ export async function downloadAccountCharacters(): Promise<{ saved: number; fail
     entries.push({ name, data: encoder.encode(file.text) });
     for (const kind of ["portrait", "token"] as const) {
       const url = sheet.images?.[kind];
-      if (!url) continue;
+      if (!isWhisperspaceMediaUrl(url)) continue;
       try {
         const response = await fetch(url);
         if (!response.ok) throw new Error(String(response.status));

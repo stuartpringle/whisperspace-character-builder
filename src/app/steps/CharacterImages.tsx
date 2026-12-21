@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { NpcImageKind } from "@whisperspace/sdk";
+import { isWhisperspaceMediaUrl, type NpcImageKind } from "@whisperspace/sdk";
 import type { BuilderApp } from "../useBuilderApp";
 import { csrfToken, describeNpcError } from "../../bestiary/client";
 import { IMAGE_KIND_LABEL, ImageSlots } from "../../ui/ImageSlots";
@@ -54,7 +54,7 @@ export function CharacterImages({ app }: { app: BuilderApp }) {
     <div className="stack npc-image-panel">
       <ImageSlots
         name={sheet.name}
-        images={sheet.images}
+        images={Object.fromEntries(Object.entries(sheet.images ?? {}).filter(([, url]) => isWhisperspaceMediaUrl(url)))}
         disabled={busy}
         onUpload={(kind, file, frame) => void upload(kind, file, frame)}
         onRemove={(kind) => {
