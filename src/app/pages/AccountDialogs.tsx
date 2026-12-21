@@ -168,12 +168,12 @@ function DeleteDialog({ app, onClose }: { app: BuilderApp; onClose: () => void }
   const downloadCharacters = async () => {
     setDownload({ busy: true, text: "" });
     try {
-      const { saved, failed } = await downloadAccountCharacters();
+      const { saved, failed, missingPictures } = await downloadAccountCharacters();
       const what = `${saved} character${saved === 1 ? "" : "s"}`;
       setDownload({
         busy: false,
-        failed: failed > 0,
-        text: saved === 0 && failed === 0 ? "You have no characters saved to your account." : `Downloaded ${what} as a .zip; each file imports on its own.${failed ? ` ${failed} couldn't be read and aren't in it.` : ""}`,
+        failed: failed > 0 || missingPictures > 0,
+        text: saved === 0 && failed === 0 ? "You have no characters saved to your account." : `Downloaded ${what} as a .zip, with their pictures; each character file imports on its own.${failed ? ` ${failed} couldn't be read and aren't in it.` : ""}${missingPictures ? ` ${missingPictures} picture${missingPictures === 1 ? "" : "s"} couldn't be fetched.` : ""}`,
       });
     } catch {
       setDownload({ busy: false, failed: true, text: "Couldn't download your characters. Check your connection and try again." });
