@@ -1,5 +1,6 @@
 import type { CharacterSheet } from "../model/character";
 import {
+  characterJsonFile,
   downloadCharacterJson,
   normalizeImportedCharacterRecord,
 } from "@whisperspace/sdk";
@@ -21,4 +22,37 @@ export async function exportCharacterPdf(
 export async function readCharacterFile(file: File): Promise<CharacterSheet> {
   const text = await file.text();
   return normalizeImportedCharacterRecord(JSON.parse(text)) as CharacterSheet;
+}
+
+/**
+ * Every character saved to the account as one .zip of export files (each imports on its own,
+ * like a single Export), e.g. before deleting the account. saved: how many are in it; failed: how
+ * many couldn't be read (left out). Nothing is downloaded when there are none.
+ */
+export async function downloadAccountCharacters(): Promise<{ saved: number; failed: number }> {
+  const [{ listCharacters, fetchCharacter }, { makeZip }, { downloadBlob }] = await Promise.all([
+    import("../platform/characterApi"),
+    import("../export/zip"),
+    import("../model/csv"),
+  ]);
+  const summaries = await listCharacters();
+  const encoder = new TextEncoder();
+  const used = new Set<string>();
+  const entries: Array<{ name: string; data: Uint8Array }> = [];
+  let failed = 0;
+  for (const summary of summaries) {
+    try {
+      const file = characterJsonFile((await fetchCharacter(summary.id)) as any);
+      let name = file.name;
+      for (let n = 2; used.has(name); n++) name = file.name.replace(/\.json$/, `-${n}.json`);
+      used.add(name);
+      entries.push({ name, data: encoder.encode(file.text) });
+    } catch {
+      failed++;
+    }
+  }
+  if (entries.length) {
+    downloadBlob(new Blob([makeZip(entries) as BlobPart], { type: "application/zip" }), `whisperspace-characters-${new Date().toISOString().slice(0, 10)}.zip`);
+  }
+  return { saved: entries.length, failed };
 }

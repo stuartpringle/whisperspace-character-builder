@@ -3,6 +3,7 @@ import type { NpcResult } from "@whisperspace/sdk/platform-client";
 import { PASSWORD_MIN_LENGTH, readCsrfCookie } from "../../platform/characterApi";
 import { Modal } from "../../ui/Modal";
 import { alertDialog } from "../../ui/dialogs";
+import { downloadAccountCharacters } from "../../storage/transfer";
 import { useGuardedClose } from "../../ui/useGuardedClose";
 import type { BuilderApp } from "../useBuilderApp";
 
@@ -163,6 +164,21 @@ function DeleteDialog({ app, onClose }: { app: BuilderApp; onClose: () => void }
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [download, setDownload] = useState<{ busy: boolean; text: string; failed?: boolean }>({ busy: false, text: "" });
+  const downloadCharacters = async () => {
+    setDownload({ busy: true, text: "" });
+    try {
+      const { saved, failed } = await downloadAccountCharacters();
+      const what = `${saved} character${saved === 1 ? "" : "s"}`;
+      setDownload({
+        busy: false,
+        failed: failed > 0,
+        text: saved === 0 && failed === 0 ? "You have no characters saved to your account." : `Downloaded ${what} as a .zip; each file imports on its own.${failed ? ` ${failed} couldn't be read and aren't in it.` : ""}`,
+      });
+    } catch {
+      setDownload({ busy: false, failed: true, text: "Couldn't download your characters. Check your connection and try again." });
+    }
+  };
   const submit = async () => {
     setBusy(true);
     setError("");
@@ -181,6 +197,12 @@ function DeleteDialog({ app, onClose }: { app: BuilderApp; onClose: () => void }
         campaigns you run. You leave campaigns others run. It can&apos;t be undone.
       </p>
       <p className="muted">Copies other people made of things you shared are theirs and stay. Export anything you want to keep first.</p>
+      <div className="inline wrap">
+        <button type="button" className="ghost" disabled={download.busy} onClick={() => void downloadCharacters()}>
+          {download.busy ? "Downloading…" : "Download my characters (.zip)"}
+        </button>
+        {download.text ? <span className={download.failed ? "npc-error" : "muted"} role="status">{download.text}</span> : null}
+      </div>
       <div>
         <label htmlFor="account-delete-confirm">{hasPassword ? "Your password" : `Type your email (${app.user?.email}) to confirm`}</label>
         <input
