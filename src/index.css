@@ -5083,3 +5083,23 @@ label.inline-check { display: inline-flex; gap: 6px; align-items: center; text-t
 .encounter-npc { border: 1px solid rgba(96, 124, 180, 0.3); border-radius: 8px; padding: 6px 10px; }
 .encounter-npc > summary { cursor: pointer; font-weight: 600; }
 .encounter-npc[open] > summary { margin-bottom: 8px; }
+
+/* AI use on NPCs and homebrew (ui/AiUse.tsx): the label, and the editors' field. */
+.ai-chip {
+  margin-left: 0.4rem;
+  border-color: rgba(120, 170, 255, 0.55);
+  cursor: help;
+}
+.ai-use-field {
+  border: 1px solid var(--ws-edge, #334155);
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem 0.25rem;
+  display: grid;
+  gap: 0.4rem;
+}
+.ai-use-field legend {
+  padding: 0 0.3rem;
+}
+.ai-use-field p {
+  margin: 0;
+}

@@ -17,6 +17,7 @@ import {
 import { parseCsv, toCsv } from "../model/csv";
 import { splitKeywords } from "../model/keywords";
 import { blankNpc, canBeWhisperTouched, cleanNpc } from "./draft";
+import { AI_COLUMN, aiCell, aiFromCell } from "../model/aiCsv";
 
 export const NPC_CSV_MAX_ROWS = 300;
 
@@ -41,7 +42,7 @@ const COL = {
 const HEADERS = [
   COL.id, COL.name, COL.tier, COL.type, COL.whisperTouched, COL.faction, COL.movement,
   ...NPC_COMPETENCY_IDS.map((id) => NPC_COMPETENCY_LABELS[id]),
-  COL.light, COL.moderate, COL.heavy, COL.stressLimit, COL.tags, COL.description, COL.data, COL.notes,
+  COL.light, COL.moderate, COL.heavy, COL.stressLimit, COL.tags, COL.description, COL.data, COL.notes, AI_COLUMN,
 ];
 
 const num = (n: number | undefined) => (typeof n === "number" ? String(n) : "");
@@ -72,6 +73,7 @@ export function npcsToCsv(npcs: Array<{ record: NpcRecordV1; owned: boolean }>):
       r.description ?? "",
       Object.keys(data).length ? JSON.stringify(data) : "",
       r.notes ?? "",
+      aiCell(r),
     ]);
   }
   return toCsv(rows);
@@ -166,6 +168,8 @@ export function csvToNpcs(text: string, isMine: (id: string) => boolean): NpcCsv
       armour: Array.isArray(data.armour) ? (data.armour as NpcRecordV1["armour"]) : [],
       specials: Array.isArray(data.specials) ? (data.specials as NpcRecordV1["specials"]) : [],
       tactics: data.tactics && typeof data.tactics === "object" ? (data.tactics as NpcRecordV1["tactics"]) : undefined,
+      // Without the column an updated NPC keeps its own word on AI use.
+      ...(at(AI_COLUMN) === undefined ? {} : { aiUse: undefined, aiNote: undefined, ...aiFromCell(cell(AI_COLUMN)) }),
     };
     if (!errors.length) {
       const check = validateNpcRecordV1(npcFromCsv(blankNpc(), fields));

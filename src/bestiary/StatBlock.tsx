@@ -14,6 +14,8 @@ import {
   resolveNpcAttack,
   type NpcGearData,
 } from "@whisperspace/sdk";
+import { AiLabel } from "../ui/AiUse";
+import type { ContentAiMade } from "@whisperspace/sdk";
 
 const KIND_LABELS: Record<string, string> = {
   unsettling: "Unsettling Manifestation",
@@ -29,7 +31,7 @@ function specialLabel(special: NpcSpecial): string | null {
 }
 
 /** The rules' NPC stat block layout. */
-export function NpcStatBlock({ npc, gear }: { npc: NpcRecordV1; gear: NpcGearData }) {
+export function NpcStatBlock({ npc, gear, aiMade }: { npc: NpcRecordV1; gear: NpcGearData; /** What the API knows was made with AI (meta.aiMade). */ aiMade?: ContentAiMade }) {
   const [showAll, setShowAll] = useState(false);
   const [portraitOpen, setPortraitOpen] = useState(false);
   const stats = resolveNpcStats(npc);
@@ -60,6 +62,7 @@ export function NpcStatBlock({ npc, gear }: { npc: NpcRecordV1; gear: NpcGearDat
           <p className="npc-subline">
             <strong>Tier {npc.tier}</strong> ({NPC_TIER_RULES[npc.tier].typical}) · {typeLine}
             {npc.whisperTouched && <span className="tag-chip npc-whisper-chip">Whisper-Touched</span>}
+            <AiLabel full item={{ aiUse: npc.aiUse, aiNote: npc.aiNote, aiMade }} />
           </p>
         </div>
       </header>

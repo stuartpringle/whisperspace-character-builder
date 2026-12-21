@@ -17,7 +17,7 @@ import { deleteNpcListConfirmed, shareNpcList, duplicateNpcList } from "../besti
 import { ImageField } from "../catalog/ImageField";
 import { HomebrewEditor } from "../catalog/HomebrewEditor";
 import { useCatalogData } from "../catalog/useCatalogData";
-import { fromHomebrew, memberKey, useModuleMembers, type ModuleMember } from "./moduleMembers";
+import { entryMember, fromHomebrew, memberEntry, memberKey, useModuleMembers, type ModuleMember } from "./moduleMembers";
 import { AddContentDialog } from "./AddContentDialog";
 import { FlowWarnings, TemplateLeftovers, SectionLeadsEditor, StoryEditor, ToolsEditor, WaysIn, newModuleId } from "./ModuleStory";
 import { SectionBlocksEditor } from "./SectionBlocks";
@@ -32,6 +32,11 @@ import { GuidelinesNote } from "../ui/guidelines";
 import { useChangedSince, useGuardedClose } from "../ui/useGuardedClose";
 import { addListMember, removeListMember } from "../bestiary/NpcLists";
 import { useOfficialEntries } from "../catalog/officialEntries";
+import { csvFilename, downloadText, parseCsv } from "../model/csv";
+import { CsvProblemList, useCsvFile } from "../ui/csvImport";
+import { contentsToCsv, isContentsCsvHeader, tableToContents } from "../bestiary/contentsCsv";
+import { knownEntries } from "../bestiary/listContents";
+import { isModuleCsvHeader, moduleToCsv, tableToModule } from "./moduleCsv";
 
 const newSection = (n: number): ModuleSection => ({ id: newModuleId(), title: `Section ${n}`, blocks: [{ id: newModuleId(), type: "text", text: "" }] });
 const numberOrUndefined = (v: string) => (v.trim() === "" ? undefined : Math.max(1, Math.round(Number(v)) || 1));
@@ -119,7 +124,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
     if (!problem && JSON.stringify(module) !== JSON.stringify(savedModule)) {
       const result = await client.setListModule(list.id, module, csrf);
       if (result.ok) setSavedModule(module);
-      else problem = result.error === "module_too_large" ? "This module is too large to save." : result.error === "ai_content" ? `It has pictures drawn with AI (${aiDrawn.join(", ")}), so it can't say "Made without AI". Change that under Details, or remove them.` : result.message ? `Couldn't save the module: ${result.message}` : "Couldn't save the module.";
+      else problem = result.error === "module_too_large" ? "This module is too large to save." : result.error === "ai_content" ? `${result.message ?? "It has content made with AI"} Change "AI content" under Details, or take that out.` : result.message ? `Couldn't save the module: ${result.message}` : "Couldn't save the module.";
     }
     if (!problem && name.trim() && name.trim() !== list.name) {
       const result = await client.updateNpcList(list.id, { name: name.trim() }, csrf);
@@ -172,6 +177,72 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
   const unplaced = shownMembers.filter((m) => !placed.has(memberKey(m)));
   const privateMembers = shownMembers.filter((m) => !m.shared);
   const sectionOf = (key: string) => draft.sections.find((s) => sectionMembers(s).some((it) => memberKey(it) === key))?.title ?? null;
+
+  // ---- CSV: the writing (moduleCsv.ts) and what's in it (contentsCsv.ts), into the draft ----
+  const exportWritingCsv = () => downloadText(csvFilename(`${name || list.name} module`), moduleToCsv(draftRef.current, shownMembers.map(memberEntry)));
+  const exportContentsCsv = () => downloadText(csvFilename(`${name || list.name} contents`), contentsToCsv(shownMembers.map(memberEntry)));
+  /** Puts entries a CSV named into the module (waiting for Save, like Add content). */
+  const addPending = (added: ModuleMember[]) => {
+    const keys = new Set(added.map(memberKey));
+    setPendingRemove((r) => new Set([...r].filter((k) => !keys.has(k))));
+    setPendingAdd((p) => [...p.filter((m) => !keys.has(memberKey(m))), ...added]);
+  };
+  const importCsv = async (file: File) => {
+    let table: string[][];
+    try {
+      table = parseCsv(await file.text());
+    } catch (err) {
+      return alertDialog({ title: "Couldn't read it", message: String((err as Error).message) });
+    }
+    const head = table[0] ?? [];
+    const writing = isModuleCsvHeader(head);
+    if (!writing && !isContentsCsvHeader(head)) {
+      return alertDialog({ title: "Not a module spreadsheet", message: 'Its first row should name the columns: "Section" and "Part" for the writing, or "Type", "Name" and "Id" for what\'s in it. Export either from this menu to start from.' });
+    }
+    const have = shownMembers.map(memberEntry);
+    const known = await knownEntries(client, officialEntries);
+    const held = new Set(have.map(memberKey));
+    if (writing) {
+      const result = tableToModule(table, draftRef.current, have, known);
+      const storyChanged = ["synopsis", "background", "hooks"].some((k) => JSON.stringify(result.module[k as keyof ModuleDetails]) !== JSON.stringify(draftRef.current[k as keyof ModuleDetails]));
+      const parts = [
+        result.added && `${result.added} new section${result.added === 1 ? "" : "s"}`,
+        result.rewritten && `${result.rewritten} rewritten (same title as yours)`,
+        result.newMembers.length && `${result.newMembers.length} more entr${result.newMembers.length === 1 ? "y" : "ies"} put in the module`,
+        storyChanged && "the story (synopsis, background, hooks) as in the file",
+      ].filter(Boolean);
+      if (!parts.length) return alertDialog({ title: "Nothing to change", message: <><p>The file changes nothing here.</p><CsvProblemList items={result.problems} /></> });
+      const ok = await confirmDialog({
+        title: `Read ${file.name} into the module?`,
+        message: (
+          <>
+            <p>{parts.join(", ")}. Sections it doesn't name are left as they are. Nothing is saved until you save your changes.{result.problems.length ? " These rows are skipped:" : ""}</p>
+            <CsvProblemList items={result.problems} />
+          </>
+        ),
+        confirmLabel: "Read it in",
+      });
+      if (!ok) return;
+      setDraft(result.module);
+      addPending(result.newMembers.map((e) => entryMember(e, officialEntries)));
+      return;
+    }
+    const result = tableToContents(table, [...have, ...known]);
+    const toAdd = result.found.filter((e) => !held.has(memberKey(e)));
+    if (!toAdd.length) return alertDialog({ title: "Nothing to add", message: <><p>{result.found.length ? "Everything it names that could be found is in the module already." : "No rows named anything that could be found."}</p><CsvProblemList items={result.problems} /></> });
+    const ok = await confirmDialog({
+      title: `Add ${toAdd.length} to the module?`,
+      message: (
+        <>
+          <p>{toAdd.map((e) => e.name).slice(0, 12).join(", ")}{toAdd.length > 12 ? ", …" : ""}. They wait in the save bar, like Add content.{result.problems.length ? " These rows are skipped:" : ""}</p>
+          <CsvProblemList items={result.problems} />
+        </>
+      ),
+      confirmLabel: `Add ${toAdd.length}`,
+    });
+    if (ok) addPending(toAdd.map((e) => entryMember(e, officialEntries)));
+  };
+  const csvFile = useCsvFile((file) => void importCsv(file));
 
   const duplicate = async () => {
     const copy = await duplicateNpcList(client, list);
@@ -436,8 +507,13 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
                 { label: "Preview as followers see it", hint: dirty ? "Shows what's saved" : undefined, onSelect: () => void navigate(`${MODULES_PATH}/${encodeURIComponent(list.id)}/preview`) },
                 { label: "Run in a campaign…", hint: "Track the sections played and clues found", onSelect: () => setRunning(true) },
                 { label: "Duplicate module", hint: dirty ? "A private copy of what's saved" : "A private copy to start another from", onSelect: () => void duplicate() },
+                { heading: "Spreadsheet (CSV)" },
+                { label: "Export the writing", hint: "Story and sections, one row per part (unsaved changes too)", onSelect: exportWritingCsv },
+                { label: "Export what's in it", hint: "NPCs, homebrew and rules entries, one row each", disabled: !shownMembers.length, onSelect: exportContentsCsv },
+                { label: "Import…", hint: "Either kind: sections are added or rewritten, entries added (then Save)", onSelect: csvFile.open },
               ]}
             />
+            {csvFile.input}
             <button type="button" className={changes?.any || !latest ? "primary" : "ghost"} onClick={openPublish}>Publish v{nextNumber}…</button>
           </>
         }
@@ -578,7 +654,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
             <p className="muted homebrew-field wide">
               {draft.aiUse === "none" && aiDrawn.length
                 ? `It has pictures drawn with AI (${aiDrawn.join(", ")}): it can't be saved as "Made without AI" while they're in it.`
-                : <>Shown on the module's card, with your note beside it; GMs can look for modules made without AI. Maps drawn with the AI map tool count as AI content. See the <a href="https://whisperspace.com/ai-policy" target="_blank" rel="noopener">AI use policy</a>.</>}
+                : <>Shown on the module's card, with your note beside it; GMs can look for modules made without AI. Maps drawn with the AI map tool, and NPCs and homebrew made with AI, count as AI content. See the <a href="https://whisperspace.com/ai-policy" target="_blank" rel="noopener">AI use policy</a>.</>}
             </p>
             <label className="homebrew-field">
               <span>Mature content</span>

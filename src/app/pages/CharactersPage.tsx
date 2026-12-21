@@ -13,6 +13,9 @@ import { useState } from "react";
 import type { CharacterSheet } from "../../model/character";
 import { downloadCharacter } from "../../storage/transfer";
 import { MoveButtons } from "../../ui/MoveButtons";
+import { useCsvFile } from "../../ui/csvImport";
+import { rulesSkillColumns } from "../../storage/characterCsv";
+import { exportCharactersCsv, importCharactersCsv } from "../../storage/characterCsvActions";
 
 /** My Characters: cloud characters (table or groups) and characters saved on this device. */
 export function CharactersPage({ app }: { app: BuilderApp }) {
@@ -226,6 +229,18 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
   // A device save goes to the account as a private character; the device copy then goes.
   const [uploadingLocalId, setUploadingLocalId] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<{ group: string; draft: string; error?: string } | null>(null);
+  const [csvBusy, setCsvBusy] = useState("");
+  const csvFile = useCsvFile((file) => {
+    if (!app.skillsData) return;
+    void importCharactersCsv(file, {
+      skills: rulesSkillColumns(app.skillsData),
+      mine: new Set(characterSummaries.map((c) => c.id)),
+      slotsFree: Math.max(0, characterLimit - characterSummaries.length),
+      progress: setCsvBusy,
+    }).then((changed) => {
+      if (changed) void app.refreshCharacterList();
+    });
+  });
   const saveLocalToAccount = async (entry: CharacterSheet) => {
     setUploadingLocalId(entry.id);
     const result = await saveCharacterCopy(entry, entry.name || "Unnamed Character");
@@ -318,6 +333,28 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
             : `${characterSummaries.length} of ${characterLimit} slots used`
         }
         actions={
+          <>
+          {csvBusy ? <span className="muted" aria-live="polite">{csvBusy}</span> : null}
+          <Menu
+            label="CSV ▾"
+            ariaLabel="Export or import characters as a spreadsheet"
+            buttonClassName="ghost"
+            align="end"
+            disabled={Boolean(csvBusy)}
+            items={[
+              {
+                label: `Export the ${sortedFilteredCharacters.length} shown`,
+                hint: "A spreadsheet: one row per character",
+                disabled: !sortedFilteredCharacters.length || !app.skillsData,
+                onSelect: () => {
+                  setCsvBusy("Exporting…");
+                  void exportCharactersCsv(sortedFilteredCharacters.map((c) => c.id), characterSheetsById, rulesSkillColumns(app.skillsData), "characters").finally(() => setCsvBusy(""));
+                },
+              },
+              { label: "Import…", hint: "Add characters, or update yours, from a spreadsheet", disabled: !app.skillsData, onSelect: csvFile.open },
+            ]}
+          />
+          {csvFile.input}
           <button
             className="primary"
             onClick={() => beginEditorAction({ type: "add" })}
@@ -326,6 +363,7 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
           >
             New character
           </button>
+          </>
         }
       />
       <section data-aos="fade-up" className="card cut-corner-padded">

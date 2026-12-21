@@ -31,6 +31,7 @@ import {
   toForm,
 } from "./homebrewForm";
 import { isStructuredField } from "./homebrewForm";
+import { AiUseField } from "../ui/AiUse";
 
 export type EditorStart = {
   /** Kinds to choose between (hacking gear: rig or software); the first is preselected. */
@@ -84,6 +85,7 @@ export function HomebrewEditor({
   const [values, setValues] = useState(() => toForm(initialKind, initialEntry));
   const [effects, setEffects] = useState<string[]>(() => (Array.isArray(initialEntry?.gameplayEffects) ? initialEntry.gameplayEffects.filter((x): x is string => typeof x === "string") : []));
   const [description, setDescription] = useState(start.existing?.description ?? "");
+  const [ai, setAi] = useState<{ aiUse?: "some"; aiNote?: string }>({ aiUse: start.existing?.aiUse, aiNote: start.existing?.aiNote });
   const [share, setShare] = useState(start.existing?.visibility === "public");
   const [errors, setErrors] = useState<string[]>([]);
   // Loot tables: the rows (structured, so kept apart from the form text).
@@ -171,7 +173,7 @@ export function HomebrewEditor({
     setErrors([]);
     setSaving(true);
     const visibility = isOfficial ? ("official" as const) : share ? ("public" as const) : ("private" as const);
-    const input = { kind, entry: parsed.entry, description: description.trim() || null, visibility };
+    const input = { kind, entry: parsed.entry, description: description.trim() || null, visibility, aiUse: ai.aiUse ?? null, aiNote: ai.aiUse ? ai.aiNote?.trim() || null : null };
     const run = () => (start.existing ? client.updateHomebrew(start.existing.id, input, csrfToken()) : client.createHomebrew(input, csrfToken()));
     const result = visibility === "public" ? await withDisplayName(run, "Shared homebrew is credited to your display name.") : await run();
     setSaving(false);
@@ -183,7 +185,7 @@ export function HomebrewEditor({
   };
 
   // Ask before closing on unsaved work (Esc or a stray click outside would lose it).
-  const dirty = useChangedSince(JSON.stringify([kind, values, effects, description, share, lootRows, encounter, image, snapshot, isOfficial]));
+  const dirty = useChangedSince(JSON.stringify([kind, values, effects, description, ai, share, lootRows, encounter, image, snapshot, isOfficial]));
   const guardedClose = useGuardedClose(dirty, onClose);
   const close = () => void guardedClose();
   const title = `${start.existing ? "Edit" : "New"} homebrew ${HOMEBREW_KIND_LABEL[kind].toLowerCase()}`;
@@ -330,6 +332,9 @@ export function HomebrewEditor({
           <span>Notes <span className="muted">(where it comes from, how to use it)</span></span>
           <textarea rows={2} value={description} maxLength={2000} onChange={(e) => setDescription(e.target.value)} />
         </label>
+        <div className="homebrew-field wide">
+          <AiUseField noun="entry" value={ai} onChange={setAi} />
+        </div>
         {isAdmin ? (
           <label className="inline homebrew-share">
             <input type="checkbox" checked={isOfficial} onChange={(e) => setIsOfficial(e.target.checked)} />
