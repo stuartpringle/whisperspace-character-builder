@@ -38,3 +38,29 @@ export async function shareNpcList(client: PlatformClient, list: NpcList, share:
   }
   return share ? `Shared. Anyone can find this ${what} and follow it.` : `This ${what} is private again. Followers no longer see it.`;
 }
+
+/**
+ * Delete a list or module after saying what goes with it (followers, published versions). Its NPCs
+ * and homebrew stay. True once it's deleted; false if cancelled or it failed (the error is shown).
+ */
+export async function deleteNpcListConfirmed(client: PlatformClient, list: NpcList): Promise<boolean> {
+  const kind = list.module ? "module" : "list";
+  const followers = list.followers ?? 0;
+  const lost = [
+    followers ? `${followers === 1 ? "1 person follows" : `${followers} people follow`} it and will lose it` : "",
+    list.latestVersion ? `its published versions (latest: ${list.latestVersion.label}) are deleted too, for everyone on them` : "",
+  ].filter(Boolean);
+  const ok = await confirmDialog({
+    title: `Delete the ${kind} "${list.name}"?`,
+    message: `Only the ${kind} goes: its NPCs and homebrew stay in your bestiary.${lost.length ? ` But ${lost.join(", and ")}.` : ""}${list.module ? " Campaigns running it keep their progress but can't open it." : ""} This can't be undone.`,
+    confirmLabel: `Delete ${kind}`,
+    danger: true,
+  });
+  if (!ok) return false;
+  const result = await client.deleteNpcList(list.id, csrfToken());
+  if (!result.ok) {
+    await alertDialog({ title: "Something went wrong", message: describeNpcError(result) });
+    return false;
+  }
+  return true;
+}

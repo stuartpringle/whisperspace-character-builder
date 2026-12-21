@@ -12,7 +12,7 @@ import { countChanges } from "../ui/countChanges";
 import { useDragReorder } from "../ui/useDragReorder";
 import { readCsrfCookie } from "../platform/characterApi";
 import { describeNpcError, withDisplayName } from "../bestiary/client";
-import { shareNpcList } from "../bestiary/shareList";
+import { deleteNpcListConfirmed, shareNpcList } from "../bestiary/shareList";
 import { ImageField } from "../catalog/ImageField";
 import { HomebrewEditor } from "../catalog/HomebrewEditor";
 import { useCatalogData } from "../catalog/useCatalogData";
@@ -340,6 +340,12 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
     }
   };
 
+  const remove = async () => {
+    if (!(await deleteNpcListConfirmed(client, list))) return;
+    await onChanged();
+    void navigate(MODULES_PATH);
+  };
+
   const memberLabel = (m: ModuleMember | undefined) =>
     m ? (
       <>
@@ -565,7 +571,10 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
         ) : (
           <p className="muted">Not published yet.</p>
         )}
-        <p><button type="button" className="ghost danger" onClick={() => void unmake()}>Turn back into a plain list…</button></p>
+        <p className="inline wrap">
+          <button type="button" className="ghost danger" onClick={() => void unmake()}>Turn back into a plain list…</button>
+          <button type="button" className="ghost danger" onClick={() => void remove()}>Delete module…</button>
+        </p>
       </Section>
 
       {editingVersion ? (

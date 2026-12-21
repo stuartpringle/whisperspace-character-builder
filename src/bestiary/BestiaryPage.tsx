@@ -1,5 +1,5 @@
 import { copyName } from "../ui/copyName";
-import { shareNpcList } from "./shareList";
+import { deleteNpcListConfirmed, shareNpcList } from "./shareList";
 import { addToModuleSection } from "../modules/moduleMembers";
 import { clearLeaveGuard, confirmLeave } from "../ui/leaveGuard";
 import { alertDialog, confirmDialog } from "../ui/dialogs";
@@ -203,21 +203,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
   };
 
   const deleteList = async (list: NpcList) => {
-    const kind = list.module ? "module" : "list";
-    const followers = list.followers ?? 0;
-    const lost = [
-      followers ? `${followers === 1 ? "1 person follows" : `${followers} people follow`} it and will lose it` : "",
-      list.latestVersion ? `its published versions (latest: ${list.latestVersion.label}) are deleted too, for everyone on them` : "",
-    ].filter(Boolean);
-    const ok = await confirmDialog({
-      title: `Delete the ${kind} "${list.name}"?`,
-      message: `Only the ${kind} goes: its NPCs and homebrew stay in your bestiary.${lost.length ? ` But ${lost.join(", and ")}. This can't be undone.` : ""}`,
-      confirmLabel: `Delete ${kind}`,
-      danger: true,
-    });
-    if (!ok) return;
-    const result = await client.deleteNpcList(list.id, csrfToken());
-    if (!result.ok) return alertDialog({ title: "Something went wrong", message: describeNpcError(result) });
+    if (!(await deleteNpcListConfirmed(client, list))) return;
     selectList(null);
     void refreshLists();
   };
