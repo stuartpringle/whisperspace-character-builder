@@ -2,7 +2,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CREATOR_KIT_LIVE,
   DEFAULT_MODULE_STYLE,
+  MODULE_BORDER_STYLES,
+  MODULE_BORDER_STYLE_LABEL,
+  MODULE_BOX_ROLES,
   MODULE_FONTS,
+  MODULE_OFFICIAL_ART,
+  MODULE_PAGE_FIT_LABEL,
   MODULE_HOUSE_STYLES,
   MODULE_TEXT_ROLES,
   MODULE_TEXT_ROLE_HINT,
@@ -10,12 +15,18 @@ import {
   MODULE_STYLE_TEXT_MAX,
   moduleFooterText,
   cleanModuleStyle,
+  isModuleImage,
   moduleFileTitle,
+  moduleStyleContrastProblems,
+  moduleStylePictures,
+  withModulePictures,
   moduleFontFileRef,
   moduleStyleFromText,
   moduleStyleToText,
   type ModuleDocument,
+  type ModuleBoxBorder,
   type ModuleFile,
+  type ModulePageFit,
   type ModuleStyle,
   type ModuleTextRole,
   type ModuleTextStyle,
@@ -25,11 +36,27 @@ import { alertDialog } from "../../ui/dialogs";
 import { downloadText } from "../../model/csv";
 import { PrintDoc } from "./PrintDoc";
 import { loadModuleFontFiles } from "./printFonts";
+import { usePictureLinks } from "./pictureLinks";
+
+/** A picture for the page art or a border: one of the module's pictures, or official art for that use. */
+function PictureSelect(props: { label: string; value: string | null | undefined; pictures: ModuleFile[]; use: "background" | "frame" | "border"; onChange: (fileId: string | null) => void }) {
+  return (
+    <label>
+      {props.label}
+      <select value={props.value ?? ""} onChange={(e) => props.onChange(e.target.value || null)}>
+        <option value="">None</option>
+        {props.pictures.map((f) => <option key={f.id} value={f.id}>{moduleFileTitle(f)}</option>)}
+        {MODULE_OFFICIAL_ART.filter((a) => a.use === props.use).map((a) => <option key={a.id} value={`official:${a.id}`}>{a.name} (Whisperspace)</option>)}
+      </select>
+    </label>
+  );
+}
 
 /** A few lines in every role, for the preview. */
 const SAMPLE: ModuleDocument = {
   title: "Sample",
   byline: "",
+  cover: null,
   version: "1.0",
   blocks: [
     { kind: "heading", level: 1, text: "The Dock Job" },
@@ -56,6 +83,9 @@ export function ModuleStylePanel(props: {
   const { client, listId, files, onChange } = props;
   const style = useMemo(() => (props.style ? cleanModuleStyle(props.style) : DEFAULT_MODULE_STYLE), [props.style]);
   const fontFiles = files.filter((f) => f.kind === "font");
+  const pictures = files.filter((f) => isModuleImage(f.mime));
+  const { links: pictureLinks } = usePictureLinks(client, listId, moduleStylePictures(style));
+  const contrast = moduleStyleContrastProblems(style);
   const [open, setOpen] = useState<ModuleTextRole | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
   const [, setFontsLoaded] = useState(0);
@@ -69,12 +99,20 @@ export function ModuleStylePanel(props: {
 
   const set = (next: ModuleStyle) => onChange(cleanModuleStyle(next));
   const setRole = (role: ModuleTextRole, patch: Partial<ModuleTextStyle>) => set({ ...style, roles: { ...style.roles, [role]: { ...style.roles[role], ...patch } } });
+  const setBorder = (role: ModuleTextRole, patch: Partial<ModuleBoxBorder>) => setRole(role, { border: { ...style.roles[role].border, ...patch } });
+  const setPage = (patch: Partial<ModuleStyle["page"]>) => set({ ...style, page: { ...style.page, ...patch } });
 
   const importFile = async (file: File) => {
     if (file.size > MODULE_STYLE_TEXT_MAX) return alertDialog({ title: "That file is too big", message: "A style file is a few kilobytes of text." });
-    const { style: imported, unknown } = moduleStyleFromText(await file.text(), style);
+    const read = moduleStyleFromText(await file.text(), style);
+    // Pictures are this module's files: ones the file names that this module doesn't have are left out.
+    const { style: imported, dropped } = withModulePictures(read.style, (id) => pictures.some((f) => f.id === id));
     set(imported);
-    if (unknown.length) await alertDialog({ title: `Imported ${imported.name}`, message: `Some lines weren't understood and were skipped: ${unknown.slice(0, 6).join(" · ")}${unknown.length > 6 ? " …" : ""}` });
+    const notes = [
+      read.unknown.length ? `Some lines weren't understood and were skipped: ${read.unknown.slice(0, 6).join(" · ")}${read.unknown.length > 6 ? " …" : ""}` : null,
+      dropped ? `${dropped} picture${dropped === 1 ? " it names isn't" : "s it names aren't"} in this module, so ${dropped === 1 ? "it was" : "they were"} left out: choose pictures under Page art and the boxes.` : null,
+    ].filter(Boolean);
+    if (notes.length) await alertDialog({ title: `Imported ${imported.name}`, message: notes.join("\n\n") });
   };
   const houseIndex = MODULE_HOUSE_STYLES.findIndex((h) => JSON.stringify(h) === JSON.stringify(style));
 
@@ -143,6 +181,66 @@ export function ModuleStylePanel(props: {
           ) : null}
         </div>
 
+        <h4 className="module-style-subhead">Page art</h4>
+        <div className="inline wrap">
+          <label className="inline-check">
+            <input type="checkbox" checked={!!style.page.color} onChange={(e) => setPage({ color: e.target.checked ? "#fdf6e3" : null })} /> Paper colour
+          </label>
+          {style.page.color ? (
+            <label>
+              Colour
+              <input type="color" value={style.page.color} onChange={(e) => setPage({ color: e.target.value })} />
+            </label>
+          ) : null}
+        </div>
+        <div className="inline wrap">
+          <PictureSelect label="Background" value={style.page.image?.fileId} pictures={pictures} use="background" onChange={(fileId) => setPage({ image: fileId ? { fileId, fit: style.page.image?.fit ?? "cover", strength: style.page.image?.strength ?? 25 } : null })} />
+          {style.page.image ? (
+            <>
+              <label>
+                Fit
+                <select value={style.page.image.fit} onChange={(e) => setPage({ image: { ...style.page.image!, fit: e.target.value as ModulePageFit } })}>
+                  {(Object.keys(MODULE_PAGE_FIT_LABEL) as ModulePageFit[]).map((f) => <option key={f} value={f}>{MODULE_PAGE_FIT_LABEL[f]}</option>)}
+                </select>
+              </label>
+              <label title="Behind text, 15–30% keeps it readable">
+                Strength {style.page.image.strength}%
+                <input type="range" min={0} max={100} step={5} value={style.page.image.strength} onChange={(e) => setPage({ image: { ...style.page.image!, strength: Number(e.target.value) } })} />
+              </label>
+            </>
+          ) : null}
+        </div>
+        <div className="inline wrap">
+          <PictureSelect label="Page 1's own background" value={style.page.firstPageImage?.fileId} pictures={pictures} use="background" onChange={(fileId) => setPage({ firstPageImage: fileId ? { fileId, fit: style.page.firstPageImage?.fit ?? "cover" } : null })} />
+          {style.page.firstPageImage ? (
+            <label>
+              Fit
+              <select value={style.page.firstPageImage.fit} onChange={(e) => setPage({ firstPageImage: { ...style.page.firstPageImage!, fit: e.target.value as "cover" | "contain" } })}>
+                <option value="cover">{MODULE_PAGE_FIT_LABEL.cover}</option>
+                <option value="contain">{MODULE_PAGE_FIT_LABEL.contain}</option>
+              </select>
+            </label>
+          ) : null}
+          <PictureSelect label="Frame (over every page)" value={style.page.frame?.fileId} pictures={pictures} use="frame" onChange={(fileId) => setPage({ frame: fileId ? { fileId } : null })} />
+        </div>
+        <div className="inline wrap">
+          <label className="inline-check" title="The cover picture from Details across page 1, with the title and byline">
+            <input type="checkbox" checked={style.page.coverPage} onChange={(e) => setPage({ coverPage: e.target.checked })} /> Cover page
+          </label>
+          <label className="inline-check">
+            <input type="checkbox" checked={style.page.sectionBreak === "page"} onChange={(e) => setPage({ sectionBreak: e.target.checked ? "page" : "none" })} /> Start each section on a new page
+          </label>
+        </div>
+        <p className="muted">
+          {pictures.length ? "Backgrounds and frames are your module's pictures (upload them under Files). A frame is a PNG with a clear middle, stretched to the paper's edges." : "Upload pictures under Files to use them as a background, a frame or a box border."}{" "}
+          The export page can leave the page art out for printing at home.
+        </p>
+        {contrast.length ? (
+          <p className="notice" role="status">
+            Hard to read (contrast under 4.5:1 against its box or the paper): {contrast.map((c) => `${MODULE_TEXT_ROLE_LABEL[c.role]} (${c.ratio}:1)`).join(", ")}.
+          </p>
+        ) : null}
+
         <div className="module-style-roles">
           {MODULE_TEXT_ROLES.map((role) => {
             const r = style.roles[role];
@@ -204,6 +302,52 @@ export function ModuleStylePanel(props: {
                         <input type="color" value={r.background} onChange={(e) => setRole(role, { background: e.target.value })} />
                       </label>
                     ) : null}
+                    {(MODULE_BOX_ROLES as readonly ModuleTextRole[]).includes(role) ? (
+                      <>
+                        <label>
+                          Border
+                          <select value={r.border.style} onChange={(e) => setBorder(role, { style: e.target.value as ModuleBoxBorder["style"] })} disabled={!!r.borderImage}>
+                            {MODULE_BORDER_STYLES.map((b) => <option key={b} value={b}>{MODULE_BORDER_STYLE_LABEL[b]}</option>)}
+                          </select>
+                        </label>
+                        {r.border.style !== "none" && !r.borderImage ? (
+                          <>
+                            <label>
+                              Width (pt)
+                              <input type="number" min={0.25} max={6} step={0.25} value={r.border.width} onChange={(e) => setBorder(role, { width: Number(e.target.value) })} />
+                            </label>
+                            <label className="inline-check">
+                              <input type="checkbox" checked={r.border.color === null} onChange={(e) => setBorder(role, { color: e.target.checked ? null : style.accent })} /> Accent colour
+                            </label>
+                            {r.border.color !== null ? (
+                              <label>
+                                Border colour
+                                <input type="color" value={r.border.color} onChange={(e) => setBorder(role, { color: e.target.value })} />
+                              </label>
+                            ) : null}
+                            {r.border.style !== "bar" ? (
+                              <label>
+                                {r.border.style === "cut" ? "Cut (pt)" : "Round corners (pt)"}
+                                <input type="number" min={0} max={24} step={1} value={r.border.radius} onChange={(e) => setBorder(role, { radius: Number(e.target.value) })} />
+                              </label>
+                            ) : null}
+                          </>
+                        ) : null}
+                        <PictureSelect label="Border picture" value={r.borderImage?.fileId} pictures={pictures} use="border" onChange={(fileId) => setRole(role, { borderImage: fileId ? { fileId, slice: r.borderImage?.slice ?? 30, width: r.borderImage?.width ?? 12 } : null })} />
+                        {r.borderImage ? (
+                          <>
+                            <label title="How much of the picture, from each edge, is corner (kept as it is); the rest stretches along the sides">
+                              Corner (%)
+                              <input type="number" min={1} max={50} value={r.borderImage.slice} onChange={(e) => setRole(role, { borderImage: { ...r.borderImage!, slice: Number(e.target.value) } })} />
+                            </label>
+                            <label>
+                              Edge width (pt)
+                              <input type="number" min={2} max={48} value={r.borderImage.width} onChange={(e) => setRole(role, { borderImage: { ...r.borderImage!, width: Number(e.target.value) } })} />
+                            </label>
+                          </>
+                        ) : null}
+                      </>
+                    ) : null}
                   </div>
                 ) : null}
               </div>
@@ -229,12 +373,12 @@ export function ModuleStylePanel(props: {
         </div>
         <p className="muted">
           Fonts here are open-licence fonts that may be embedded in PDFs. To use your own, upload a WOFF2, TTF or OTF file under Files (only fonts whose licence allows embedding).
-          The style file is plain text: share it, or keep one for all your modules.
+          The style file is plain text: share it, or keep one for all your modules. It names pictures by file, which belong to this module: in another module, choose them again.
         </p>
       </div>
       <div>
         <div className="module-style-preview" aria-label="Preview">
-          <PrintDoc doc={SAMPLE} style={style} imageUrl={() => undefined} />
+          <PrintDoc doc={SAMPLE} style={style} imageUrl={(ref) => pictureLinks.get(ref)} />
         </div>
       </div>
     </div>
