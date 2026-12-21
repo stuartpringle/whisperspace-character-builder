@@ -9,11 +9,12 @@ import { Modal } from "../ui/Modal";
 import { useDocumentTitle } from "../ui/useDocumentTitle";
 import { readCsrfCookie } from "../platform/characterApi";
 import { CampaignView } from "./CampaignView";
+import { LoadError } from "../ui/LoadError";
+import { plainClick } from "../ui/AppLink";
 
 // /campaigns: your games, as GM or player. /campaigns/:id is one of them; /campaigns/join?code=
 // is where an invite link lands (rules-api campaigns.php).
 
-const plainClick = (e: MouseEvent) => e.button === 0 && !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey);
 const route = () => {
   const [, , id] = window.location.pathname.split("/");
   return id ? decodeURIComponent(id) : null;
@@ -28,9 +29,11 @@ export function CampaignsPage({ app }: { app: BuilderApp }) {
     return () => window.removeEventListener("popstate", onPop);
   }, []);
   const [items, setItems] = useState<CampaignSummary[] | null>(null);
+  const [loadError, setLoadError] = useState(false);
   const load = useCallback(async () => {
     if (!user) return setItems([]);
     const r = await client.listCampaigns();
+    setLoadError(!r.ok);
     setItems(r.ok ? r.data.items : []);
   }, [client, user]);
   useEffect(() => void load(), [load]);
@@ -42,8 +45,13 @@ export function CampaignsPage({ app }: { app: BuilderApp }) {
   const open = (campaignId: string) => void navigate(`${CAMPAIGNS_PATH}/${encodeURIComponent(campaignId)}`);
   // Seats the GM made for players who hadn't joined yet: someone joining may be one of them.
   const [seatChoice, setSeatChoice] = useState<CampaignJoinPreview | null>(null);
+  // Join pressed while logged out: log in first, then carry on joining.
+  const [joinAfterLogin, setJoinAfterLogin] = useState(false);
   const join = async (seatId?: string) => {
-    if (!user) return setAuthDialogOpen(true);
+    if (!user) {
+      setJoinAfterLogin(true);
+      return setAuthDialogOpen(true);
+    }
     setJoinError(null);
     if (seatId === undefined && !seatChoice) {
       const preview = await client.previewCampaignJoin(code);
@@ -57,6 +65,13 @@ export function CampaignsPage({ app }: { app: BuilderApp }) {
     await load();
     open(r.data.campaign.id);
   };
+
+  useEffect(() => {
+    if (!user || !joinAfterLogin) return;
+    setJoinAfterLogin(false);
+    void join();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, joinAfterLogin]);
 
   if (id && id !== "join") {
     return (
@@ -122,7 +137,7 @@ export function CampaignsPage({ app }: { app: BuilderApp }) {
       {user ? (
         <>
           <Section title="Campaigns you run">
-            {items === null ? <p className="muted">Loading…</p> : run.length ? <div className="module-cards">{run.map(card)}</div> : <p className="muted">None yet. Start one, add the modules you're running and send your players the invite code.</p>}
+            {loadError ? <LoadError message="Couldn't load your campaigns." onRetry={() => void load()} /> : items === null ? <p className="muted">Loading…</p> : run.length ? <div className="module-cards">{run.map(card)}</div> : <p className="muted">None yet. Start one, add the modules you're running and send your players the invite code.</p>}
           </Section>
           {play.length ? (
             <Section title="Campaigns you play in">
@@ -151,7 +166,7 @@ export function CampaignsPage({ app }: { app: BuilderApp }) {
 function SignInFirst({ onSignIn }: { onSignIn: () => void }) {
   return (
     <p className="notice">
-      <button type="button" className="link-button" onClick={onSignIn}>Sign in</button> to run or join a campaign.
+      <button type="button" className="link-button" onClick={onSignIn}>Log in</button> to run or join a campaign.
     </p>
   );
 }

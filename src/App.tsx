@@ -2,6 +2,7 @@ import { lazy, Suspense, type ReactNode } from "react";
 import { useBuilderApp } from "./app/useBuilderApp";
 import { BuilderPage } from "./app/pages/BuilderPage";
 import { PageShell } from "./app/chrome/PageShell";
+import { PageErrorBoundary } from "./ui/PageErrorBoundary";
 
 // The builder (the front page) is in the main bundle; every other page is its own file, loaded
 // the first time it's opened.
@@ -28,16 +29,11 @@ const NotFoundPage = named(() => import("./app/pages/NotFoundPage"), "NotFoundPa
 export default function App() {
   const app = useBuilderApp();
   const { page, viewId } = app;
+  const shell = (node: ReactNode) => <PageShell app={app}>{node}</PageShell>;
   const lazyPage = (node: ReactNode) => (
-    <Suspense
-      fallback={
-        <PageShell app={app}>
-          <p className="muted page-loading">Loading…</p>
-        </PageShell>
-      }
-    >
-      {node}
-    </Suspense>
+    <PageErrorBoundary key={page} wrap={shell}>
+      <Suspense fallback={shell(<p className="muted page-loading">Loading…</p>)}>{node}</Suspense>
+    </PageErrorBoundary>
   );
   if (page === "view" && viewId) return lazyPage(<ViewPage app={app} />);
   if (page === "bestiary") return lazyPage(<BestiaryRoute app={app} />);

@@ -3,6 +3,7 @@ import { Menu, type MenuItem } from "../../ui/Menu";
 import { BESTIARY_PATH, CAMPAIGNS_PATH, ENCOUNTERS_PATH, FEATS_PATH, GEAR_PATH, MODERATION_PATH, MODULES_PATH, PREGENS_PATH, TABLES_PATH } from "../paths";
 import type { AppPage } from "../constants";
 import type { BuilderApp } from "../useBuilderApp";
+import { plainClick } from "../../ui/AppLink";
 
 // The site header at the top of every page: the shared Whisperspace header (shared-ui's
 // <ws-header>, loaded in index.html), whose top row is the Whisperspace sites (with Play ▾ → In
@@ -14,7 +15,6 @@ import type { BuilderApp } from "../useBuilderApp";
 // encounters/HandoutsPage.tsx). On a phone, where the sections are already a folded list, the
 // Library's pages are listed in place instead of behind a second menu.
 
-const plainClick = (event: MouseEvent) => event.button === 0 && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
 
 export function SiteHeader({ app }: { app: BuilderApp }) {
   const { user, navigate, activeMenuPage, handleLogout, setAuthDialogOpen, setAuthPostLoginAction } = app;

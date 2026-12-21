@@ -73,3 +73,8 @@ export async function confirmLeave(): Promise<boolean> {
 export function clearLeaveGuard(): void {
   guard = null;
 }
+
+/** True while a page has unsaved work. */
+export function hasLeaveGuard(): boolean {
+  return guard !== null;
+}

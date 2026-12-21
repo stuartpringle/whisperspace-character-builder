@@ -19,6 +19,7 @@ import { useCatalogData } from "./useCatalogData";
 import { describeHomebrewError } from "./homebrewForm";
 import { catalogToCsv, csvToHomebrew } from "./catalogCsv";
 import { csvFilename, downloadText } from "../model/csv";
+import { plainClick } from "../ui/AppLink";
 
 // A catalog page (Gear, Feats): official entries from the rules data plus homebrew (your own and
 // what the community shares, from the character API's /homebrew). Anyone can browse; signed-in
@@ -72,7 +73,6 @@ function parseRoute(kinds: CatalogKind[], pathname: string, bareFirstKind = fals
   return { kind: known?.id ?? kinds[0].id, id: known && second ? second : null };
 }
 
-const plainClick = (event: MouseEvent) => event.button === 0 && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
 
 const rowSource = (row: CatalogRow): Exclude<Source, "" | "lists"> =>
   !row.homebrew || row.homebrew.visibility === "official" ? "official" : row.homebrew.owned ? "mine" : "community";

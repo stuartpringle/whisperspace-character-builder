@@ -18,6 +18,7 @@ import { downloadBlob, downloadText } from "../../model/csv";
 import { Menu } from "../../ui/Menu";
 import { PrintDoc } from "./PrintDoc";
 import { loadModuleFontFiles } from "./printFonts";
+import { Unavailable } from "../../ui/Unavailable";
 
 /** What to print: your own module as saved, or someone else's as you see it (getCommunityList). */
 export type PrintSource = { name: string; author?: string | null; version?: string | null; module: ModuleDetails };
@@ -40,7 +41,8 @@ async function inBatches<T, R>(items: T[], size: number, fn: (item: T) => Promis
 export function ModulePrint({ app, listId, own }: { app: BuilderApp; listId: string; own?: PrintSource }) {
   const { platformClient: client, gearData, navigate } = app;
   const [source, setSource] = useState<PrintSource | null>(own ?? null);
-  const [missing, setMissing] = useState(false);
+  const [missing, setMissing] = useState<number | null>(null); // the failed load's status
+  const [attempt, setAttempt] = useState(0);
   const [npcs, setNpcs] = useState<Map<string, ModuleDocNpc> | null>(null);
   const [homebrew, setHomebrew] = useState<Map<string, ModuleDocHomebrew> | null>(null);
   const [images, setImages] = useState<Map<string, string>>(new Map());
@@ -58,16 +60,18 @@ export function ModulePrint({ app, listId, own }: { app: BuilderApp; listId: str
   useEffect(() => {
     if (own) return setSource(own);
     let active = true;
+    setMissing(null);
     void client.getCommunityList(listId).then((r) => {
       if (!active) return;
-      if (!r.ok || !r.data.list.module) return setMissing(true);
+      if (!r.ok) return setMissing(r.status);
+      if (!r.data.list.module) return setMissing(404);
       const list = r.data.list;
       setSource({ name: list.name, author: list.author, version: list.version?.label ?? null, module: list.module! });
     });
     return () => {
       active = false;
     };
-  }, [client, listId, own]);
+  }, [client, listId, own, attempt]);
 
   const gear = useMemo(() => ({ weapons: gearData?.weapons.weapons ?? [], armour: gearData?.armour.armor ?? [] }), [gearData]);
   useEffect(() => {
@@ -117,7 +121,13 @@ export function ModulePrint({ app, listId, own }: { app: BuilderApp; listId: str
     };
   }, [style, client, listId]);
 
-  if (missing) return <p className="muted page-loading">This module doesn't exist or isn't shared.</p>;
+  if (missing !== null) {
+    return (
+      <div className="page-loading">
+        <Unavailable status={missing} gone="This module doesn't exist or isn't shared." failed="Couldn't load the module." back={{ href: MODULES_PATH, label: "Modules" }} navigate={navigate} onRetry={() => setAttempt((n) => n + 1)} />
+      </div>
+    );
+  }
   const files = source?.module.files ?? [];
   const markdown = () => {
     if (!doc || !source) return;

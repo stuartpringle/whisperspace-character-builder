@@ -46,7 +46,6 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
     groupRemovalBusy,
     syncCharacterViewModeQuery,
     availableCharacterGroups,
-    sortedSearchedCharacters,
     sortedFilteredCharacters,
     characterGroupMembers,
     localSaveList,
@@ -328,19 +327,19 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
           </button>
         </div>
         {characterListError ? <p className="error">{characterListError}</p> : null}
-        {characterListLoading ? <p className="muted">Loading characters...</p> : null}
+        {characterListLoading ? <p className="muted">Loading characters…</p> : null}
         {effectiveListViewMode === "all" ? (
           <div className="character-table">
             {renderCharacterTableHead()}
-            {sortedSearchedCharacters.length > 0 ? (
-              sortedSearchedCharacters.map((entry) => renderCharacterRow(entry))
+            {sortedFilteredCharacters.length > 0 ? (
+              sortedFilteredCharacters.map((entry) => renderCharacterRow(entry))
             ) : (
               <p className="muted">
                 {characterListLoading
                   ? ""
                   : characterSummaries.length === 0
                     ? "No characters saved to your account yet."
-                    : "No characters match the current search."}
+                    : characterGroupFilter === "all" ? "No characters match the current search." : "No characters in this group match."}
               </p>
             )}
           </div>

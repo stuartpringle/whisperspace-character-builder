@@ -101,16 +101,17 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
       ...toAdd.filter((m) => m.type === "homebrew").map((m) => client.addHomebrewToList(list.id, m.id, csrf)),
       ...toRemove.filter((m) => m.type === "homebrew").map((m) => client.removeHomebrewFromList(list.id, m.id, csrf)),
     ]);
-    let problem = results.some((r) => !r.ok) ? "Couldn't change what's in the module." : null;
+    const failedChange = results.find((r) => !r.ok);
+    let problem = failedChange && !failedChange.ok ? `Couldn't change what's in the module.${failedChange.message ? ` ${failedChange.message}` : ""}` : null;
     const module = draftRef.current;
     if (!problem && JSON.stringify(module) !== JSON.stringify(savedModule)) {
       const result = await client.setListModule(list.id, module, csrf);
       if (result.ok) setSavedModule(module);
-      else problem = result.error === "module_too_large" ? "This module is too large to save." : result.error === "ai_content" ? `It has pictures drawn with AI (${aiDrawn.join(", ")}), so it can't say "Made without AI". Change that under Details, or remove them.` : "Couldn't save the module.";
+      else problem = result.error === "module_too_large" ? "This module is too large to save." : result.error === "ai_content" ? `It has pictures drawn with AI (${aiDrawn.join(", ")}), so it can't say "Made without AI". Change that under Details, or remove them.` : result.message ? `Couldn't save the module: ${result.message}` : "Couldn't save the module.";
     }
     if (!problem && name.trim() && name.trim() !== list.name) {
       const result = await client.updateNpcList(list.id, { name: name.trim() }, csrf);
-      if (!result.ok) problem = "Couldn't rename it.";
+      if (!result.ok) problem = result.message ? `Couldn't rename it: ${result.message}` : "Couldn't rename it.";
     }
     await reloadMembers();
     setPendingAdd([]);
@@ -475,7 +476,8 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
               {paths ? <SectionLeadsEditor section={section} sections={draft.sections} onChange={(patch) => setSection(i, patch)} /> : null}
             </div>
           ))}
-          <button type="button" className="ghost" onClick={() => set({ sections: [...draft.sections, newSection(draft.sections.length + 1)] })}>+ New section</button>
+          <button type="button" className="ghost" disabled={draft.sections.length >= MODULE_SECTIONS_MAX} onClick={() => set({ sections: [...draft.sections, newSection(draft.sections.length + 1)] })}>+ New section</button>
+          {draft.sections.length >= MODULE_SECTIONS_MAX ? <span className="muted">A module has up to {MODULE_SECTIONS_MAX} sections.</span> : null}
           {unplaced.length ? (
             <div className={`module-unplaced card-inset${dropOn === -1 ? " drop-target" : ""}`} {...(dragItem ? dropProps(-1) : {})}>
               <p className="muted">Not in a section (still part of the module){draft.sections.length ? ": drag into a section" : ""}.</p>

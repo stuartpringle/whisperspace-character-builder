@@ -278,6 +278,14 @@ a.menu-item.current {
   color: #7ae8b2;
 }
 
+.page-error,
+.load-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
 .conflict {
   background: rgba(62, 24, 19, 0.5);
   border: 1px solid rgba(255, 130, 130, 0.3);
@@ -728,8 +736,25 @@ a.button {
   transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
 }
 
+/* A label styled as a button with its file input inside: the input is hidden from view but
+   stays focusable (Tab reaches it, Enter or Space opens the picker); the label shows the focus. */
 label.ghost input {
-  display: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  opacity: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+label.ghost {
+  position: relative;
+}
+
+label.ghost:has(input:focus-visible) {
+  outline: 2px solid var(--ws-accent-hover, #3b82f6);
+  outline-offset: 2px;
 }
 
 button:hover,

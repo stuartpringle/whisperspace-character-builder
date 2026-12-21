@@ -12,12 +12,14 @@ import { SectionBlocksView } from "./SectionBlocks";
 import { SectionOnMaps } from "./MapKey";
 import { ModuleFilesView, useOpenModuleFile } from "./ModuleFiles";
 import { hiddenNote, hideEntry, reportEntry } from "../ui/reportDialog";
+import { Unavailable } from "../ui/Unavailable";
+import { alertDialog } from "../ui/dialogs";
 
 /** Someone else's module: what's in it, following it, and which version you're on. */
 export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId: string; onChanged: () => Promise<void> | void }) {
-  const { platformClient: client, user, homebrew, setAuthDialogOpen } = app;
+  const { platformClient: client, user, homebrew, setAuthDialogOpen, navigate } = app;
   const [list, setList] = useState<CommunityNpcList | null>(null);
-  const [missing, setMissing] = useState(false);
+  const [missing, setMissing] = useState<number | null>(null); // the failed load's status
   const [versions, setVersions] = useState<ModuleVersion[]>([]);
   const { members, reload: reloadMembers } = useModuleMembers(client, listId);
   const [changes, setChanges] = useState<ModuleChanges | null>(null);
@@ -37,7 +39,8 @@ export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId
 
   const load = useCallback(async () => {
     const [got, vs] = await Promise.all([client.getCommunityList(listId), client.getModuleVersions(listId)]);
-    if (!got.ok) return setMissing(true);
+    if (!got.ok) return setMissing(got.status);
+    setMissing(null);
     setList(got.data.list);
     if (vs.ok) setVersions(vs.data.items);
   }, [client, listId]);
@@ -47,7 +50,7 @@ export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId
   const flow = useMemo(() => moduleFlow({ sections: list?.module?.sections ?? [] }), [list?.module?.sections]);
   const paths = !!list?.module && moduleHasTool(list.module, "paths");
   const openFile = useOpenModuleFile(client, listId);
-  if (missing) return <p className="muted">This module doesn't exist or isn't shared.</p>;
+  if (missing !== null) return <Unavailable status={missing} gone="This module doesn't exist or isn't shared." failed="Couldn't load the module." back={{ href: MODULES_PATH, label: "Modules" }} navigate={navigate} onRetry={() => void load()} />;
   if (!list) return <p className="muted page-loading">Loading…</p>;
   const module = list.module;
   const reportTarget = { client, type: "list" as const, id: listId, name: list.name };
@@ -58,24 +61,23 @@ export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId
     setBusy(true);
     const result = await client.followList(listId, readCsrfCookie(), versionId);
     setBusy(false);
-    if (result.ok) {
-      setList(result.data.list);
-      setChanges(null);
-      await reloadMembers();
-      await onChanged();
-    }
+    if (!result.ok) return void alertDialog({ title: "Couldn't follow it", message: result.message ?? "Something went wrong. Try again in a moment." });
+    setList(result.data.list);
+    setChanges(null);
+    await reloadMembers();
+    await onChanged();
   };
   const unfollow = async () => {
     const result = await client.unfollowList(listId, readCsrfCookie());
-    if (result.ok) {
-      setList(result.data.list);
-      await onChanged();
-    }
+    if (!result.ok) return void alertDialog({ title: "Couldn't unfollow it", message: result.message ?? "Something went wrong. Try again in a moment." });
+    setList(result.data.list);
+    await onChanged();
   };
   const showChanges = async () => {
     if (!list.version) return;
     const result = await client.getModuleChanges(listId, list.version.id);
-    if (result.ok) setChanges(result.data);
+    if (!result.ok) return void alertDialog({ title: "Couldn't load the changes", message: "Try again in a moment." });
+    setChanges(result.data);
   };
 
   return (

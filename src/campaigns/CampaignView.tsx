@@ -22,7 +22,7 @@ import {
   type PlatformClient,
 } from "@whisperspace/sdk/platform-client";
 import type { BuilderApp } from "../app/useBuilderApp";
-import { MODULES_PATH } from "../app/paths";
+import { CAMPAIGNS_PATH, MODULES_PATH } from "../app/paths";
 import { PageHeader } from "../ui/PageHeader";
 import { Section } from "../ui/Section";
 import { SaveBar } from "../ui/SaveBar";
@@ -31,6 +31,7 @@ import { alertDialog, confirmDialog } from "../ui/dialogs";
 import { useDocumentTitle } from "../ui/useDocumentTitle";
 import { readCsrfCookie } from "../platform/characterApi";
 import { GmSeats, MyCharacter, PregensEditor, ShownList } from "./CampaignSeats";
+import { Unavailable } from "../ui/Unavailable";
 
 /** What the GM edits with the save bar; module progress is saved as it's ticked (like Owlbear does). */
 type Draft = { name: string; description: string; quests: CampaignQuest[]; log: CampaignLogEntry[]; factions: CampaignFaction[]; notes: string; characterRule: CampaignCharacterRule; pregens: string[] };
@@ -66,7 +67,7 @@ async function saveCampaign(client: PlatformClient, base: Campaign, change: (lat
 export function CampaignView({ app, campaignId, onChanged, onGone }: { app: BuilderApp; campaignId: string; onChanged: () => Promise<void> | void; onGone: () => void }) {
   const { platformClient: client, user, navigate } = app;
   const [campaign, setCampaign] = useState<Campaign | null>(null);
-  const [missing, setMissing] = useState(false);
+  const [missing, setMissing] = useState<number | null>(null); // the failed load's status
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -75,7 +76,8 @@ export function CampaignView({ app, campaignId, onChanged, onGone }: { app: Buil
 
   const load = useCallback(async () => {
     const r = await client.getCampaign(campaignId);
-    if (!r.ok) return setMissing(true);
+    if (!r.ok) return setMissing(r.status);
+    setMissing(null);
     setCampaign(r.data.campaign);
     setDraft(draftOf(r.data.campaign));
   }, [client, campaignId]);
@@ -96,7 +98,7 @@ export function CampaignView({ app, campaignId, onChanged, onGone }: { app: Buil
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, moduleKey]);
 
-  if (missing) return <p className="muted">This campaign doesn't exist, or you're not in it.</p>;
+  if (missing !== null) return <Unavailable status={missing} gone="This campaign doesn't exist, or you're not in it." failed="Couldn't load the campaign." back={{ href: CAMPAIGNS_PATH, label: "Campaigns" }} navigate={navigate} onRetry={() => void load()} />;
   if (!campaign || !draft) return <p className="muted page-loading">Loading…</p>;
   const gm = campaign.role === "gm";
   const saved = draftOf(campaign);
@@ -123,9 +125,11 @@ export function CampaignView({ app, campaignId, onChanged, onGone }: { app: Buil
     setCampaign(next);
     setDraft((d) => (d && changeCount ? d : draftOf(next)));
   };
+  const failed = (title: string, r: { message?: string }) => void alertDialog({ title, message: r.message ?? "Something went wrong. Try again in a moment." });
   const removeShown = async (itemId: string) => {
     const r = await client.removeCampaignShown(campaign.id, itemId, readCsrfCookie());
-    if (r.ok) setCampaign((c) => (c ? { ...c, state: { ...c.state, shown: c.state.shown.filter((x) => x.id !== itemId) } } : c));
+    if (!r.ok) return failed("Couldn't remove it", r);
+    setCampaign((c) => (c ? { ...c, state: { ...c.state, shown: c.state.shown.filter((x) => x.id !== itemId) } } : c));
   };
 
   // Progress is saved as it's ticked; the change shows at once.
@@ -143,28 +147,25 @@ export function CampaignView({ app, campaignId, onChanged, onGone }: { app: Buil
     const name = modules.get(listId)?.name ?? "this module";
     if (!(await confirmDialog({ title: `Stop running ${name}?`, message: "Its progress in this campaign (sections done, clues found) goes. The module itself stays as it is.", confirmLabel: "Remove it", danger: true }))) return;
     const r = await saveCampaign(client, campaign, (latest) => ({ state: { ...latest.state, modules: latest.state.modules.filter((m) => m.listId !== listId) } }));
-    if (r.ok) {
-      setCampaign(r.data.campaign);
-      setDraft((d) => (d && changeCount ? d : draftOf(r.data.campaign)));
-    }
+    if (!r.ok) return failed(`Couldn't remove ${name}`, r);
+    setCampaign(r.data.campaign);
+    setDraft((d) => (d && changeCount ? d : draftOf(r.data.campaign)));
   };
 
   const leave = async () => {
     if (!user) return;
     if (!(await confirmDialog({ title: `Leave ${campaign.name}?`, message: "You can join again with an invite code from the GM.", confirmLabel: "Leave", danger: true }))) return;
     const r = await client.removeCampaignMember(campaign.id, user.id, readCsrfCookie());
-    if (r.ok) {
-      await onChanged();
-      onGone();
-    }
+    if (!r.ok) return failed("Couldn't leave the campaign", r);
+    await onChanged();
+    onGone();
   };
   const remove = async () => {
     if (!(await confirmDialog({ title: `Delete ${campaign.name}?`, message: "Its quests, log, faction standing and progress go for good, and the players are no longer in it. Modules and characters stay.", confirmLabel: "Delete campaign", danger: true }))) return;
     const r = await client.deleteCampaign(campaign.id, readCsrfCookie());
-    if (r.ok) {
-      await onChanged();
-      onGone();
-    }
+    if (!r.ok) return failed("Couldn't delete the campaign", r);
+    await onChanged();
+    onGone();
   };
 
   return (

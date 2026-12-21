@@ -12,12 +12,13 @@ import { moduleFacts } from "./moduleMembers";
 import { FindModules } from "./FindModules";
 import { NewModuleDialog } from "./NewModuleDialog";
 import { ModulePrint } from "./print/ModulePrint";
+import { LoadError } from "../ui/LoadError";
+import { plainClick } from "../ui/AppLink";
 
 // /modules: adventures and campaigns. A module is one of your lists with a cover, blurb, sections
 // and published versions (rules-api modules.php). /modules/:id edits your own, or reads someone
 // else's (follow it, pick a version, see what changed).
 
-const plainClick = (e: MouseEvent) => e.button === 0 && !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey);
 const routeId = () => {
   const [, , id] = window.location.pathname.split("/");
   return id ? decodeURIComponent(id) : null;
@@ -40,15 +41,18 @@ export function ModulesPage({ app }: { app: BuilderApp }) {
   const [own, setOwn] = useState<NpcList[]>([]);
   const [following, setFollowing] = useState<CommunityNpcList[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const load = useCallback(async () => {
     if (!user) return setLoaded(true);
     const result = await client.listNpcLists();
+    setLoadError(!result.ok);
     if (result.ok) {
       setOwn(result.data.items);
       setFollowing(result.data.following ?? []);
     }
     setLoaded(true);
   }, [client, user]);
+  const loadFailed = <LoadError message="Couldn't load your modules." onRetry={() => void load()} />;
   useEffect(() => void load(), [load]);
   useDocumentTitle("Modules");
   const [creating, setCreating] = useState(false);
@@ -58,6 +62,7 @@ export function ModulesPage({ app }: { app: BuilderApp }) {
     if (user && !loaded) return <p className="muted page-loading">Loading…</p>;
     return <ModulePrint app={app} listId={id} own={ownList?.module ? { name: ownList.name, author: user?.displayName ?? null, module: ownList.module } : undefined} />;
   }
+  if (id && loadError && !ownList) return <PageShell app={app}>{loadFailed}</PageShell>;
   if (id && (!loaded || ownList)) {
     return (
       <PageShell app={app}>
@@ -103,16 +108,16 @@ export function ModulesPage({ app }: { app: BuilderApp }) {
       ) : (
         <>
           <Section title="Your modules">
-            {own.some((l) => l.module) ? <div className="module-cards">{own.filter((l) => l.module).map((l) => card(l, l.visibility === "public" ? "Public" : "Private"))}</div> : <p className="muted">None yet.</p>}
+            {loadError ? loadFailed : own.some((l) => l.module) ? <div className="module-cards">{own.filter((l) => l.module).map((l) => card(l, l.visibility === "public" ? "Public" : "Private"))}</div> : <p className="muted">None yet.</p>}
             <div className="inline wrap module-new">
               <button type="button" onClick={() => setCreating(true)}>+ New module…</button>
               <span className="muted">Start from a structure (one-shot, heist, investigation, sandbox, campaign){plainLists.length ? ", or turn one of your lists into a module" : ""}.</span>
             </div>
             {creating ? <NewModuleDialog client={client} lists={plainLists} onCreated={(id) => void created(id)} onClose={() => setCreating(false)} /> : null}
           </Section>
-          <Section title="Modules you follow">
+          {loadError ? null : <Section title="Modules you follow">
             {following.some((l) => l.module) ? <div className="module-cards">{following.filter((l) => l.module).map((l) => card(l, l.author ? `By ${l.author}` : ""))}</div> : <p className="muted">None yet: find one below.</p>}
-          </Section>
+          </Section>}
         </>
       )}
       <Section title="Handouts" description="Text and pictures to show your players: letters, wanted posters, maps, clues. Make them, then add them to a module's sections; a GM can also show them straight from Owlbear.">
