@@ -3527,14 +3527,16 @@ button.community-list-open:hover {
 }
 
 /* ---- Gear catalog (/gear) ---- */
-.gear-kind-tabs {
+.gear-kind-tabs,
+.page-tabs {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   margin-bottom: 16px;
 }
 
-.gear-kind-tab {
+.gear-kind-tab,
+.page-tab {
   padding: 7px 14px;
   border-radius: 999px;
   border: 1px solid rgba(96, 124, 180, 0.35);
@@ -3542,14 +3544,34 @@ button.community-list-open:hover {
   text-decoration: none;
 }
 
-.gear-kind-tab:hover {
+.gear-kind-tab:hover,
+.page-tab:hover {
   border-color: rgba(146, 179, 241, 0.7);
 }
 
-.gear-kind-tab.active {
+.gear-kind-tab.active,
+.page-tab.active {
   background: rgba(37, 99, 235, 0.28);
   border-color: rgba(96, 165, 250, 0.55);
   color: #f4f8ff;
+}
+
+/* Page tabs are buttons: drop the button look (the tab rules above give theirs). */
+.page-tab {
+  background: transparent;
+  font: inherit;
+  font-size: 0.95rem;
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.page-tab:focus-visible {
+  outline: 2px solid rgba(96, 165, 250, 0.8);
+  outline-offset: 2px;
+}
+
+.page-tabs {
+  margin: 4px 0 18px;
 }
 
 .gear-kind-select {

@@ -8,6 +8,7 @@ import { ModuleStylePanel } from "./print/StylePanel";
 import { Modal } from "../ui/Modal";
 import { alertDialog, confirmDialog } from "../ui/dialogs";
 import { SaveBar } from "../ui/SaveBar";
+import { PageTabs, useTabParam } from "../ui/PageTabs";
 import { countChanges } from "../ui/countChanges";
 import { useDragReorder } from "../ui/useDragReorder";
 import { readCsrfCookie } from "../platform/characterApi";
@@ -36,6 +37,9 @@ const DRAG_TYPE = "application/x-ws-module-item";
  */
 const rangeBackwards = (from?: number, to?: number) => from !== undefined && to !== undefined && from > to;
 
+/** The editor's tabs: writing the module, its files, how it looks, and its details and versions. */
+const MODULE_TABS = ["write", "files", "look", "details"] as const;
+
 export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: NpcList; onChanged: () => Promise<void> | void }) {
   const { platformClient: client, navigate, homebrew } = app;
   const { members, loading, reload: reloadMembers } = useModuleMembers(client, list.id);
@@ -52,6 +56,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
   const [pendingRemove, setPendingRemove] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [tab, setTab] = useTabParam(MODULE_TABS);
 
   const [changes, setChanges] = useState<UnpublishedModuleChanges | null>(null);
   const refreshChanges = useCallback(async () => {
@@ -381,6 +386,13 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
       ].filter(Boolean)
     : [];
 
+  const tabs = [
+    { id: "write" as const, label: "Write", note: draft.sections.length ? `${draft.sections.length} section${draft.sections.length === 1 ? "" : "s"}` : undefined },
+    { id: "files" as const, label: "Files", note: files.length ? String(files.length) : undefined },
+    { id: "look" as const, label: "Look" },
+    { id: "details" as const, label: "Details & versions" },
+  ];
+
   return (
     <>
       <PageHeader
@@ -421,161 +433,171 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
         ) : null}
       </div>
 
-      <Section title="Tools" description="Optional parts, for the modules that want them.">
-        <ToolsEditor module={draft} set={set} />
-      </Section>
+      <PageTabs label="Module editor" tabs={tabs} active={tab} onChange={setTab} />
 
-      <Section title="Story" description={`For the GM: what's going on and ways to draw the players in${moduleHasTool(draft, "clocks") ? ", and clocks counting down to trouble" : ""}.`}>
-        <StoryEditor module={draft} set={set} handouts={shownMembers.filter((m) => m.kind === "handout")} />
-      </Section>
+      <div role="tabpanel" hidden={tab !== "write"}>
+        <Section title="Story" description={`For the GM: what's going on and ways to draw the players in${moduleHasTool(draft, "clocks") ? ", and clocks counting down to trouble" : ""}.`}>
+          <StoryEditor module={draft} set={set} handouts={shownMembers.filter((m) => m.kind === "handout")} />
+        </Section>
 
-      <Section title="Files" description="The module's PDF, maps and pictures. Maps go into Owlbear scenes at their grid size; GMs who follow the module can open the rest.">
-        <ModuleFilesEditor
-          client={client}
-          listId={list.id}
-          isAdmin={!!app.user?.isAdmin}
-          files={files}
-          onAdd={addFile}
-          onImport={setImporting}
-          sections={draft.sections}
-          mapKey={moduleHasTool(draft, "mapkey")}
-          onChange={(id, patch) => setDraft((d) => ({ ...d, files: (d.files ?? []).map((f) => (f.id === id ? { ...f, ...patch } : f)) }))}
-          onRemove={(id) => setDraft((d) => withoutModuleFile(d, id))}
-        />
-      </Section>
-
-      <Section title="Print style" description="How the module looks printed or saved as a PDF: fonts, sizes and colours for each kind of text. The preview shows a sample.">
-        <ModuleStylePanel client={client} listId={list.id} style={draft.style} files={files} onChange={(style) => set({ style })} />
-      </Section>
-
-      <Section
-        title="Sections"
-        description={`Acts or scenes, in order. Each is a list of blocks: text to read out, notes for the GM, the NPCs, encounters, handouts and tables it uses${paths ? ", clues found there; then where play can go next (a section with no leads carries on to the next)" : ""}. Drag content between sections, or sections to reorder.`}
-      >
-        {loading ? <p className="muted">Loading…</p> : null}
-        {paths ? <FlowWarnings flow={flow} /> : null}
-        <TemplateLeftovers module={draft} />
-        {draft.sections.map((section, i) => (
-          <div
-            key={section.id}
-            className={`module-section card-inset${sectionDrag.cardClass(i)}${dropOn === i ? " drop-target" : ""}`}
-            {...sectionDrag.cardProps(i)}
-            {...(dragItem ? dropProps(i) : {})}
-          >
-            <div className="inline wrap module-section-head" {...sectionDrag.handleProps(i)}>
-              <span className="drag-grip" aria-hidden="true" title="Drag to reorder">⠿</span>
-              <input className="module-section-title" value={section.title} maxLength={120} aria-label={`Section ${i + 1} title`} onChange={(e) => setSection(i, { title: e.target.value })} />
-              <button type="button" className="ghost icon-button" aria-label={`Move ${section.title} up`} disabled={i === 0} onClick={() => moveSection(i, i - 1)}>↑</button>
-              <button type="button" className="ghost icon-button" aria-label={`Move ${section.title} down`} disabled={i === draft.sections.length - 1} onClick={() => moveSection(i, i + 1)}>↓</button>
-              <button type="button" className="ghost icon-button" aria-label={`Remove ${section.title}`} title="Remove section" onClick={() => void removeSection(i)}>🗑</button>
-            </div>
-            {paths ? <WaysIn links={flow.links.get(section.id)} /> : null}
-            <SectionBlocksEditor
-              section={section}
-              sections={draft.sections}
-              paths={paths}
-              onChange={(blocks) => setSection(i, { blocks })}
-              member={(ref) => memberLine(byKey.get(memberKey(ref)), memberKey(ref), i)}
-              onAddContent={() => setAdding(i)}
-              files={files}
-              onOpenFile={(f) => void openFile(f)}
-            />
-            {paths ? <SectionLeadsEditor section={section} sections={draft.sections} onChange={(patch) => setSection(i, patch)} /> : null}
-          </div>
-        ))}
-        <button type="button" className="ghost" onClick={() => set({ sections: [...draft.sections, newSection(draft.sections.length + 1)] })}>+ New section</button>
-        {unplaced.length ? (
-          <div className={`module-unplaced card-inset${dropOn === -1 ? " drop-target" : ""}`} {...(dragItem ? dropProps(-1) : {})}>
-            <p className="muted">Not in a section (still part of the module){draft.sections.length ? ": drag into a section" : ""}.</p>
-            <ul className="module-items">{unplaced.map((m) => memberChip(m, memberKey(m), () => removeFromModule(m), `Take ${m.name} out of the module`))}</ul>
-          </div>
-        ) : null}
-      </Section>
-
-      <Section title="Details" description="What GMs see before following it.">
-        <div className="homebrew-fields">
-          <div className="homebrew-field wide">
-            <span>Cover</span>
-            <ImageField value={draft.cover} onChange={(cover) => set({ cover })} client={client} />
-          </div>
-          <label className="homebrew-field wide">
-            <span>Blurb</span>
-            <textarea rows={4} maxLength={4000} value={draft.blurb ?? ""} placeholder="What it's about, for GMs deciding whether to run it." onChange={(e) => set({ blurb: e.target.value || undefined })} />
-          </label>
-          <label className="homebrew-field">
-            <span>Length</span>
-            <select value={draft.length ?? ""} onChange={(e) => set({ length: (e.target.value || undefined) as ModuleLength | undefined })}>
-              <option value="">Not given</option>
-              {MODULE_LENGTHS.map((l) => <option key={l} value={l}>{MODULE_LENGTH_LABEL[l]}</option>)}
-            </select>
-          </label>
-          <label className="homebrew-field">
-            <span>AI content</span>
-            <select value={draft.aiUse ?? ""} onChange={(e) => set({ aiUse: (e.target.value || undefined) as ModuleAiUse | undefined })}>
-              <option value="">Not said</option>
-              <option value="none" disabled={aiDrawn.length > 0 && draft.aiUse !== "none"}>{MODULE_AI_USE_LABEL.none}</option>
-              <option value="some">{MODULE_AI_USE_LABEL.some}</option>
-            </select>
-          </label>
-          {draft.aiUse === "some" ? (
-            <label className="homebrew-field wide">
-              <span>What AI was used for</span>
-              <input
-                value={draft.aiNote ?? ""}
-                maxLength={MODULE_AI_NOTE_MAX}
-                placeholder="e.g. Two battle maps are AI-generated"
-                onChange={(e) => set({ aiNote: e.target.value || undefined })}
+        <Section
+          title="Sections"
+          description={`Acts or scenes, in order. Each is a list of blocks: text to read out, notes for the GM, the NPCs, encounters, handouts and tables it uses${paths ? ", clues found there; then where play can go next (a section with no leads carries on to the next)" : ""}. Drag content between sections, or sections to reorder.`}
+        >
+          {loading ? <p className="muted">Loading…</p> : null}
+          {paths ? <FlowWarnings flow={flow} /> : null}
+          <TemplateLeftovers module={draft} />
+          {draft.sections.map((section, i) => (
+            <div
+              key={section.id}
+              className={`module-section card-inset${sectionDrag.cardClass(i)}${dropOn === i ? " drop-target" : ""}`}
+              {...sectionDrag.cardProps(i)}
+              {...(dragItem ? dropProps(i) : {})}
+            >
+              <div className="inline wrap module-section-head" {...sectionDrag.handleProps(i)}>
+                <span className="drag-grip" aria-hidden="true" title="Drag to reorder">⠿</span>
+                <input className="module-section-title" value={section.title} maxLength={120} aria-label={`Section ${i + 1} title`} onChange={(e) => setSection(i, { title: e.target.value })} />
+                <button type="button" className="ghost icon-button" aria-label={`Move ${section.title} up`} disabled={i === 0} onClick={() => moveSection(i, i - 1)}>↑</button>
+                <button type="button" className="ghost icon-button" aria-label={`Move ${section.title} down`} disabled={i === draft.sections.length - 1} onClick={() => moveSection(i, i + 1)}>↓</button>
+                <button type="button" className="ghost icon-button" aria-label={`Remove ${section.title}`} title="Remove section" onClick={() => void removeSection(i)}>🗑</button>
+              </div>
+              {paths ? <WaysIn links={flow.links.get(section.id)} /> : null}
+              <SectionBlocksEditor
+                section={section}
+                sections={draft.sections}
+                paths={paths}
+                onChange={(blocks) => setSection(i, { blocks })}
+                member={(ref) => memberLine(byKey.get(memberKey(ref)), memberKey(ref), i)}
+                onAddContent={() => setAdding(i)}
+                files={files}
+                onOpenFile={(f) => void openFile(f)}
               />
-            </label>
-          ) : null}
-          <p className="muted homebrew-field wide">
-            {draft.aiUse === "none" && aiDrawn.length
-              ? `It has pictures drawn with AI (${aiDrawn.join(", ")}): it can't be saved as "Made without AI" while they're in it.`
-              : <>Shown on the module's card, with your note beside it; GMs can look for modules made without AI. Maps drawn with the AI map tool count as AI content. See the <a href="https://whisperspace.com/ai-policy" target="_blank" rel="noopener">AI use policy</a>.</>}
-          </p>
-          <label className="homebrew-field">
-            <span>Mature content</span>
-            <select value={draft.mature ? "yes" : ""} onChange={(e) => set({ mature: e.target.value === "yes" || undefined })}>
-              <option value="">No</option>
-              <option value="yes">{MODULE_MATURE_LABEL}</option>
-            </select>
-          </label>
-          <p className="muted homebrew-field wide">
-            {MODULE_MATURE_HINT} Mature modules say so on their card and the first page of the export, and GMs can hide them when browsing.
-          </p>
-          {/* Tiers are the enemies' (NPC tiers 0–5): characters have none. */}
-          {(["tierMin", "tierMax", "playersMin", "playersMax"] as const).map((field) => (
-            <label key={field} className="homebrew-field">
-              <span>{{ tierMin: "Enemy tier from", tierMax: "Enemy tier to", playersMin: "Players from", playersMax: "Players to" }[field]}</span>
-              <input type="number" min={field.startsWith("tier") ? 0 : 1} max={field.startsWith("tier") ? 5 : 12} value={draft[field] ?? ""} onChange={(e) => set({ [field]: numberOrUndefined(e.target.value) })} />
-            </label>
+              {paths ? <SectionLeadsEditor section={section} sections={draft.sections} onChange={(patch) => setSection(i, patch)} /> : null}
+            </div>
           ))}
-          {rangeBackwards(draft.tierMin, draft.tierMax) || rangeBackwards(draft.playersMin, draft.playersMax) ? (
-            <p className="muted homebrew-field wide">A &ldquo;from&rdquo; is above its &ldquo;to&rdquo;: they&apos;ll be swapped when you save.</p>
+          <button type="button" className="ghost" onClick={() => set({ sections: [...draft.sections, newSection(draft.sections.length + 1)] })}>+ New section</button>
+          {unplaced.length ? (
+            <div className={`module-unplaced card-inset${dropOn === -1 ? " drop-target" : ""}`} {...(dragItem ? dropProps(-1) : {})}>
+              <p className="muted">Not in a section (still part of the module){draft.sections.length ? ": drag into a section" : ""}.</p>
+              <ul className="module-items">{unplaced.map((m) => memberChip(m, memberKey(m), () => removeFromModule(m), `Take ${m.name} out of the module`))}</ul>
+            </div>
           ) : null}
-        </div>
-      </Section>
+        </Section>
+      </div>
 
-      <Section title="Versions" description="Followers stay on the version they picked and are told when a new one is out, with what changed.">
-        {versions.length ? (
-          <ul className="module-versions">
-            {versions.map((v) => (
-              <li key={v.id}>
-                <strong>{v.label}</strong> <small className="muted">{new Date(v.createdAt).toLocaleDateString()}</small>{" "}
-                <button type="button" className="ghost small" onClick={() => setEditingVersion(v)}>Edit…</button>{" "}
-                {versions.length > 1 ? <button type="button" className="ghost small danger" onClick={() => void withdraw(v)}>Withdraw…</button> : null}
-                {v.changelog ? <p>{v.changelog}</p> : null}
-              </li>
+      <div role="tabpanel" hidden={tab !== "files"}>
+        <Section title="Files" description="The module's PDF, maps and pictures. Maps go into Owlbear scenes at their grid size; GMs who follow the module can open the rest.">
+          <ModuleFilesEditor
+            client={client}
+            listId={list.id}
+            isAdmin={!!app.user?.isAdmin}
+            files={files}
+            onAdd={addFile}
+            onImport={setImporting}
+            sections={draft.sections}
+            mapKey={moduleHasTool(draft, "mapkey")}
+            onChange={(id, patch) => setDraft((d) => ({ ...d, files: (d.files ?? []).map((f) => (f.id === id ? { ...f, ...patch } : f)) }))}
+            onRemove={(id) => setDraft((d) => withoutModuleFile(d, id))}
+          />
+        </Section>
+      </div>
+
+      <div role="tabpanel" hidden={tab !== "look"}>
+        <Section title="Print style" description="How the module looks printed or saved as a PDF: fonts, sizes and colours for each kind of text. The preview shows a sample.">
+          <ModuleStylePanel client={client} listId={list.id} style={draft.style} files={files} onChange={(style) => set({ style })} />
+        </Section>
+      </div>
+
+      <div role="tabpanel" hidden={tab !== "details"}>
+        <Section title="Details" description="What GMs see before following it.">
+          <div className="homebrew-fields">
+            <div className="homebrew-field wide">
+              <span>Cover</span>
+              <ImageField value={draft.cover} onChange={(cover) => set({ cover })} client={client} />
+            </div>
+            <label className="homebrew-field wide">
+              <span>Blurb</span>
+              <textarea rows={4} maxLength={4000} value={draft.blurb ?? ""} placeholder="What it's about, for GMs deciding whether to run it." onChange={(e) => set({ blurb: e.target.value || undefined })} />
+            </label>
+            <label className="homebrew-field">
+              <span>Length</span>
+              <select value={draft.length ?? ""} onChange={(e) => set({ length: (e.target.value || undefined) as ModuleLength | undefined })}>
+                <option value="">Not given</option>
+                {MODULE_LENGTHS.map((l) => <option key={l} value={l}>{MODULE_LENGTH_LABEL[l]}</option>)}
+              </select>
+            </label>
+            <label className="homebrew-field">
+              <span>AI content</span>
+              <select value={draft.aiUse ?? ""} onChange={(e) => set({ aiUse: (e.target.value || undefined) as ModuleAiUse | undefined })}>
+                <option value="">Not said</option>
+                <option value="none" disabled={aiDrawn.length > 0 && draft.aiUse !== "none"}>{MODULE_AI_USE_LABEL.none}</option>
+                <option value="some">{MODULE_AI_USE_LABEL.some}</option>
+              </select>
+            </label>
+            {draft.aiUse === "some" ? (
+              <label className="homebrew-field wide">
+                <span>What AI was used for</span>
+                <input
+                  value={draft.aiNote ?? ""}
+                  maxLength={MODULE_AI_NOTE_MAX}
+                  placeholder="e.g. Two battle maps are AI-generated"
+                  onChange={(e) => set({ aiNote: e.target.value || undefined })}
+                />
+              </label>
+            ) : null}
+            <p className="muted homebrew-field wide">
+              {draft.aiUse === "none" && aiDrawn.length
+                ? `It has pictures drawn with AI (${aiDrawn.join(", ")}): it can't be saved as "Made without AI" while they're in it.`
+                : <>Shown on the module's card, with your note beside it; GMs can look for modules made without AI. Maps drawn with the AI map tool count as AI content. See the <a href="https://whisperspace.com/ai-policy" target="_blank" rel="noopener">AI use policy</a>.</>}
+            </p>
+            <label className="homebrew-field">
+              <span>Mature content</span>
+              <select value={draft.mature ? "yes" : ""} onChange={(e) => set({ mature: e.target.value === "yes" || undefined })}>
+                <option value="">No</option>
+                <option value="yes">{MODULE_MATURE_LABEL}</option>
+              </select>
+            </label>
+            <p className="muted homebrew-field wide">
+              {MODULE_MATURE_HINT} Mature modules say so on their card and the first page of the export, and GMs can hide them when browsing.
+            </p>
+            {/* Tiers are the enemies' (NPC tiers 0–5): characters have none. */}
+            {(["tierMin", "tierMax", "playersMin", "playersMax"] as const).map((field) => (
+              <label key={field} className="homebrew-field">
+                <span>{{ tierMin: "Enemy tier from", tierMax: "Enemy tier to", playersMin: "Players from", playersMax: "Players to" }[field]}</span>
+                <input type="number" min={field.startsWith("tier") ? 0 : 1} max={field.startsWith("tier") ? 5 : 12} value={draft[field] ?? ""} onChange={(e) => set({ [field]: numberOrUndefined(e.target.value) })} />
+              </label>
             ))}
-          </ul>
-        ) : (
-          <p className="muted">Not published yet.</p>
-        )}
-        <p className="inline wrap">
-          <button type="button" className="ghost danger" onClick={() => void unmake()}>Turn back into a plain list…</button>
-          <button type="button" className="ghost danger" onClick={() => void remove()}>Delete module…</button>
-        </p>
-      </Section>
+            {rangeBackwards(draft.tierMin, draft.tierMax) || rangeBackwards(draft.playersMin, draft.playersMax) ? (
+              <p className="muted homebrew-field wide">A &ldquo;from&rdquo; is above its &ldquo;to&rdquo;: they&apos;ll be swapped when you save.</p>
+            ) : null}
+          </div>
+        </Section>
+
+        <Section title="Tools" description="Optional parts, for the modules that want them.">
+          <ToolsEditor module={draft} set={set} />
+        </Section>
+
+        <Section title="Versions" description="Followers stay on the version they picked and are told when a new one is out, with what changed.">
+          {versions.length ? (
+            <ul className="module-versions">
+              {versions.map((v) => (
+                <li key={v.id}>
+                  <strong>{v.label}</strong> <small className="muted">{new Date(v.createdAt).toLocaleDateString()}</small>{" "}
+                  <button type="button" className="ghost small" onClick={() => setEditingVersion(v)}>Edit…</button>{" "}
+                  {versions.length > 1 ? <button type="button" className="ghost small danger" onClick={() => void withdraw(v)}>Withdraw…</button> : null}
+                  {v.changelog ? <p>{v.changelog}</p> : null}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted">Not published yet.</p>
+          )}
+          <p className="inline wrap">
+            <button type="button" className="ghost danger" onClick={() => void unmake()}>Turn back into a plain list…</button>
+            <button type="button" className="ghost danger" onClick={() => void remove()}>Delete module…</button>
+          </p>
+        </Section>
+      </div>
 
       {editingVersion ? (
         <VersionDialog
