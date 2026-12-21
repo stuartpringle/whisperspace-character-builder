@@ -30,13 +30,16 @@ import { CommunityListsView, listByline, toggleFollow } from "./CommunityLists";
 import { blankNpc } from "./draft";
 import { csvToNpcs, npcFromCsv, npcsToCsv } from "./npcCsv";
 import { csvFilename, downloadText } from "../model/csv";
+import { CsvProblemList, useCsvFile } from "../ui/csvImport";
+import { contentsToCsv, csvToContents } from "./contentsCsv";
+import { addContents, knownEntries, listContents } from "./listContents";
+import type { OfficialEntry } from "../catalog/officialEntries";
 import { NpcEditor } from "./NpcEditor";
 import { NpcStatBlock } from "./StatBlock";
 import { NpcImagePanel } from "./NpcImages";
 import { AiGenerateDialog } from "./AiGenerate";
 import { ListFormDialog, ListPickerDialog, inListsText } from "./NpcLists";
 import { ListHomebrew } from "./ListHomebrew";
-import type { OfficialEntry } from "../catalog/officialEntries";
 import { BulkActions } from "./BulkActions";
 import { Menu } from "../ui/Menu";
 import { PasteStatBlockDialog, StatBlockTextDialog, TemplateDialog } from "./QuickNpc";
@@ -111,6 +114,8 @@ function groupFamilies<T extends { tier: number; tags?: string[] }>(items: T[]):
   }
   return out;
 }
+
+const NO_RULES = new Map<string, OfficialEntry>();
 
 export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, onHomebrewMade, officialEntries }: Props) {
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.pathname));
@@ -306,7 +311,9 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
   }, [items, typeFilter, tierFilter, whisperOnly, search, order]);
 
   // ---- CSV (npcCsv.ts) ------------------------------------------------------------
-  const csvInput = useRef<HTMLInputElement | null>(null);
+  const csvFile = useCsvFile((file) => void importNpcCsv(file));
+  const contentsFile = useCsvFile((file) => void importListContents(file));
+  const [contentsVersion, setContentsVersion] = useState(0);
   const [csvBusy, setCsvBusy] = useState("");
   /** Whole records for summaries, a few at a time (the list only has summaries). */
   const fetchRecords = async (ids: string[]) => {
@@ -336,12 +343,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
     const mine = await client.listNpcs("mine");
     const mineIds = new Set(mine.ok ? mine.data.items.map((i) => i.id) : []);
     const parsed = csvToNpcs(await file.text(), (id) => mineIds.has(id));
-    const problemList = parsed.problems.length ? (
-      <ul className="csv-problems">
-        {parsed.problems.slice(0, 8).map((p) => <li key={p}>{p}</li>)}
-        {parsed.problems.length > 8 ? <li>…and {parsed.problems.length - 8} more.</li> : null}
-      </ul>
-    ) : null;
+    const problemList = parsed.problems.length ? <CsvProblemList items={parsed.problems} /> : null;
     if (!parsed.rows.length) return alertDialog({ title: "Nothing to import", message: problemList ?? "The file has no rows." });
     const updates = parsed.rows.filter((r) => r.update).length;
     const adds = parsed.rows.length - updates;
@@ -387,7 +389,67 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
       message: (
         <>
           <p>{done} NPC{done === 1 ? "" : "s"} saved{adds ? " (new ones are under My NPCs)" : ""}.{failed.length ? " These weren't:" : ""}</p>
-          {failed.length ? <ul className="csv-problems">{failed.slice(0, 8).map((f) => <li key={f}>{f}</li>)}{failed.length > 8 ? <li>…and {failed.length - 8} more.</li> : null}</ul> : null}
+          <CsvProblemList items={failed} />
+        </>
+      ),
+    });
+  };
+
+  // ---- a list's contents as CSV (contentsCsv.ts) -------------------------------------
+  const rulesEntries = officialEntries ?? NO_RULES;
+  const exportListContents = async () => {
+    if (!activeList) return;
+    setCsvBusy("Exporting…");
+    const entries = await listContents(client, activeList.id, activeList.official ?? [], rulesEntries);
+    setCsvBusy("");
+    if (!entries) return alertDialog({ title: "Couldn't export it", message: "The list couldn't be loaded. Check your connection and try again." });
+    downloadText(csvFilename(`${activeList.name} contents`), contentsToCsv(entries));
+  };
+  const importListContents = async (file: File) => {
+    if (!activeList) return;
+    setCsvBusy("Reading…");
+    const [have, known] = await Promise.all([listContents(client, activeList.id, activeList.official ?? [], rulesEntries), knownEntries(client, rulesEntries)]);
+    setCsvBusy("");
+    const parsed = csvToContents(await file.text(), [...(have ?? []), ...known]);
+    const held = new Set((have ?? []).map((e) => `${e.type}:${e.id}`));
+    const toAdd = parsed.found.filter((e) => !held.has(`${e.type}:${e.id}`));
+    const already = parsed.found.length - toAdd.length;
+    if (!toAdd.length) {
+      return alertDialog({
+        title: "Nothing to add",
+        message: (
+          <>
+            <p>{already ? `Everything it names that could be found is already in ${activeList.name}.` : "No rows named anything that could be found."}</p>
+            <CsvProblemList items={parsed.problems} />
+          </>
+        ),
+      });
+    }
+    const ok = await confirmDialog({
+      title: `Add to ${activeList.name}?`,
+      message: (
+        <>
+          <p>
+            {toAdd.length} to add{already ? `, ${already} already in it` : ""}.{parsed.problems.length ? " These rows are skipped:" : ""}
+          </p>
+          <CsvProblemList items={parsed.problems} />
+        </>
+      ),
+      confirmLabel: `Add ${toAdd.length}`,
+    });
+    if (!ok) return;
+    setCsvBusy(`Adding ${toAdd.length}…`);
+    const failed = await addContents(client, activeList.id, toAdd, csrfToken());
+    setCsvBusy("");
+    void refreshList();
+    void refreshLists();
+    setContentsVersion((v) => v + 1);
+    await alertDialog({
+      title: failed.length ? "Added some of it" : "Added",
+      message: (
+        <>
+          <p>{toAdd.length - failed.length} added to {activeList.name}.{failed.length ? " These weren't:" : ""}</p>
+          <CsvProblemList items={failed.map((f) => `${f.entry.name}: ${f.why}`)} />
         </>
       ),
     });
@@ -842,20 +904,18 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
                     disabled={Boolean(csvBusy)}
                     items={[
                       { label: selectedItems.length ? `Export the ${selectedItems.length} ticked` : `Export the ${filtered.length} shown`, hint: "A spreadsheet: one row per NPC", disabled: !filtered.length, onSelect: () => void exportNpcCsv() },
-                      { label: "Import…", hint: "Add NPCs, or update yours, from a spreadsheet", onSelect: () => (user ? csvInput.current?.click() : onRequestLogin()) },
+                      { label: "Import…", hint: "Add NPCs, or update yours, from a spreadsheet", onSelect: () => (user ? csvFile.open() : onRequestLogin()) },
+                      ...(activeList
+                        ? [
+                            { heading: "The list" },
+                            { label: "Export what's in it", hint: "NPCs, homebrew and rules entries: one row each, by name", onSelect: () => void exportListContents() },
+                            { label: "Add to it from a spreadsheet…", hint: "Rows of names (or ids): rules gear and feats, your NPCs and homebrew", onSelect: contentsFile.open },
+                          ]
+                        : []),
                     ]}
                   />
-                  <input
-                    ref={csvInput}
-                    type="file"
-                    accept=".csv,text/csv"
-                    hidden
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = "";
-                      if (file) void importNpcCsv(file);
-                    }}
-                  />
+                  {csvFile.input}
+                  {contentsFile.input}
                 </>
               )}
               {otherList && (otherList.following || otherList.visibility === "public") ? (
@@ -1045,6 +1105,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
           </ul>
           {activeListId ? (
             <ListHomebrew
+              key={`${activeListId}:${contentsVersion}`}
               client={client}
               listId={activeListId}
               official={(activeList ?? (otherList?.id === activeListId ? otherList : null))?.official ?? []}

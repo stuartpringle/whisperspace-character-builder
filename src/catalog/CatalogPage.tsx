@@ -20,6 +20,7 @@ import { useCatalogData } from "./useCatalogData";
 import { describeHomebrewError } from "./homebrewForm";
 import { catalogToCsv, csvToHomebrew } from "./catalogCsv";
 import { csvFilename, downloadText } from "../model/csv";
+import { CsvProblemList, useCsvFile } from "../ui/csvImport";
 import { plainClick } from "../ui/AppLink";
 import { copyLink } from "../ui/copyLink";
 import { LoadError } from "../ui/LoadError";
@@ -272,12 +273,7 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
       const item = itemById.get(id);
       return item?.owned && item.editable ? item : undefined;
     });
-    const problemList = parsed.problems.length ? (
-      <ul className="csv-problems">
-        {parsed.problems.slice(0, 8).map((p) => <li key={p}>{p}</li>)}
-        {parsed.problems.length > 8 ? <li>…and {parsed.problems.length - 8} more.</li> : null}
-      </ul>
-    ) : null;
+    const problemList = parsed.problems.length ? <CsvProblemList items={parsed.problems} /> : null;
     if (!parsed.rows.length) {
       await alertDialog({ title: "Nothing to import", message: problemList ?? "The file has no rows." });
       return;
@@ -317,11 +313,13 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
       message: (
         <>
           <p>{done} {kind.noun(done)} saved.{failed.length ? " These weren't:" : ""}</p>
-          {failed.length ? <ul className="csv-problems">{failed.slice(0, 8).map((f) => <li key={f}>{f}</li>)}{failed.length > 8 ? <li>…and {failed.length - 8} more.</li> : null}</ul> : null}
+          <CsvProblemList items={failed} />
         </>
       ),
     });
   };
+
+  const csvFile = useCsvFile((file) => void importCsv(file));
 
   /** Your own entry, again: private, and a new entry (not "your version" of it, as a copy would be). */
   const duplicate = async (item: HomebrewItem) => {
@@ -441,19 +439,10 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
         actions={
           <>
             <button type="button" className="ghost" disabled={!shown.length} title={`The ${shown.length} ${kind.noun(shown.length)} shown, as a spreadsheet`} onClick={exportCsv}>Export CSV</button>
-            <label className={`ghost${importing ? " disabled" : ""}`} title="Add or update your homebrew from a spreadsheet (export one first to see the columns)">
+            <button type="button" className="ghost" disabled={importing} title="Add or update your homebrew from a spreadsheet (export one first to see the columns)" onClick={csvFile.open}>
               {importing ? "Importing…" : "Import CSV"}
-              <input
-                type="file"
-                accept=".csv,text/csv"
-                disabled={importing}
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = "";
-                  if (file) void importCsv(file);
-                }}
-              />
-            </label>
+            </button>
+            {csvFile.input}
             <button type="button" onClick={() => startNew()}>{config.newLabel ?? (config.newLabelFromKind ? `+ New ${kind.noun(1)}` : "+ New homebrew")}</button>
           </>
         }

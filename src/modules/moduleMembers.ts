@@ -6,14 +6,27 @@ import { BESTIARY_PATH } from "../app/paths";
 import { officialEntryName, type OfficialEntry } from "../catalog/officialEntries";
 import { parseOfficialKey } from "@whisperspace/sdk";
 import { addListMember } from "../bestiary/NpcLists";
+import { fetchListMembers } from "../bestiary/listContents";
+import type { ContentsEntry } from "../bestiary/contentsCsv";
 
 /** A list member as a module shows it (an official rules entry's id is its key). */
-export type ModuleMember = { type: "npc" | "homebrew" | "official"; id: string; name: string; kindLabel: string; kind?: HomebrewKind; href: string | null; shared: boolean };
+export type ModuleMember = { type: "npc" | "homebrew" | "official"; id: string; name: string; kindLabel: string; kind?: HomebrewKind; tier?: number; href: string | null; shared: boolean };
 
 export const memberKey = moduleMemberKey;
 
 export function fromNpc(n: Pick<NpcSummary, "id" | "name" | "tier" | "visibility">): ModuleMember {
-  return { type: "npc", id: n.id, name: n.name, kindLabel: `NPC · tier ${n.tier}`, href: `${BESTIARY_PATH}/${encodeURIComponent(n.id)}`, shared: n.visibility !== "private" };
+  return { type: "npc", id: n.id, name: n.name, kindLabel: `NPC · tier ${n.tier}`, tier: n.tier, href: `${BESTIARY_PATH}/${encodeURIComponent(n.id)}`, shared: n.visibility !== "private" };
+}
+
+/** A member as its contents CSV row (contentsCsv.ts). */
+export const memberEntry = (m: ModuleMember): ContentsEntry => ({ type: m.type, id: m.id, name: m.name, kind: m.kind, tier: m.tier, shared: m.shared });
+
+/** An entry a CSV named, as a member (until the module is saved and its members load again). */
+export function entryMember(e: ContentsEntry, entries: Map<string, OfficialEntry>): ModuleMember {
+  if (e.type === "official") return fromOfficial(e.id, entries);
+  if (e.type === "npc") return fromNpc({ id: e.id, name: e.name, tier: (e.tier ?? 1) as NpcSummary["tier"], visibility: e.shared ? "public" : "private" });
+  const kind = e.kind as HomebrewKind;
+  return { type: "homebrew", id: e.id, name: e.name, kindLabel: HOMEBREW_KIND_LABEL[kind] ?? "Homebrew", kind, href: homebrewEntryPath(kind, e.id), shared: Boolean(e.shared) };
 }
 
 /** An NPC just saved (its record and visibility), as a module member. */
@@ -49,8 +62,8 @@ export function useModuleMembers(client: PlatformClient, listId: string | null, 
   const load = useCallback(async () => {
     if (!listId) return;
     setLoading(true);
-    const [npcs, homebrew] = await Promise.all([client.listNpcs("default", { list: listId }), client.listHomebrew({ list: listId })]);
-    setMembers([...(npcs.ok ? npcs.data.items.map(fromNpc) : []), ...(homebrew.ok ? homebrew.data.items.map(fromHomebrew) : [])]);
+    const got = await fetchListMembers(client, listId);
+    setMembers(got ? [...got.npcs.map(fromNpc), ...got.homebrew.map(fromHomebrew)] : []);
     setLoading(false);
   }, [client, listId]);
   useEffect(() => void load(), [load]);
