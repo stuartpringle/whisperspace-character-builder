@@ -48,11 +48,8 @@ const ENCOUNTER_KIND: CatalogKind = {
           </>
         ),
         keywords: [],
+        // Each group is listed with its stat block above, so the facts are the rest.
         facts: facts([
-          ...e.groups.map((g) => [
-            g.count > 1 ? `${g.count} ×` : "1 ×",
-            `${g.npc.record.name} (Tier ${g.npc.record.tier}${g.hidden ? ", hidden" : ""})`,
-          ] as [string, string]),
           ["Ambush", e.ambush ? `${AMBUSH_LABEL[e.ambush.ambushers]}${e.ambush.severity ? `, severity ${e.ambush.severity}` : " (severity rolled)"}` : ""],
           ["Loot", e.loot ? `${e.loot.name}: ${e.loot.rows.map(lootRowLabel).join(", ")}` : ""],
         ]),

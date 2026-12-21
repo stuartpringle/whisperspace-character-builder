@@ -5038,7 +5038,8 @@ label.ghost.disabled {
 .campaign-sections li.current { font-weight: 600; }
 .campaign-row { display: grid; gap: 6px; }
 .campaign-row .story-row select { width: auto; }
-.campaign-row label.inline-check, .campaign-sections label.inline-check { display: inline-flex; gap: 6px; align-items: center; text-transform: none; letter-spacing: normal; font-size: 0.9rem; }
+/* A checkbox with its words beside it (not an uppercase field label). */
+label.inline-check { display: inline-flex; gap: 6px; align-items: center; text-transform: none; letter-spacing: normal; font-size: 0.9rem; }
 .campaign-standing { font-size: 0.85rem; padding: 2px 8px; border-radius: 999px; background: rgba(148, 163, 184, 0.18); white-space: nowrap; }
 .campaign-standing[data-standing="-3"], .campaign-standing[data-standing="-2"] { background: rgba(239, 68, 68, 0.25); color: #fecaca; }
 .campaign-standing[data-standing="-1"] { background: rgba(245, 158, 11, 0.22); color: #fde68a; }
@@ -5055,7 +5056,6 @@ label.ghost.disabled {
 .campaign-pregen-list { display: flex; flex-wrap: wrap; gap: 6px 16px; }
 .campaign-shown-image { max-width: min(320px, 100%); border-radius: 6px; margin-top: 6px; }
 .small-print { font-size: 0.85rem; margin: 8px 0 0; }
-.campaign-pregen-list label.inline-check { display: inline-flex; gap: 6px; align-items: center; text-transform: none; letter-spacing: normal; font-size: 0.9rem; }
 .campaign-players li > a { font-size: 0.9rem; }
 @media (min-width: 900px) { .campaign-players li { flex-wrap: nowrap; } }
 /* The AI's first look on a reported entry or email (moderation/ModerationPage.tsx) */
@@ -5073,3 +5073,13 @@ label.ghost.disabled {
 .moderation-priority-critical { background: #7f1d1d; color: #fee2e2; }
 .moderation-priority-high { background: #9a3412; color: #ffedd5; }
 .moderation-priority-low { opacity: 0.75; }
+
+/* A dialog's list of things to pick one of (a campaign, a character): one full-width button each. */
+.pick-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 50vh; overflow-y: auto; }
+.pick-list button { width: 100%; text-align: left; }
+
+/* Encounters: each group's stat block, folded under its count and name. */
+.encounter-npcs { display: grid; gap: 8px; margin-top: 10px; }
+.encounter-npc { border: 1px solid rgba(96, 124, 180, 0.3); border-radius: 8px; padding: 6px 10px; }
+.encounter-npc > summary { cursor: pointer; font-weight: 600; }
+.encounter-npc[open] > summary { margin-bottom: 8px; }

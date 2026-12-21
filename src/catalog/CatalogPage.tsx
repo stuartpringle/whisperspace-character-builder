@@ -22,6 +22,7 @@ import { csvFilename, downloadText } from "../model/csv";
 import { plainClick } from "../ui/AppLink";
 import { copyLink } from "../ui/copyLink";
 import { LoadError } from "../ui/LoadError";
+import { AddToCharacterDialog, sheetAddition } from "./AddToCharacter";
 
 // A catalog page (Gear, Feats): official entries from the rules data plus homebrew (your own and
 // what the community shares, from the character API's /homebrew). Anyone can browse; signed-in
@@ -355,10 +356,27 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
     <button type="button" className="ghost" onClick={() => requireLogin() && setListPicker({ kind: "homebrew", id: item.id, name: item.name })}>Add to list…</button>
   );
 
+  // Gear and feats go straight onto one of your saved characters.
+  const [adding, setAdding] = useState<{ row: CatalogRow; addition: NonNullable<ReturnType<typeof sheetAddition>> } | null>(null);
+  const addToCharacter = (row: CatalogRow) => {
+    const addition = sheetAddition(row, all.gear);
+    if (!addition) return null;
+    return (
+      <button type="button" className="ghost" onClick={() => requireLogin() && setAdding({ row, addition })}>
+        Add to my character…
+      </button>
+    );
+  };
   const detailActions = (row: CatalogRow): ReactNode => {
     const item = row.homebrew ? itemById.get(row.homebrew.id) : undefined;
     const extra = config.extraActions?.(row, item);
-    return extra ? <>{extra}{baseActions(row, item)}</> : baseActions(row, item);
+    return (
+      <>
+        {extra}
+        {addToCharacter(row)}
+        {baseActions(row, item)}
+      </>
+    );
   };
   const baseActions = (row: CatalogRow, item: HomebrewItem | undefined): ReactNode => {
     if (item && item.editable && item.visibility !== "official") {
@@ -568,6 +586,7 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
         )}
         {route.id && status.ready && !open ? <p className="npc-error">That {kind.noun(1)} isn't in the rules, or isn't shared with you.</p> : null}
       </section>
+      {adding ? <AddToCharacterDialog row={adding.row} addition={adding.addition} onClose={() => setAdding(null)} /> : null}
       {listPicker ? (
         <ListPickerDialog client={platformClient} target={listPicker} onClose={() => setListPicker(null)} onChanged={() => void homebrew.reload()} />
       ) : null}

@@ -41,7 +41,7 @@ export function RunInCampaignDialog({ app, listId, name, onClose }: { app: Build
         ) : campaigns.length ? (
           <>
             <p className="muted">It's added to the campaign's modules, where you keep track of the sections played and clues found.</p>
-            <ul className="run-in-campaign">
+            <ul className="pick-list">
               {campaigns.map((c) => (
                 <li key={c.id}>
                   <button type="button" className="ghost" disabled={busy} onClick={() => void run(c)}>
