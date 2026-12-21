@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import type { ModerationAction, ModerationEntry, ReportType } from "@whisperspace/sdk/platform-client";
+import type { ModerationAction, ModerationEntry, ModerationReview, ReportEmail, ReportType, SuspendedUser } from "@whisperspace/sdk/platform-client";
 import { PageShell } from "../app/chrome/PageShell";
 import type { BuilderApp } from "../app/useBuilderApp";
 import { BESTIARY_PATH, MODERATION_PATH } from "../app/paths";
 import { csrfToken, describeNpcError } from "../bestiary/client";
 import { homebrewEntryPath } from "../catalog/catalogLinks";
 import { alertDialog, confirmDialog } from "../ui/dialogs";
+import { Modal } from "../ui/Modal";
 import { PageHeader } from "../ui/PageHeader";
 import { REPORT_REASONS } from "../ui/reportDialog";
 import { useDocumentTitle } from "../ui/useDocumentTitle";
@@ -13,6 +14,9 @@ import { useDocumentTitle } from "../ui/useDocumentTitle";
 // /moderation (admins): what players reported, one entry per reported NPC, homebrew entry or list,
 // with every report on it. Hide sends it back to private (its owner can't share it again until
 // it's restored); Make official promotes it; Dismiss closes the reports and changes nothing.
+// Each entry shows the AI's first look (rules-api moderation-review.php): its priority, notes and
+// suggestion; high and critical come first. Below: reports emailed to reports@whisperspace.com,
+// and suspended accounts (Suspend author on an entry; Lift here).
 
 
 const TYPE_LABEL: Record<ReportType, string> = { npc: "NPC", homebrew: "Homebrew", list: "NPC list" };
@@ -39,6 +43,88 @@ function describeTarget(entry: ModerationEntry): string {
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : "");
 
+const PRIORITY_LABEL: Record<string, string> = { critical: "Critical", high: "High", normal: "Normal", low: "Low" };
+const SUGGESTION_LABEL: Record<string, string> = { hide: "Suggests hiding it", dismiss: "Suggests dismissing", look_closer: "Suggests a closer look" };
+const SUSPEND_OPTIONS: Array<{ days: number | null; label: string }> = [
+  { days: 7, label: "1 week" },
+  { days: 30, label: "1 month" },
+  { days: 90, label: "3 months" },
+  { days: 180, label: "6 months" },
+  { days: 365, label: "1 year" },
+  { days: null, label: "Close to sharing (no end date)" },
+];
+
+/** The AI's first look at an entry or email, with "Ask again". */
+function ReviewNotes({ review, onAskAgain, busy }: { review: ModerationReview | null | undefined; onAskAgain: () => void; busy: boolean }) {
+  const r = review?.result;
+  let body;
+  if (!review) body = <span className="muted">No AI look yet.</span>;
+  else if (review.status === "queued" || review.status === "running") body = <span className="muted">The AI is looking at it…</span>;
+  else if (review.status === "failed") body = <span className="muted">The AI couldn't look at it: {review.error ?? "unknown error"}</span>;
+  else if (r) {
+    body = (
+      <>
+        <div className="inline wrap moderation-review-head">
+          <span className={`tag-chip moderation-priority moderation-priority-${r.priority}`}>{PRIORITY_LABEL[r.priority] ?? r.priority}</span>
+          <span className="muted">{SUGGESTION_LABEL[r.suggestion] ?? r.suggestion}</span>
+          {r.guidelines.length ? <span className="muted">· {r.guidelines.join("; ")}</span> : null}
+        </div>
+        <p className="moderation-note">{r.summary}</p>
+        {r.assessment ? <p className="moderation-note">{r.assessment}</p> : null}
+        <p className="muted small-print">AI notes ({r.model ?? "Claude"}, {when(review.finishedAt)}); it read the text only{r.truncated ? ", and only the start of it" : ""}. You decide.</p>
+      </>
+    );
+  }
+  return (
+    <div className="moderation-review">
+      {body}
+      {review?.status !== "queued" && review?.status !== "running" ? (
+        <button type="button" className="link-button" disabled={busy} onClick={onAskAgain}>{review ? "Ask the AI again" : "Ask the AI"}</button>
+      ) : null}
+    </div>
+  );
+}
+
+function SuspendDialog({ name, onCancel, onSuspend }: { name: string; onCancel: () => void; onSuspend: (input: { days: number | null; reason: string; hideShared: boolean }) => Promise<string | null> }) {
+  const [days, setDays] = useState<number | null>(30);
+  const [reason, setReason] = useState("");
+  const [hideShared, setHideShared] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const submit = async () => {
+    setBusy(true);
+    const problem = await onSuspend({ days, reason, hideShared });
+    setBusy(false);
+    if (problem) setError(problem);
+  };
+  return (
+    <Modal title={`Suspend ${name}?`} onClose={onCancel} cardClassName="dialog-card" titleAs="h3" closeDisabled={busy}>
+      <form className="stack" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+        <p>A suspended account can still sign in, play and export, but can't share anything until the suspension ends.</p>
+        <div>
+          <label htmlFor="suspend-length">How long</label>
+          <select id="suspend-length" value={days === null ? "closed" : String(days)} onChange={(e) => setDays(e.target.value === "closed" ? null : Number(e.target.value))}>
+            {SUSPEND_OPTIONS.map((o) => <option key={o.label} value={o.days === null ? "closed" : String(o.days)}>{o.label}</option>)}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="suspend-reason">Reason <span className="muted">(they see it when they try to share)</span></label>
+          <textarea id="suspend-reason" rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </div>
+        <label className="inline">
+          <input type="checkbox" checked={hideShared} onChange={(e) => setHideShared(e.target.checked)} />
+          Also hide everything they share now
+        </label>
+        {error ? <p className="npc-error" role="alert">{error}</p> : null}
+        <div className="inline wrap dialog-actions">
+          <button type="button" className="ghost" onClick={onCancel} disabled={busy}>Cancel</button>
+          <button type="submit" className="primary danger" disabled={busy}>{busy ? "Suspending…" : "Suspend"}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 export function ModerationPage({ app }: { app: BuilderApp }) {
   const { platformClient: client, user, navigate } = app;
   useDocumentTitle("Moderation");
@@ -47,18 +133,58 @@ export function ModerationPage({ app }: { app: BuilderApp }) {
   const [openCount, setOpenCount] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  const [emails, setEmails] = useState<ReportEmail[]>([]);
+  const [emailOpenCount, setEmailOpenCount] = useState(0);
+  const [suspended, setSuspended] = useState<SuspendedUser[]>([]);
+  const [suspending, setSuspending] = useState<{ userId: string; name: string } | null>(null);
 
   const load = useCallback(async () => {
-    const result = await client.listReports({ status, limit: 100 });
+    const [result, accounts] = await Promise.all([client.listReports({ status, limit: 100 }), client.listSuspendedUsers()]);
     if (result.ok) {
       setItems(result.data.items);
       setOpenCount(result.data.openCount);
+      setEmails(result.data.emails ?? []);
+      setEmailOpenCount(result.data.emailOpenCount ?? 0);
       setError("");
     } else {
       setItems([]);
       setError(describeNpcError(result));
     }
+    setSuspended(accounts.ok ? accounts.data.users : []);
   }, [client, status]);
+
+  const askAgain = async (type: ReportType | "email", id: string) => {
+    setBusy(`${type}:${id}`);
+    const result = await client.reviewReport({ type, id }, csrfToken());
+    setBusy(null);
+    if (!result.ok) return alertDialog({ title: "Couldn't ask the AI", message: describeNpcError(result) });
+    void load();
+  };
+
+  const closeEmail = async (email: ReportEmail, action: "handled" | "dismissed") => {
+    setBusy(`email:${email.id}`);
+    const result = await client.resolveReportEmail({ id: email.id, action }, csrfToken());
+    setBusy(null);
+    if (!result.ok) return alertDialog({ title: "Couldn't do that", message: describeNpcError(result) });
+    void load();
+  };
+
+  const suspend = async (input: { days: number | null; reason: string; hideShared: boolean }): Promise<string | null> => {
+    if (!suspending) return null;
+    const result = await client.suspendUser({ userId: suspending.userId, days: input.days, reason: input.reason.trim() || undefined, hideShared: input.hideShared }, csrfToken());
+    if (!result.ok) return describeNpcError(result);
+    setSuspending(null);
+    void load();
+    return null;
+  };
+
+  const lift = async (account: SuspendedUser) => {
+    const ok = await confirmDialog({ title: `Lift ${account.displayName ?? "this account"}'s suspension?`, message: "They can share again at once. Anything that was hidden stays hidden until you restore it.", confirmLabel: "Lift" });
+    if (!ok) return;
+    const result = await client.unsuspendUser(account.id, csrfToken());
+    if (!result.ok) return alertDialog({ title: "Couldn't lift it", message: describeNpcError(result) });
+    void load();
+  };
   useEffect(() => {
     if (user?.isAdmin) void load();
   }, [load, user?.isAdmin]);
@@ -91,7 +217,7 @@ export function ModerationPage({ app }: { app: BuilderApp }) {
 
   return (
     <PageShell app={app}>
-      <PageHeader title="Moderation" subtitle="Community NPCs, homebrew and lists that players reported." />
+      <PageHeader title="Moderation" subtitle="Community NPCs, homebrew and lists that players reported, and reports emailed to reports@whisperspace.com." />
       <section data-aos="fade-up" className="card cut-corner-padded moderation">
         <div className="inline wrap bestiary-filters">
           <select aria-label="Show" value={status} onChange={(e) => setStatus(e.target.value as "open" | "closed")}>
@@ -131,6 +257,7 @@ export function ModerationPage({ app }: { app: BuilderApp }) {
                     </li>
                   ))}
                 </ul>
+                <ReviewNotes review={entry.review} busy={busy === key} onAskAgain={() => void askAgain(entry.type, entry.id)} />
                 {t ? (
                   <div className="inline wrap moderation-actions">
                     {t.hidden ? (
@@ -144,6 +271,9 @@ export function ModerationPage({ app }: { app: BuilderApp }) {
                     {status === "open" ? (
                       <button type="button" className="ghost" disabled={busy === key} onClick={() => void act(entry, "dismiss")}>Dismiss</button>
                     ) : null}
+                    {t.authorId && !suspended.some((s) => s.id === t.authorId) ? (
+                      <button type="button" className="ghost danger" onClick={() => setSuspending({ userId: t.authorId!, name: t.author ?? "this author" })}>Suspend author</button>
+                    ) : t.authorId ? <span className="muted">Author suspended</span> : null}
                   </div>
                 ) : status === "open" ? (
                   <div className="inline wrap moderation-actions">
@@ -155,6 +285,57 @@ export function ModerationPage({ app }: { app: BuilderApp }) {
           })}
         </ul>
       </section>
+
+      <section data-aos="fade-up" className="card cut-corner-padded moderation">
+        <h2>Emailed reports{status === "open" ? ` (${emailOpenCount})` : ""}</h2>
+        {emails.length === 0 ? <p className="muted">{status === "open" ? "No emailed reports waiting." : "None dealt with yet."}</p> : null}
+        <ul className="moderation-list">
+          {emails.map((email) => {
+            const key = `email:${email.id}`;
+            return (
+              <li key={key} className="moderation-entry">
+                <div className="moderation-entry-head">
+                  <span className="tag-chip">Email</span>
+                  <strong>{email.subject || "(no subject)"}</strong>
+                  <span className="muted">{email.fromName ? `${email.fromName} ` : ""}&lt;{email.from}&gt; · {when(email.createdAt)}</span>
+                  {email.resolution ? <span className="muted">· {email.resolution === "handled" ? "Handled" : "Dismissed"} {when(email.resolvedAt)}</span> : null}
+                </div>
+                <p className="moderation-note">{email.text}</p>
+                <ReviewNotes review={email.review} busy={busy === key} onAskAgain={() => void askAgain("email", email.id)} />
+                {status === "open" ? (
+                  <div className="inline wrap moderation-actions">
+                    <a className="button ghost" href={`mailto:${email.from}?subject=${encodeURIComponent(`Re: ${email.subject ?? "your report"}`)}`}>Reply</a>
+                    <button type="button" className="ghost" disabled={busy === key} onClick={() => void closeEmail(email, "handled")}>Mark handled</button>
+                    <button type="button" className="ghost" disabled={busy === key} onClick={() => void closeEmail(email, "dismissed")}>Dismiss</button>
+                  </div>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <section data-aos="fade-up" className="card cut-corner-padded moderation">
+        <h2>Suspended accounts</h2>
+        {suspended.length === 0 ? <p className="muted">No one is suspended.</p> : null}
+        <ul className="moderation-list">
+          {suspended.map((account) => (
+            <li key={account.id} className="moderation-entry">
+              <div className="moderation-entry-head">
+                <strong>{account.displayName ?? "(no display name)"}</strong>
+                <span className="muted">
+                  {account.suspension?.until ? `until ${new Date(account.suspension.until).toLocaleDateString()}` : "closed to sharing"} · since {when(account.suspension?.since ?? null)}
+                </span>
+              </div>
+              {account.suspension?.reason ? <p className="moderation-note">{account.suspension.reason}</p> : null}
+              <div className="inline wrap moderation-actions">
+                <button type="button" className="ghost" onClick={() => void lift(account)}>Lift suspension</button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+      {suspending ? <SuspendDialog name={suspending.name} onCancel={() => setSuspending(null)} onSuspend={suspend} /> : null}
     </PageShell>
   );
 }

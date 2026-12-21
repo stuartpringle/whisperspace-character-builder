@@ -4984,3 +4984,18 @@ label.ghost.disabled {
 .campaign-pregen-list label.inline-check { display: inline-flex; gap: 6px; align-items: center; text-transform: none; letter-spacing: normal; font-size: 0.9rem; }
 .campaign-players li > a { font-size: 0.9rem; }
 @media (min-width: 900px) { .campaign-players li { flex-wrap: nowrap; } }
+/* The AI's first look on a reported entry or email (moderation/ModerationPage.tsx) */
+.moderation-review {
+  border-left: 3px solid rgba(96, 124, 180, 0.45);
+  padding: 4px 0 4px 12px;
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+.moderation-review-head {
+  align-items: baseline;
+  gap: 8px;
+}
+.moderation-priority-critical { background: #7f1d1d; color: #fee2e2; }
+.moderation-priority-high { background: #9a3412; color: #ffedd5; }
+.moderation-priority-low { opacity: 0.75; }
