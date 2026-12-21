@@ -5,6 +5,7 @@ import { useDragReorder } from "../../ui/useDragReorder";
 import { GameplayEffectEditor } from "../../ui/GameplayEffectEditor";
 import { type GearType } from "../../model/gearCatalog";
 import type { BuilderApp } from "../useBuilderApp";
+import { LoadError } from "../../ui/LoadError";
 
 /** Equipment: weapons, armour and items, bought from the catalog or added by hand. */
 export function EquipmentStep({ app }: { app: BuilderApp }) {
@@ -71,9 +72,9 @@ export function EquipmentStep({ app }: { app: BuilderApp }) {
   return (
     <div className="stack">
       {gearStatus === "loading" ? (
-        <p className="muted">Loading gear catalogs from the Rules API...</p>
+        <p className="muted">Loading gear catalogs from the Rules API…</p>
       ) : null}
-      {gearStatus === "error" ? <p className="error">{gearError}</p> : null}
+      {gearStatus === "error" ? <LoadError message={gearError || "Couldn't load the gear."} onRetry={app.retryRulesData} /> : null}
       {gearStatus === "ready" && gearData ? (
         <>
           <div className="gear-summary gear-economy">

@@ -126,7 +126,7 @@ export function BuilderPage({ app }: { app: BuilderApp }) {
               label="More ▾"
               align="end"
               items={[
-                { label: "New character", hint: "Start a blank one (asks first if this one has unsaved changes)", onSelect: () => void newCharacter() },
+                { label: "New character", hint: user && app.characterSummaries.length >= app.characterLimit ? `Your account's ${app.characterLimit} slots are full: a new one can be saved on this device` : "Start a blank one (asks first if this one has unsaved changes)", onSelect: () => void newCharacter() },
                 { label: "Save options…", hint: "Your account or this device; visibility", onSelect: () => void openSaveMenu() },
                 { label: "Export…", hint: "JSON file or print PDF", onSelect: () => setExportMenuOpen(true) },
                 { label: "Import…", hint: "Open a character file", onSelect: () => setImportDialogOpen(true) },

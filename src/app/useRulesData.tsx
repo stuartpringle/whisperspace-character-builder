@@ -12,6 +12,9 @@ export function useRulesData(deps: { platformClient: PlatformClient }) {
   const [rulesFetchedAt, setRulesFetchedAt] = useState<string>("");
   const [skillsData, setSkillsData] = useState<SkillsData | null>(null);
   const [skillsStatus, setSkillsStatus] = useState<string>("idle");
+  /** Bumped by Try again: the rules, skills and gear load again. */
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const retryRulesData = () => setLoadAttempt((n) => n + 1);
   const [skillsError, setSkillsError] = useState<string>("");
   const [skillTooltips, setSkillTooltips] = useState<SkillTooltips | null>(null);
   const [weaponKeywordTooltips, setWeaponKeywordTooltips] = useState<Record<string, string>>({});
@@ -63,7 +66,7 @@ export function useRulesData(deps: { platformClient: PlatformClient }) {
     return () => {
       active = false;
     };
-  }, [platformClient]);
+  }, [platformClient, loadAttempt]);
 
   const extractRulesNarrative = (data: any) => {
     const paragraphs: string[] = [];
@@ -158,7 +161,7 @@ export function useRulesData(deps: { platformClient: PlatformClient }) {
     return () => {
       active = false;
     };
-  }, [platformClient]);
+  }, [platformClient, loadAttempt]);
 
   useEffect(() => {
     let active = true;
@@ -253,7 +256,7 @@ export function useRulesData(deps: { platformClient: PlatformClient }) {
     return () => {
       active = false;
     };
-  }, [platformClient]);
+  }, [platformClient, loadAttempt]);
 
   useEffect(() => {
     let active = true;
@@ -299,7 +302,7 @@ export function useRulesData(deps: { platformClient: PlatformClient }) {
     return () => {
       active = false;
     };
-  }, [platformClient]);
+  }, [platformClient, loadAttempt]);
 
   const skillLabelById = useMemo(() => {
     const map: Record<string, string> = {};
@@ -355,5 +358,5 @@ export function useRulesData(deps: { platformClient: PlatformClient }) {
     [weaponKeywordTooltips]
   );
 
-  return { armourKeywords, weaponKeywordTooltips, archetypeIntro, backgroundOptions, conceptIntro, creditsIntro, featOptions, gearData, gearError, gearStatus, motivationOptions, resolveSkillTooltip, resolveWeaponKeywordTooltip, rulesCacheNote, rulesError, rulesFetchedAt, rulesStatus, rulesVersion, skillLabelById, skillsData, skillsError, skillsStatus };
+  return { retryRulesData, armourKeywords, weaponKeywordTooltips, archetypeIntro, backgroundOptions, conceptIntro, creditsIntro, featOptions, gearData, gearError, gearStatus, motivationOptions, resolveSkillTooltip, resolveWeaponKeywordTooltip, rulesCacheNote, rulesError, rulesFetchedAt, rulesStatus, rulesVersion, skillLabelById, skillsData, skillsError, skillsStatus };
 }

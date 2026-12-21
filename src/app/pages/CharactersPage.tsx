@@ -7,8 +7,12 @@ import { type CharacterSortKey, type CharacterSummaryEntry } from "../../app/con
 import { activeArmour } from "../../model/armour";
 import type { BuilderApp } from "../useBuilderApp";
 import { PREGENS_PATH } from "../paths";
-import { confirmDialog } from "../../ui/dialogs";
+import { alertDialog, confirmDialog } from "../../ui/dialogs";
 import { Menu, type MenuHeading, type MenuItem } from "../../ui/Menu";
+import { useState } from "react";
+import type { CharacterSheet } from "../../model/character";
+import { downloadCharacter } from "../../storage/transfer";
+import { MoveButtons } from "../../ui/MoveButtons";
 
 /** My Characters: cloud characters (table or groups) and characters saved on this device. */
 export function CharactersPage({ app }: { app: BuilderApp }) {
@@ -50,6 +54,12 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
     characterGroupMembers,
     localSaveList,
     deleteLocalSave,
+    removeLocalSave,
+    saveCharacterCopy,
+    moveCharacterGroup,
+    renameCharacterGroup,
+    characterSortKey,
+    characterSortDirection,
     refreshCharacterList,
     addCharacterGroup,
     reorderCharacterGroups,
@@ -82,7 +92,14 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
   const renderCharacterTableHead = () => (
     <div className="character-table-head">
       {CHARACTER_COLUMNS.map(([label, key, full]) => (
-        <button key={key} type="button" className="sort-button" title={full ? `Sort by ${full.toLowerCase()}` : `Sort by ${label.toLowerCase()}`} onClick={() => toggleSort(key)}>
+        <button
+          key={key}
+          type="button"
+          className="sort-button"
+          title={full ? `Sort by ${full.toLowerCase()}` : `Sort by ${label.toLowerCase()}`}
+          aria-label={`Sort by ${(full ?? label).toLowerCase()}${characterSortKey === key ? `, sorted ${characterSortDirection === "asc" ? "ascending" : "descending"}` : ""}`}
+          onClick={() => toggleSort(key)}
+        >
           {sortHeaderLabel(label, key)}
         </button>
       ))}
@@ -206,6 +223,17 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
   };
 
 
+  // A device save goes to the account as a private character; the device copy then goes.
+  const [uploadingLocalId, setUploadingLocalId] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<{ group: string; draft: string; error?: string } | null>(null);
+  const saveLocalToAccount = async (entry: CharacterSheet) => {
+    setUploadingLocalId(entry.id);
+    const result = await saveCharacterCopy(entry, entry.name || "Unnamed Character");
+    setUploadingLocalId(null);
+    if ("error" in result) return void alertDialog({ title: "Couldn't save it to your account", message: result.error });
+    removeLocalSave(entry.id);
+  };
+
   const localSavesCard = localSaveList.length ? (
     <section data-aos="fade-up" className="card cut-corner-padded">
       <h3>Saved on this device</h3>
@@ -223,6 +251,14 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
               onClick={() => beginEditorAction({ type: "local", id: entry.id, name: entry.name || "Unnamed Character" })}
             >
               Open
+            </button>
+            {user ? (
+              <button className="ghost" disabled={uploadingLocalId === entry.id} onClick={() => void saveLocalToAccount(entry)}>
+                {uploadingLocalId === entry.id ? "Saving…" : "Save to my account"}
+              </button>
+            ) : null}
+            <button className="ghost" onClick={() => downloadCharacter(entry)}>
+              Export
             </button>
             <button className="ghost danger" onClick={() => deleteLocalSave(entry)}>
               Delete
@@ -276,9 +312,18 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
     <PageShell app={app}>
       <PageHeader
         title="My Characters"
-        subtitle={`${characterSummaries.length} of ${characterLimit} slots used`}
+        subtitle={
+          characterSummaries.length >= characterLimit
+            ? `All ${characterLimit} slots used: delete a character to make room for a new one.`
+            : `${characterSummaries.length} of ${characterLimit} slots used`
+        }
         actions={
-          <button className="primary" onClick={() => beginEditorAction({ type: "add" })} disabled={characterSummaries.length >= characterLimit}>
+          <button
+            className="primary"
+            onClick={() => beginEditorAction({ type: "add" })}
+            disabled={characterSummaries.length >= characterLimit}
+            title={characterSummaries.length >= characterLimit ? `All ${characterLimit} slots are used` : undefined}
+          >
             New character
           </button>
         }
@@ -407,7 +452,7 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
                 event.preventDefault();
                 addCharacterGroup();
               }}
-              placeholder="New group (npc, campaign-alpha)"
+              placeholder="New group (NPCs, Campaign Alpha)"
               aria-label="New group name"
             />
             <button className="ghost" onClick={addCharacterGroup}>
@@ -416,7 +461,7 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
           </div>
           {availableCharacterGroups.length > 0 ? (
             <div className="character-group-manager-list">
-              {availableCharacterGroups.map((group) => (
+              {availableCharacterGroups.map((group, index) => (
                 <div
                   key={group}
                   className={`character-group-manager-row ${groupDragOverName === group ? "drag-over" : ""}`}
@@ -442,24 +487,49 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
                     setGroupDragOverName(null);
                   }}
                 >
-                  <div className="character-group-manager-main">
-                    <strong>{group}</strong>
-                    <span className="muted">{groupCountsByName[group] ?? 0} character(s)</span>
-                  </div>
-                  <button
-                    className="ghost danger"
-                    onClick={() => setGroupRemovalTarget(group)}
-                    aria-label={`Remove group ${group}`}
-                  >
-                    Remove
-                  </button>
+                  {renaming?.group === group ? (
+                    <form
+                      className="character-group-manager-main inline wrap"
+                      onSubmit={async (event) => {
+                        event.preventDefault();
+                        const problem = await renameCharacterGroup(group, renaming.draft);
+                        if (problem) setRenaming({ ...renaming, error: problem });
+                        else setRenaming(null);
+                      }}
+                    >
+                      <input autoFocus value={renaming.draft} maxLength={40} aria-label={`New name for ${group}`} onChange={(e) => setRenaming({ group, draft: e.target.value })} />
+                      <button type="submit" className="primary">Rename</button>
+                      <button type="button" className="ghost" onClick={() => setRenaming(null)}>Cancel</button>
+                      {renaming.error ? <span className="error">{renaming.error}</span> : null}
+                    </form>
+                  ) : (
+                    <div className="character-group-manager-main">
+                      <strong>{group}</strong>
+                      <span className="muted">{groupCountsByName[group] ?? 0} character(s)</span>
+                    </div>
+                  )}
+                  <span className="inline">
+                    <MoveButtons label={group} index={index} count={availableCharacterGroups.length} onMove={(to) => moveCharacterGroup(group, to > index ? 1 : -1)} />
+                    {renaming?.group === group ? null : (
+                      <button className="ghost" onClick={() => setRenaming({ group, draft: group })} aria-label={`Rename group ${group}`}>
+                        Rename
+                      </button>
+                    )}
+                    <button
+                      className="ghost danger"
+                      onClick={() => setGroupRemovalTarget(group)}
+                      aria-label={`Remove group ${group}`}
+                    >
+                      Remove
+                    </button>
+                  </span>
                 </div>
               ))}
             </div>
           ) : (
             <p className="muted">No groups yet.</p>
           )}
-          <p className="muted">Drag rows to reorder group display.</p>
+          <p className="muted">Drag rows, or use ↑ and ↓, to order the groups.</p>
         </Modal>
       ) : null}
     {groupRemovalTarget ? (

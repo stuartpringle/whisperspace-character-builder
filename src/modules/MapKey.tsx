@@ -12,6 +12,7 @@ import {
   type PlatformClient,
 } from "@whisperspace/sdk/platform-client";
 import { Modal } from "../ui/Modal";
+import { MoveButtons, moveItem } from "../ui/MoveButtons";
 
 // A map's key (the "mapkey" tool): numbered pins on the map picture, each a section of the module
 // or a short note. Authors click the map to add a pin, drag pins to move them, and name them or
@@ -115,13 +116,7 @@ export function MapKeyDialog({ client, listId, map, sections, onChange, onClose 
   const [selected, setSelected] = useState<string | null>(null);
   const set = (next: MapPin[]) => onChange?.(next);
   const patch = (id: string, change: Partial<MapPin>) => set(pins.map((p) => (p.id === id ? { ...p, ...change } : p)));
-  const move = (from: number, to: number) => {
-    if (to < 0 || to >= pins.length) return;
-    const next = [...pins];
-    const [p] = next.splice(from, 1);
-    next.splice(to, 0, p);
-    set(next);
-  };
+  const move = (from: number, to: number) => set(moveItem(pins, from, to));
   const editing = !!onChange;
   const full = pins.length >= MAP_PINS_MAX;
 
@@ -156,8 +151,7 @@ export function MapKeyDialog({ client, listId, map, sections, onChange, onClose 
                     {sections.map((s) => <option key={s.id} value={s.id}>{s.title || "Untitled section"}</option>)}
                   </select>
                   <div className="inline">
-                    <button type="button" className="ghost icon-button" aria-label={`Move pin ${i + 1} up`} disabled={i === 0} onClick={() => move(i, i - 1)}>↑</button>
-                    <button type="button" className="ghost icon-button" aria-label={`Move pin ${i + 1} down`} disabled={i === pins.length - 1} onClick={() => move(i, i + 1)}>↓</button>
+                    <MoveButtons label={`pin ${i + 1}`} index={i} count={pins.length} onMove={(to) => move(i, to)} />
                     <button type="button" className="ghost icon-button" aria-label={`Remove pin ${i + 1}`} onClick={() => set(pins.filter((p) => p.id !== pin.id))}>×</button>
                   </div>
                 </div>

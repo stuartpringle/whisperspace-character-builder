@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { moduleFileTitle, newModuleId, type ModuleBlock, type ModuleFile, type ModuleMemberRef, type ModuleSection } from "@whisperspace/sdk/platform-client";
 import { HandoutText } from "../catalog/HandoutText";
 import { FileLabel } from "./ModuleFiles";
+import { MoveButtons } from "../ui/MoveButtons";
 
 const BLOCK_LABEL: Record<ModuleBlock["type"], string> = { text: "Notes", readAloud: "Read aloud", clue: "Clue", member: "Content", file: "File" };
 const titleOf = (sections: ModuleSection[], id?: string) => sections.find((s) => s.id === id)?.title ?? "";
@@ -76,8 +77,7 @@ export function SectionBlocksEditor({
             )}
           </div>
           <div className="section-block-controls">
-            <button type="button" className="ghost icon-button" aria-label={`Move ${label(b, k)} up`} disabled={k === 0} onClick={() => move(k, -1)}>↑</button>
-            <button type="button" className="ghost icon-button" aria-label={`Move ${label(b, k)} down`} disabled={k === shown.length - 1} onClick={() => move(k, 1)}>↓</button>
+            <MoveButtons label={label(b, k)} index={k} count={shown.length} onMove={(to) => move(k, to > k ? 1 : -1)} />
             <button type="button" className="ghost icon-button" aria-label={`Remove ${label(b, k)}`} title={b.type === "member" ? "Take it out of this section" : "Remove"} onClick={() => remove(i)}>×</button>
           </div>
         </div>

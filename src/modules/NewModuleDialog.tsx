@@ -14,6 +14,7 @@ import {
 } from "@whisperspace/sdk/platform-client";
 import { Modal } from "../ui/Modal";
 import { readCsrfCookie } from "../platform/characterApi";
+import { useGuardedClose } from "../ui/useGuardedClose";
 
 // The New module wizard: pick a structure (sdk moduleTemplates.ts), then name it (a new list, or one
 // of your lists without a module) and say how long it runs. It ends in the normal editor, with the
@@ -34,6 +35,7 @@ export function NewModuleDialog({ client, lists, onCreated, onClose }: {
   const [length, setLength] = useState<ModuleLength | "">(template.length ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const close = useGuardedClose(name.trim() !== "", onClose);
 
   const pick = (id: ModuleTemplateId) => {
     setTemplateId(id);
@@ -61,7 +63,7 @@ export function NewModuleDialog({ client, lists, onCreated, onClose }: {
   };
 
   return (
-    <Modal title="New module" onClose={onClose} closeDisabled={busy} cardClassName="new-module-card">
+    <Modal title="New module" onClose={() => void close()} closeDisabled={busy} cardClassName="new-module-card">
       {step === "structure" ? (
         <>
           <p className="muted">Start from a structure. You get its sections with prompts to replace, and can change anything after.</p>
@@ -88,7 +90,7 @@ export function NewModuleDialog({ client, lists, onCreated, onClose }: {
           </div>
           <div className="inline">
             <button type="button" className="primary" onClick={() => setStep("details")}>Next</button>
-            <button type="button" className="ghost" onClick={onClose}>Cancel</button>
+            <button type="button" className="ghost" onClick={() => void close()}>Cancel</button>
           </div>
         </>
       ) : (

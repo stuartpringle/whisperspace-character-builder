@@ -2,8 +2,10 @@ import type { BuilderApp } from "../app/useBuilderApp";
 import { ENCOUNTERS_PATH } from "../app/paths";
 import { CatalogPage, type CatalogConfig } from "../catalog/CatalogPage";
 import { NAME, column, facts, plural, type CatalogKind } from "../catalog/catalogTypes";
-import { encounterSize, encounterSummary, encounterToEntry } from "@whisperspace/sdk";
+import { encounterSize, encounterSummary, encounterToEntry, type EncounterLoot } from "@whisperspace/sdk";
 import { lootRowLabel } from "../gear/gearKinds";
+import { rollLoot } from "../gear/rollLoot";
+import { NpcStatBlock } from "../bestiary/StatBlock";
 
 // /encounters: groups of NPCs to put on the map together (homebrew kind "encounter"), with an
 // optional loot table and ambush preset. Shared, copied and listed like other homebrew; the GM runs
@@ -20,6 +22,7 @@ const ENCOUNTER_KIND: CatalogKind = {
   columns: [NAME, column("who", "Who"), column("npcs", "NPCs", { numeric: true }), column("tier", "Top tier", { numeric: true }), column("extras", "Extras")],
   rows: (data) =>
     data.encounters.map((e) => {
+      const gear = { weapons: data.gear.weapons.weapons, armour: data.gear.armour.armor };
       const size = encounterSize(e);
       const extras = [e.ambush ? "Ambush" : "", e.loot ? "Loot" : ""].filter(Boolean).join(", ");
       return {
@@ -27,6 +30,23 @@ const ENCOUNTER_KIND: CatalogKind = {
         name: e.name,
         values: { name: e.name, who: encounterSummary(e), npcs: size.npcs, tier: size.maxTier, extras: extras || null },
         text: e.description,
+        // The NPCs' stat blocks, from the copies the encounter carries (so they show even when the
+        // NPC itself isn't yours or shared).
+        body: (
+          <>
+            {e.description ? <p className="catalog-detail-text">{e.description}</p> : null}
+            <div className="encounter-npcs">
+              {e.groups.map((g, i) => (
+                <details key={`${g.npc.id}-${i}`} className="encounter-npc">
+                  <summary>
+                    {g.count} × {g.npc.record.name} (Tier {g.npc.record.tier}{g.hidden ? ", hidden" : ""})
+                  </summary>
+                  <NpcStatBlock npc={g.npc.record} gear={gear} />
+                </details>
+              ))}
+            </div>
+          </>
+        ),
         keywords: [],
         facts: facts([
           ...e.groups.map((g) => [
@@ -52,6 +72,14 @@ export function EncountersPage({ app }: { app: BuilderApp }) {
     allLabel: "All encounters",
     kinds: [ENCOUNTER_KIND],
     sourceChips: true,
+    extraActions: (row) => {
+      const loot = (row.entry as unknown as { loot?: EncounterLoot }).loot;
+      return loot ? (
+        <button type="button" onClick={() => void rollLoot(loot)}>
+          Roll loot
+        </button>
+      ) : null;
+    },
     newLabelFromKind: true,
     status: () => ({ ready: true }),
   };

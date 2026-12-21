@@ -4,6 +4,7 @@ import type { AttributeKey } from "../../model/character";
 import { MAX_RANK_INHERENT, MAX_RANK_OFF_FOCUS, MAX_RANK_ON_FOCUS, type LearningFocus, type SkillEntry } from "../../model/skills";
 import { ATTRIBUTE_FULL_LABELS, ATTRIBUTE_GROUP_META, FOCUS_META } from "../../model/labels";
 import type { BuilderApp } from "../useBuilderApp";
+import { LoadError } from "../../ui/LoadError";
 
 /** Skills: learning focus and skill ranks. */
 export function SkillsStep({ app }: { app: BuilderApp }) {
@@ -52,9 +53,9 @@ export function SkillsStep({ app }: { app: BuilderApp }) {
       </div>
       <h3>Skills</h3>
       {skillsStatus === "loading" ? (
-        <p className="muted">Loading skills from the Rules API...</p>
+        <p className="muted">Loading skills from the Rules API…</p>
       ) : null}
-      {skillsStatus === "error" ? <p className="error">{skillsError}</p> : null}
+      {skillsStatus === "error" ? <LoadError message={skillsError || "Couldn't load the skills."} onRetry={app.retryRulesData} /> : null}
       {skillsStatus === "ready" && skillsData ? (
         <>
           <div className="skill-points-panel">

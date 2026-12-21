@@ -106,6 +106,7 @@ export function useBuilderApp() {
   const [openSkillInfoId, setOpenSkillInfoId] = useState<string | null>(null);
   const [featPick, setFeatPick] = useState("");
   const {
+    retryRulesData,
     archetypeIntro,
     backgroundOptions,
     conceptIntro,
@@ -226,6 +227,10 @@ export function useBuilderApp() {
     draggingGroupName,
     duplicateCharacter,
     saveCharacterCopy,
+    moveCharacterGroup,
+    renameCharacterGroup,
+    characterSortKey,
+    characterSortDirection,
     duplicatingCharacterId,
     groupDragOverName,
     groupRemovalBusy,
@@ -999,6 +1004,7 @@ export function useBuilderApp() {
   const {
     conflictSheet,
     deleteLocalSave,
+    removeLocalSave,
     executeSave,
     handleCloudSave,
     lastCloudSavedId,
@@ -1295,16 +1301,6 @@ export function useBuilderApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionChecked]);
 
-  useEffect(() => {
-    // Public pages: builder + character view.
-    // Protected pages: characters + settings.
-    if (!sessionChecked) return;
-    if (user) return;
-    if (page === "settings") {
-      navigate("/");
-    }
-  }, [page, sessionChecked, user]);
-
   // A character's sheet belongs under My Characters.
   const activeMenuPage = page === "view" ? "characters" : page;
   /** No skill points left (per the rules API's last check), so ranks can't go up. */
@@ -1450,6 +1446,10 @@ export function useBuilderApp() {
     setCharacterGroup,
     duplicateCharacter,
     saveCharacterCopy,
+    moveCharacterGroup,
+    renameCharacterGroup,
+    characterSortKey,
+    characterSortDirection,
     duplicatingCharacterId,
     catalogEntries,
     page,
@@ -1669,6 +1669,7 @@ export function useBuilderApp() {
     removeKnownNanomancyEffect,
     localSaveList,
     deleteLocalSave,
+    removeLocalSave,
     refreshCharacterList,
     addCharacterGroup,
     reorderCharacterGroups,
@@ -1693,6 +1694,7 @@ export function useBuilderApp() {
     armourRows,
     printPreview,
     setPrintPreview,
+    retryRulesData,
     viewOwnedByUser,
     viewVisibility,
     setViewVisibility,

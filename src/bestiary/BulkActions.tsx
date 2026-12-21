@@ -211,7 +211,7 @@ export function BulkActions({ client, selected, isAdmin, lists, activeList, view
         disabled={disabled}
         items={[
           { label: "Make an encounter", hint: selected.length > ENCOUNTER_MAX_GROUPS ? `From the first ${ENCOUNTER_MAX_GROUPS}` : "One of each, to tune", onSelect: () => void makeEncounter() },
-          notOwned.length > 0 && { label: `Copy to my NPCs${of(notOwned.length)}`, hint: "Your own editable copies", onSelect: () => void copy() },
+          notOwned.length > 0 && { label: `Make my versions${of(notOwned.length)}`, hint: "Copies in your NPCs to change", onSelect: () => void copy() },
           ownedShared.some((n) => n.visibility !== "public") && { label: "Make public", hint: "Share in Community", onSelect: () => void setVisibility("public") },
           ownedShared.some((n) => n.visibility !== "private") && { label: "Make private", hint: "Only you can see them", onSelect: () => void setVisibility("private") },
           drafts.length > 0 && { label: `Mark checked${of(drafts.length)}`, hint: "Clears the AI draft label", onSelect: () => void markChecked() },

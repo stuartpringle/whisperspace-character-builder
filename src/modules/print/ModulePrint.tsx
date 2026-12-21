@@ -14,7 +14,7 @@ import {
 import type { BuilderApp } from "../../app/useBuilderApp";
 import { MODULES_PATH } from "../../app/paths";
 import { useDocumentTitle } from "../../ui/useDocumentTitle";
-import { downloadBlob, downloadText } from "../../model/csv";
+import { downloadBlob, downloadText, fileSlug } from "../../model/csv";
 import { Menu } from "../../ui/Menu";
 import { PrintDoc } from "./PrintDoc";
 import { loadModuleFontFiles } from "./printFonts";
@@ -23,7 +23,7 @@ import { Unavailable } from "../../ui/Unavailable";
 /** What to print: your own module as saved, or someone else's as you see it (getCommunityList). */
 export type PrintSource = { name: string; author?: string | null; version?: string | null; module: ModuleDetails };
 
-const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "module";
+const slug = (s: string) => fileSlug(s, "module");
 
 /** In batches, so a big module doesn't fire every request at once. */
 async function inBatches<T, R>(items: T[], size: number, fn: (item: T) => Promise<R>): Promise<R[]> {
@@ -143,7 +143,7 @@ export function ModulePrint({ app, listId, own }: { app: BuilderApp; listId: str
     const used = new Set<string>();
     for (const id of pictureIds) {
       const f = files.find((x) => x.id === id);
-      const base = f ? slug(f.title || f.name.replace(/\.[^.]+$/, "")) || "picture" : id;
+      const base = f ? fileSlug(f.title || f.name.replace(/\.[^.]+$/, ""), "picture") : id;
       const ext = f ? MODULE_FILE_TYPES[f.mime]?.ext ?? "png" : "png";
       let name = `${base}.${ext}`;
       for (let n = 2; used.has(name); n++) name = `${base}-${n}.${ext}`;

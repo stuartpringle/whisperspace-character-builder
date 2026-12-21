@@ -5,6 +5,8 @@ import { fetchCharacter, listCharacters, saveCharacter, type AuthUser } from "..
 import { CHARACTER_VISIBILITY_PREFS_KEY, CHARACTER_GROUPS_KEY, describeCharacterSaveError, type AppPage, type SortDirection, type CharacterSortKey, type CharacterSummaryEntry } from "./constants";
 import type { MutableRefObject } from "react";
 
+const sameGroup = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
 /** My Characters: the account's character list, search and sort, groups, visibility and duplicates. */
 export function useCharacterList(deps: {
   page: AppPage;
@@ -64,12 +66,12 @@ export function useCharacterList(deps: {
     const fromTags = Array.from(new Set(Object.values(characterTagsById).flat())).sort((a, b) => a.localeCompare(b));
     const ordered: string[] = [];
     customCharacterGroups.forEach((group) => {
-      const normalized = String(group).trim().replace(/\s+/g, " ").toLowerCase();
-      if (!normalized || ordered.includes(normalized)) return;
+      const normalized = String(group).trim().replace(/\s+/g, " ");
+      if (!normalized || ordered.some((g) => sameGroup(g, normalized))) return;
       ordered.push(normalized);
     });
     fromTags.forEach((group) => {
-      if (ordered.includes(group)) return;
+      if (ordered.some((g) => sameGroup(g, group))) return;
       ordered.push(group);
     });
     return ordered;
@@ -175,9 +177,17 @@ export function useCharacterList(deps: {
     }
   };
 
-  const normalizeCharacterTag = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
-  const normalizeCharacterTags = (value: string[] | undefined) =>
-    Array.from(new Set((value ?? []).map((tag) => normalizeCharacterTag(String(tag))).filter(Boolean)));
+  // Group names keep the case they're typed in ("Campaign Alpha"); two names that differ only in
+  // case are the same group.
+  const normalizeCharacterTag = (value: string) => value.trim().replace(/\s+/g, " ");
+  const normalizeCharacterTags = (value: string[] | undefined) => {
+    const out: string[] = [];
+    for (const tag of value ?? []) {
+      const name = normalizeCharacterTag(String(tag));
+      if (name && !out.some((g) => sameGroup(g, name))) out.push(name);
+    }
+    return out;
+  };
 
   const refreshCharacterList = async () => {
     const ownerUserId = activeSessionUserIdRef.current;
@@ -327,7 +337,7 @@ export function useCharacterList(deps: {
   const addCharacterGroup = () => {
     const normalized = normalizeCharacterTag(characterGroupDraft);
     if (!normalized) return;
-    if (normalized === "ungrouped") {
+    if (normalized.toLowerCase() === "ungrouped") {
       setCharacterListError("Ungrouped is a reserved group name.");
       return;
     }
@@ -336,6 +346,33 @@ export function useCharacterList(deps: {
     syncCharacterViewModeQuery("grouped");
     setCharacterGroupFilter("all");
     setCharacterGroupDraft("");
+  };
+
+  /** Moves a group up (-1) or down (1) in the order: the keyboard and touch way to reorder. */
+  const moveCharacterGroup = (group: string, delta: -1 | 1) => {
+    const order = [...availableCharacterGroups];
+    const from = order.indexOf(group);
+    const to = from + delta;
+    if (from < 0 || to < 0 || to >= order.length) return;
+    [order[from], order[to]] = [order[to], order[from]];
+    setCustomCharacterGroups(order);
+  };
+
+  /** Renames a group on every character in it. An error message, or null when done. */
+  const renameCharacterGroup = async (from: string, to: string): Promise<string | null> => {
+    const name = normalizeCharacterTag(to);
+    if (!name) return "Give the group a name.";
+    if (name === from) return null;
+    if (name.toLowerCase() === "ungrouped") return "Ungrouped is a reserved group name.";
+    if (availableCharacterGroups.some((g) => g !== from && sameGroup(g, name))) return `There's already a group called ${name}.`;
+    for (const entry of characterSummaries) {
+      const tags = characterTagsById[entry.id] ?? [];
+      if (!tags.includes(from)) continue;
+      if (!(await saveCharacterTags(entry.id, tags.map((t) => (t === from ? name : t))))) return "Couldn't rename it on every character. Try again.";
+    }
+    setCustomCharacterGroups((current) => (current.includes(from) ? current.map((g) => (g === from ? name : g)) : [...availableCharacterGroups.map((g) => (g === from ? name : g))]));
+    setCharacterGroupFilter((current) => (current === from ? name : current));
+    return null;
   };
 
   const reorderCharacterGroups = (fromGroup: string, toGroup: string) => {
@@ -541,5 +578,5 @@ export function useCharacterList(deps: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, user?.id]);
 
-  return { saveCharacterCopy, addCharacterGroup, availableCharacterGroups, characterGroupDraft, characterGroupFilter, characterGroupMembers, characterListError, characterListLoading, characterListViewMode, characterSearch, characterSheetsById, characterSummaries, characterTagsById, characterVisibilitySavingId, confirmRemoveGroup, copiedCharacterId, draggingGroupName, duplicateCharacter, duplicatingCharacterId, groupDragOverName, groupRemovalBusy, groupRemovalTarget, groupsManagerOpen, handleGroupDrop, handleUngroupedDrop, readCharacterVisibilityPreferences, refreshCharacterList, reorderCharacterGroups, setCharacterGroup, setCharacterGroupDraft, setCharacterGroupFilter, setCharacterListError, setCharacterListViewMode, setCharacterSearch, setCharacterSheetsById, setCharacterSummaries, setCharacterTagsById, setCopiedCharacterId, setDraggedCharacterId, setDraggingGroupName, setGroupDragOverName, setGroupRemovalTarget, setGroupsManagerOpen, sortHeaderLabel, sortedFilteredCharacters, sortedSearchedCharacters, syncCharacterViewModeQuery, toggleCharacterVisibility, toggleSort, writeCharacterVisibilityPreference };
+  return { moveCharacterGroup, renameCharacterGroup, saveCharacterCopy, characterSortKey, characterSortDirection, addCharacterGroup, availableCharacterGroups, characterGroupDraft, characterGroupFilter, characterGroupMembers, characterListError, characterListLoading, characterListViewMode, characterSearch, characterSheetsById, characterSummaries, characterTagsById, characterVisibilitySavingId, confirmRemoveGroup, copiedCharacterId, draggingGroupName, duplicateCharacter, duplicatingCharacterId, groupDragOverName, groupRemovalBusy, groupRemovalTarget, groupsManagerOpen, handleGroupDrop, handleUngroupedDrop, readCharacterVisibilityPreferences, refreshCharacterList, reorderCharacterGroups, setCharacterGroup, setCharacterGroupDraft, setCharacterGroupFilter, setCharacterListError, setCharacterListViewMode, setCharacterSearch, setCharacterSheetsById, setCharacterSummaries, setCharacterTagsById, setCopiedCharacterId, setDraggedCharacterId, setDraggingGroupName, setGroupDragOverName, setGroupRemovalTarget, setGroupsManagerOpen, sortHeaderLabel, sortedFilteredCharacters, sortedSearchedCharacters, syncCharacterViewModeQuery, toggleCharacterVisibility, toggleSort, writeCharacterVisibilityPreference };
 }

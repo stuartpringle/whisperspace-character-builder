@@ -1,6 +1,7 @@
 import { generateSciFiName } from "../../model/names";
 import type { BuilderApp } from "../useBuilderApp";
 import { NAME_MAX_LENGTH } from "../constants";
+import { LoadError } from "../../ui/LoadError";
 
 /** Origin: name, background, motivation and starting credits. */
 export function OriginStep({ app }: { app: BuilderApp }) {
@@ -111,7 +112,7 @@ export function OriginStep({ app }: { app: BuilderApp }) {
             </button>
           </div>
         </div>
-        {rulesStatus === "error" ? <p className="error">{rulesError}</p> : null}
+        {rulesStatus === "error" ? <LoadError message={rulesError || "Couldn't load the rules."} onRetry={app.retryRulesData} /> : null}
       </div>
       <h3 className="span-2">Background</h3>
       <div className="span-2">
@@ -152,7 +153,7 @@ export function OriginStep({ app }: { app: BuilderApp }) {
             </button>
           </div>
         </div>
-        {rulesStatus === "error" ? <p className="error">{rulesError}</p> : null}
+        {rulesStatus === "error" ? <LoadError message={rulesError || "Couldn't load the rules."} onRetry={app.retryRulesData} /> : null}
       </div>
     </div>
   );

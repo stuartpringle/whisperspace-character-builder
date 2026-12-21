@@ -6,6 +6,7 @@ import { homebrewLabel, type FeatEntry } from "../../model/homebrew";
 /** Picker value of a feat: homebrew ids are unique, rules feats go by name. */
 const featKey = (f: FeatEntry) => f.id ?? f.name;
 import { GameplayEffectEditor } from "../../ui/GameplayEffectEditor";
+import { LoadError } from "../../ui/LoadError";
 
 /** Feats: pick from the rules feat table or write your own. */
 export function FeatsStep({ app }: { app: BuilderApp }) {
@@ -75,11 +76,15 @@ export function FeatsStep({ app }: { app: BuilderApp }) {
           </p>
         </div>
       ) : (
-        <div className="inline wrap">
-          <button className="ghost" onClick={addFeat}>
-            Add Feat
-          </button>
-        </div>
+        <>
+          {app.rulesStatus === "error" ? <LoadError message="Couldn't load the rules' feats: you can still write your own." onRetry={app.retryRulesData} /> : null}
+          {app.rulesStatus === "loading" ? <p className="muted">Loading the feats…</p> : null}
+          <div className="inline wrap">
+            <button className="ghost" onClick={addFeat}>
+              Add custom feat
+            </button>
+          </div>
+        </>
       )}
       {nanomancyUnlocked ? (
         <p className="muted">The Nanomancy feat adds a Nanomancy step after this one.</p>

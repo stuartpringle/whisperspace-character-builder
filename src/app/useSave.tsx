@@ -64,8 +64,12 @@ export function useSave(deps: {
       danger: true,
     });
     if (!ok) return;
+    removeLocalSave(entry.id);
+  };
+  /** Drops a device save without asking (e.g. once it's been saved to the account). */
+  const removeLocalSave = (id: string) => {
     const saves = loadLocalSaves();
-    delete saves[entry.id];
+    delete saves[id];
     saveLocalSaves(saves);
     refreshLocalSaveList();
   };
@@ -285,5 +289,5 @@ export function useSave(deps: {
     }
   };
 
-  return { conflictSheet, deleteLocalSave, executeSave, handleCloudSave, lastCloudSavedId, localSaveList, openSaveMenu, openSaveOptions, quickSave, refreshLocalSaveList, saveError, saveMenuOpen, saveNew, saveNewAvailable, saveOptionsOpen, saveStatus, saveTarget, saveVisibility, setConflictSheet, setSaveError, setSaveMenuOpen, setSaveNew, setSaveOptionsOpen, setSaveStatus, setSaveVisibility, validationErrors };
+  return { conflictSheet, deleteLocalSave, removeLocalSave, executeSave, handleCloudSave, lastCloudSavedId, localSaveList, openSaveMenu, openSaveOptions, quickSave, refreshLocalSaveList, saveError, saveMenuOpen, saveNew, saveNewAvailable, saveOptionsOpen, saveStatus, saveTarget, saveVisibility, setConflictSheet, setSaveError, setSaveMenuOpen, setSaveNew, setSaveOptionsOpen, setSaveStatus, setSaveVisibility, validationErrors };
 }

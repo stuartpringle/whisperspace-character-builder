@@ -55,6 +55,7 @@ type Props = {
 
 import { BESTIARY_PATH, MODULES_PATH } from "../app/paths";
 import { copyLink } from "../ui/copyLink";
+import { useFlash } from "../ui/useFlash";
 
 export { BESTIARY_PATH };
 
@@ -73,10 +74,10 @@ function parseRoute(pathname: string): Route {
 }
 
 const SCOPES: Array<{ id: NpcListScope; label: string; title: string; about: string; needsUser?: boolean; needsAdmin?: boolean }> = [
-  { id: "default", label: "Official + mine", title: "Bestiary", about: "Official NPCs and your own." },
+  { id: "default", label: "All", title: "Bestiary", about: "Official NPCs and your own." },
   { id: "official", label: "Official", title: "Official NPCs", about: "Published with the rules." },
   { id: "public", label: "Community", title: "Community NPCs", about: "Shared by other players and GMs." },
-  { id: "mine", label: "Mine", title: "My NPCs", about: "Everything you've made or copied.", needsUser: true },
+  { id: "mine", label: "My NPCs", title: "My NPCs", about: "Everything you've made or copied.", needsUser: true },
   { id: "all", label: "Everything", title: "Every NPC", about: "Including other people's private NPCs (admin only).", needsAdmin: true },
 ];
 
@@ -210,6 +211,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
   };
 
   const [listNote, setListNote] = useState("");
+  const [npcCopied, flashNpcCopied] = useFlash();
   const shareList = async (list: NpcList, share: boolean) => {
     const note = await shareNpcList(client, list, share);
     if (!note) return;
@@ -540,7 +542,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
       return (
         <section data-aos="fade-up" className="card cut-corner-padded">
           <p>You can't edit this NPC, but you can copy it to your own NPCs and edit the copy.</p>
-          <button type="button" className="primary" onClick={() => void copyNpc(current.record.id)}>Copy to my NPCs</button>
+          <button type="button" className="primary" title="A copy in your NPCs to change" onClick={() => void copyNpc(current.record.id)}>Make my version</button>
         </section>
       );
     }
@@ -582,6 +584,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
           <button type="button" className="ghost" onClick={() => go(BESTIARY_PATH)}>← Bestiary</button>
           {current && (
             <div className="npc-view-actions">
+              {npcCopied ? <span className="muted" role="status">Link copied</span> : null}
               <span className="tag-chip">{current.meta.visibility === "public" && !current.meta.owned ? "Community" : VISIBILITY_BADGE[current.meta.visibility]}</span>
               {current.meta.author && !current.meta.owned ? <span className="muted">by {current.meta.author}</span> : null}
               {current.meta.editable ? (
@@ -589,8 +592,8 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
                   Edit
                 </button>
               ) : !current.meta.owned ? (
-                <button type="button" className="primary" onClick={() => void copyNpc(current.record.id)}>
-                  Copy to my NPCs
+                <button type="button" className="primary" title="A copy in your NPCs to change" onClick={() => void copyNpc(current.record.id)}>
+                  Make my version
                 </button>
               ) : null}
               <Menu
@@ -600,7 +603,10 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
                 align="end"
                 items={[
                   user && { label: "Lists…", hint: "Add it to or remove it from your lists", onSelect: () => setPickerOpen(true) },
-                  current.meta.editable && !current.meta.owned && user && { label: "Copy to my NPCs", onSelect: () => void copyNpc(current.record.id) },
+                  current.meta.editable && !current.meta.owned && user && { label: "Make my version", hint: "A copy in your NPCs to change", onSelect: () => void copyNpc(current.record.id) },
+                  current.meta.visibility !== "private" || current.meta.owned
+                    ? { label: "Copy link", hint: current.meta.visibility === "private" ? "Private: only you can open it" : undefined, onSelect: () => void copyLink(`${window.location.origin}${BESTIARY_PATH}/${encodeURIComponent(current.record.id)}`, "Link to this NPC").then((ok) => ok && flashNpcCopied()) }
+                    : null,
                   current.meta.owned && { label: "Duplicate", hint: "A private copy to change", onSelect: () => void duplicateNpc(current) },
                   { label: "Copy as text", hint: "The stat block in the rulebook's layout", onSelect: () => setQuick("text") },
                   current.meta.editable && { label: "Delete", danger: true, onSelect: () => void deleteNpc(current) },
@@ -893,8 +899,9 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
           {browseLists ? (
             <CommunityListsView
               client={client}
-              signedIn={Boolean(user)}
+              user={user}
               onOpen={(id) => selectList(id)}
+              onOpenModule={(id) => void leaveTo(`${MODULES_PATH}/${encodeURIComponent(id)}`)}
               onFollowChanged={() => void refreshLists()}
               onRequestLogin={onRequestLogin}
             />

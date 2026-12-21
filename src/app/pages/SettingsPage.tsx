@@ -19,8 +19,22 @@ export function SettingsPage({ app }: { app: BuilderApp }) {
     settingsStatus,
     saveSettings,
     platformClient,
+    setAuthDialogOpen,
   } = app;
   useDocumentTitle("Settings");
+  if (!user) {
+    // Stays on /settings: once logged in, the settings show here.
+    return (
+      <PageShell app={app}>
+        <PageHeader title="Settings" />
+        <Section title="Account">
+          <p>
+            <button type="button" className="link-button" onClick={() => setAuthDialogOpen(true)}>Log in</button> to see your account settings.
+          </p>
+        </Section>
+      </PageShell>
+    );
+  }
   return (
     <PageShell app={app}>
       <PageHeader title="Settings" />

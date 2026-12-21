@@ -1,6 +1,6 @@
 import type { MouseEvent } from "react";
 import { Menu, type MenuItem } from "../../ui/Menu";
-import { BESTIARY_PATH, CAMPAIGNS_PATH, ENCOUNTERS_PATH, FEATS_PATH, GEAR_PATH, MODERATION_PATH, MODULES_PATH, PREGENS_PATH, TABLES_PATH } from "../paths";
+import { BESTIARY_PATH, CAMPAIGNS_PATH, ENCOUNTERS_PATH, FEATS_PATH, GEAR_PATH, HANDOUTS_PATH, MODERATION_PATH, MODULES_PATH, PREGENS_PATH, TABLES_PATH } from "../paths";
 import type { AppPage } from "../constants";
 import type { BuilderApp } from "../useBuilderApp";
 import { plainClick } from "../../ui/AppLink";
@@ -26,6 +26,7 @@ export function SiteHeader({ app }: { app: BuilderApp }) {
   const library = [
     { id: "bestiary", label: "Bestiary", href: BESTIARY_PATH, hint: "NPCs and creatures" },
     { id: "encounters", label: "Encounters", href: ENCOUNTERS_PATH, hint: "Groups of NPCs, with loot and ambushes" },
+    { id: "handouts", label: "Handouts", href: HANDOUTS_PATH, hint: "Letters, posters, maps and clues to show players" },
     { id: "tables", label: "Roll tables", href: TABLES_PATH, hint: "Rumours, complications, random encounters" },
     { id: "gear", label: "Gear", href: GEAR_PATH, hint: "Weapons, armour, items, loot tables" },
     { id: "feats", label: "Feats", href: FEATS_PATH, hint: "Feats, nanomancy, empathy" },
@@ -35,8 +36,8 @@ export function SiteHeader({ app }: { app: BuilderApp }) {
     { id: "modules", label: "Modules", href: MODULES_PATH },
     { id: "campaigns", label: "Campaigns", href: CAMPAIGNS_PATH },
   ];
-  /** The section lit up for a page: Handouts sits under Modules. */
-  const current = (activeMenuPage === "handouts" ? "modules" : activeMenuPage) as AppPage;
+  /** The section lit up for a page. */
+  const current = activeMenuPage as AppPage;
   const inLibrary = library.some((s) => s.id === current);
   const sectionLink = (s: { id: string; label: string; href: string }) => (
     <a key={s.id} href={s.href} aria-current={current === s.id ? "page" : undefined} onClick={go(s.href)}>

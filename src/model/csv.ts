@@ -76,8 +76,10 @@ export function downloadBlob(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** "The Ceres Job!" → "the-ceres-job": a name as part of a file name. */
+export const fileSlug = (name: string, fallback = "export") => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || fallback;
+
 /** "Weapons" → "whisperspace-weapons-2026-12-18.csv". */
 export function csvFilename(what: string): string {
-  const slug = what.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "export";
-  return `whisperspace-${slug}-${new Date().toISOString().slice(0, 10)}.csv`;
+  return `whisperspace-${fileSlug(what)}-${new Date().toISOString().slice(0, 10)}.csv`;
 }

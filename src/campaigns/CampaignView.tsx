@@ -32,6 +32,11 @@ import { useDocumentTitle } from "../ui/useDocumentTitle";
 import { readCsrfCookie } from "../platform/characterApi";
 import { GmSeats, MyCharacter, PregensEditor, ShownList } from "./CampaignSeats";
 import { Unavailable } from "../ui/Unavailable";
+import { MoveButtons, moveItem } from "../ui/MoveButtons";
+import { AppLink } from "../ui/AppLink";
+import { campaignToMarkdown } from "./campaignExport";
+import { downloadText, fileSlug } from "../model/csv";
+import { Menu } from "../ui/Menu";
 
 /** What the GM edits with the save bar; module progress is saved as it's ticked (like Owlbear does). */
 type Draft = { name: string; description: string; quests: CampaignQuest[]; log: CampaignLogEntry[]; factions: CampaignFaction[]; notes: string; characterRule: CampaignCharacterRule; pregens: string[] };
@@ -173,12 +178,25 @@ export function CampaignView({ app, campaignId, onChanged, onGone }: { app: Buil
       <PageHeader
         title={gm ? <input className="module-title-input" value={draft.name} maxLength={120} aria-label="Campaign name" onChange={(e) => set({ name: e.target.value })} /> : campaign.name}
         subtitle={gm ? `You run this campaign · ${campaign.seats.length === 1 ? "1 player" : `${campaign.seats.length} players`}` : `Run by ${campaign.gm.name ?? "your GM"}`}
-        actions={gm ? <button type="button" className="ghost danger" onClick={() => void remove()}>Delete…</button> : <button type="button" className="ghost" onClick={() => void leave()}>Leave</button>}
+        actions={
+          <>
+            <Menu
+              label="Export ▾"
+              buttonClassName="ghost"
+              align="end"
+              items={[
+                { label: "Markdown", hint: gm ? "About, quests, session log and factions (as saved), for a recap or a backup" : "What you can see: about, quests, session log, factions", onSelect: () => downloadText(`${fileSlug(campaign.name, "campaign")}.md`, campaignToMarkdown(campaign), "text/markdown;charset=utf-8") },
+                gm && { label: "Markdown with GM notes", hint: "Only for you", onSelect: () => downloadText(`${fileSlug(campaign.name, "campaign")}-gm.md`, campaignToMarkdown(campaign, { gmNotes: true }), "text/markdown;charset=utf-8") },
+              ]}
+            />
+            {gm ? <button type="button" className="ghost danger" onClick={() => void remove()}>Delete…</button> : <button type="button" className="ghost" onClick={() => void leave()}>Leave</button>}
+          </>
+        }
       />
 
       <Section title="About" description={gm ? "What the players see about the game." : undefined}>
         {gm ? (
-          <textarea value={draft.description} maxLength={CAMPAIGN_LIMITS.text} placeholder="When you play, where, what to expect, house rules." onChange={(e) => set({ description: e.target.value })} />
+          <textarea value={draft.description} maxLength={CAMPAIGN_LIMITS.text} aria-label="About the campaign" placeholder="When you play, where, what to expect, house rules." onChange={(e) => set({ description: e.target.value })} />
         ) : campaign.description ? (
           <p className="pre-wrap">{campaign.description}</p>
         ) : (
@@ -217,7 +235,13 @@ export function CampaignView({ app, campaignId, onChanged, onGone }: { app: Buil
         </Section>
       ) : moduleIds.some((id) => modules.has(id)) ? (
         <Section title="Modules">
-          <ul>{moduleIds.filter((id) => modules.has(id)).map((id) => <li key={id}>{modules.get(id)!.name}</li>)}</ul>
+          <ul>
+            {moduleIds.filter((id) => modules.has(id)).map((id) => (
+              <li key={id}>
+                <AppLink href={`${MODULES_PATH}/${encodeURIComponent(id)}`} navigate={navigate}>{modules.get(id)!.name}</AppLink>
+              </li>
+            ))}
+          </ul>
         </Section>
       ) : null}
 
@@ -235,7 +259,7 @@ export function CampaignView({ app, campaignId, onChanged, onGone }: { app: Buil
 
       {gm ? (
         <Section title="GM notes" description="Only you see these.">
-          <textarea value={draft.notes} maxLength={CAMPAIGN_LIMITS.notes} rows={8} onChange={(e) => set({ notes: e.target.value })} />
+          <textarea value={draft.notes} maxLength={CAMPAIGN_LIMITS.notes} rows={8} aria-label="GM notes" onChange={(e) => set({ notes: e.target.value })} />
         </Section>
       ) : null}
 
@@ -348,10 +372,11 @@ function QuestsEditor({ quests, onChange }: { quests: CampaignQuest[]; onChange:
   const patch = (id: string, p: Partial<CampaignQuest>) => onChange(quests.map((q) => (q.id === id ? { ...q, ...p } : q)));
   return (
     <div className="stack">
-      {quests.map((q) => (
+      {quests.map((q, i) => (
         <div key={q.id} className="campaign-row card-inset">
           <div className="story-row">
             <input value={q.title} maxLength={200} aria-label="Quest" onChange={(e) => patch(q.id, { title: e.target.value })} />
+            <MoveButtons label={q.title} index={i} count={quests.length} onMove={(to) => onChange(moveItem(quests, i, to))} />
             <select value={q.status} aria-label={`${q.title} status`} onChange={(e) => patch(q.id, { status: e.target.value as CampaignQuestStatus })}>
               {(Object.keys(CAMPAIGN_QUEST_STATUS_LABEL) as CampaignQuestStatus[]).map((s) => <option key={s} value={s}>{CAMPAIGN_QUEST_STATUS_LABEL[s]}</option>)}
             </select>
@@ -426,10 +451,11 @@ function FactionsEditor({ factions, onChange }: { factions: CampaignFaction[]; o
   const patch = (id: string, p: Partial<CampaignFaction>) => onChange(factions.map((f) => (f.id === id ? { ...f, ...p } : f)));
   return (
     <div className="stack">
-      {factions.map((f) => (
+      {factions.map((f, i) => (
         <div key={f.id} className="campaign-row card-inset">
           <div className="story-row">
             <input value={f.name} maxLength={120} aria-label="Faction" onChange={(e) => patch(f.id, { name: e.target.value })} />
+            <MoveButtons label={f.name} index={i} count={factions.length} onMove={(to) => onChange(moveItem(factions, i, to))} />
             <label className="inline">
               <input type="range" min={-3} max={3} step={1} value={f.standing} aria-label={`Standing with ${f.name}`} onChange={(e) => patch(f.id, { standing: Number(e.target.value) })} style={{ width: 140 }} />
               <span className="campaign-standing" data-standing={f.standing}>{CAMPAIGN_STANDING_LABEL[f.standing]}</span>

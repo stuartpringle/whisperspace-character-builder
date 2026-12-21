@@ -11,6 +11,7 @@ import { readCsrfCookie } from "../platform/characterApi";
 import { CampaignView } from "./CampaignView";
 import { LoadError } from "../ui/LoadError";
 import { plainClick } from "../ui/AppLink";
+import { useGuardedClose } from "../ui/useGuardedClose";
 
 // /campaigns: your games, as GM or player. /campaigns/:id is one of them; /campaigns/join?code=
 // is where an invite link lands (rules-api campaigns.php).
@@ -176,8 +177,9 @@ function NewCampaignDialog({ onClose, onCreate }: { onClose: () => void; onCreat
   const [description, setDescription] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const close = useGuardedClose(name.trim() !== "" || description.trim() !== "", onClose);
   return (
-    <Modal title="New campaign" onClose={onClose}>
+    <Modal title="New campaign" onClose={() => void close()}>
       <form
         className="stack"
         onSubmit={async (e) => {
@@ -198,7 +200,7 @@ function NewCampaignDialog({ onClose, onCreate }: { onClose: () => void; onCreat
         {error ? <p className="notice">{error}</p> : null}
         <div className="inline">
           <button type="submit" className="primary" disabled={busy || !name.trim()}>Create</button>
-          <button type="button" className="ghost" onClick={onClose}>Cancel</button>
+          <button type="button" className="ghost" onClick={() => void close()}>Cancel</button>
         </div>
       </form>
     </Modal>

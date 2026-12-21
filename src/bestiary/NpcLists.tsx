@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { NpcList } from "@whisperspace/sdk/platform-client";
 import { Modal } from "../ui/Modal";
 import { csrfToken, describeNpcError, type PlatformClient } from "./client";
+import { useChangedSince, useGuardedClose } from "../ui/useGuardedClose";
 
 // Lists: your own groupings of NPCs and homebrew gear and feats (one per campaign, say). A list can
 // hold anything you can see, including official and community entries; The Transcribinator can be
@@ -52,6 +53,7 @@ export function ListFormDialog({
   const [description, setDescription] = useState(initial?.description ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const close = useGuardedClose(useChangedSince(`${name}\n${description}`), onClose);
 
   const submit = async () => {
     if (!name.trim()) return setError("Give the list a name.");
@@ -63,7 +65,7 @@ export function ListFormDialog({
   };
 
   return (
-    <Modal title={title} onClose={onClose} cardClassName="dialog-card" titleAs="h3">
+    <Modal title={title} onClose={() => void close()} cardClassName="dialog-card" titleAs="h3">
       <form className="stack" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <div>
           <label htmlFor="npc-list-name">Name</label>
@@ -75,7 +77,7 @@ export function ListFormDialog({
         </div>
         {error && <p className="npc-error">{error}</p>}
         <div className="inline wrap dialog-actions">
-          <button type="button" className="ghost" onClick={onClose}>Cancel</button>
+          <button type="button" className="ghost" onClick={() => void close()}>Cancel</button>
           <button type="submit" className="primary" disabled={busy}>{busy ? "Saving…" : submitLabel}</button>
         </div>
       </form>

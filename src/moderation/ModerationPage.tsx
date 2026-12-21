@@ -10,6 +10,7 @@ import { Modal } from "../ui/Modal";
 import { PageHeader } from "../ui/PageHeader";
 import { REPORT_REASONS } from "../ui/reportDialog";
 import { useDocumentTitle } from "../ui/useDocumentTitle";
+import { useGuardedClose } from "../ui/useGuardedClose";
 
 // /moderation (admins): what players reported, one entry per reported NPC, homebrew entry or list,
 // with every report on it. Hide sends it back to private (its owner can't share it again until
@@ -104,12 +105,16 @@ function ReviewNotes({ review, onAskAgain, busy }: { review: ModerationReview | 
   );
 }
 
+/** Entries per page of the queue (the API's most). */
+const QUEUE_PAGE = 100;
+
 function SuspendDialog({ name, onCancel, onSuspend }: { name: string; onCancel: () => void; onSuspend: (input: { days: number | null; reason: string; hideShared: boolean }) => Promise<string | null> }) {
   const [days, setDays] = useState<number | null>(30);
   const [reason, setReason] = useState("");
   const [hideShared, setHideShared] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const cancel = useGuardedClose(reason.trim() !== "", onCancel, "Close without suspending? The reason you wrote is lost.");
   const submit = async () => {
     setBusy(true);
     const problem = await onSuspend({ days, reason, hideShared });
@@ -117,7 +122,7 @@ function SuspendDialog({ name, onCancel, onSuspend }: { name: string; onCancel: 
     if (problem) setError(problem);
   };
   return (
-    <Modal title={`Suspend ${name}?`} onClose={onCancel} cardClassName="dialog-card" titleAs="h3" closeDisabled={busy}>
+    <Modal title={`Suspend ${name}?`} onClose={() => void cancel()} cardClassName="dialog-card" titleAs="h3" closeDisabled={busy}>
       <form className="stack" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <p>A suspended account can still sign in, play and export, but can't share anything until the suspension ends.</p>
         <div>
@@ -136,7 +141,7 @@ function SuspendDialog({ name, onCancel, onSuspend }: { name: string; onCancel: 
         </label>
         {error ? <p className="npc-error" role="alert">{error}</p> : null}
         <div className="inline wrap dialog-actions">
-          <button type="button" className="ghost" onClick={onCancel} disabled={busy}>Cancel</button>
+          <button type="button" className="ghost" onClick={() => void cancel()} disabled={busy}>Cancel</button>
           <button type="submit" className="primary danger" disabled={busy}>{busy ? "Suspending…" : "Suspend"}</button>
         </div>
       </form>
@@ -157,10 +162,12 @@ export function ModerationPage({ app }: { app: BuilderApp }) {
   const [suspended, setSuspended] = useState<SuspendedUser[]>([]);
   const [suspending, setSuspending] = useState<{ userId: string; name: string } | null>(null);
 
+  const [more, setMore] = useState(false);
   const load = useCallback(async () => {
-    const [result, accounts] = await Promise.all([client.listReports({ status, limit: 100 }), client.listSuspendedUsers()]);
+    const [result, accounts] = await Promise.all([client.listReports({ status, limit: QUEUE_PAGE }), client.listSuspendedUsers()]);
     if (result.ok) {
       setItems(result.data.items);
+      setMore(result.data.items.length === QUEUE_PAGE);
       setOpenCount(result.data.openCount);
       setEmails(result.data.emails ?? []);
       setEmailOpenCount(result.data.emailOpenCount ?? 0);
@@ -171,6 +178,12 @@ export function ModerationPage({ app }: { app: BuilderApp }) {
     }
     setSuspended(accounts.ok ? accounts.data.users : []);
   }, [client, status]);
+  const loadMore = async () => {
+    const result = await client.listReports({ status, limit: QUEUE_PAGE, offset: items?.length ?? 0 });
+    if (!result.ok) return setError(describeNpcError(result));
+    setItems((prev) => [...(prev ?? []), ...result.data.items.filter((e) => !prev?.some((p) => p.type === e.type && p.id === e.id))]);
+    setMore(result.data.items.length === QUEUE_PAGE);
+  };
 
   const askAgain = async (type: ReportType | "email", id: string) => {
     setBusy(`${type}:${id}`);
@@ -305,6 +318,7 @@ export function ModerationPage({ app }: { app: BuilderApp }) {
             );
           })}
         </ul>
+        {more ? <p><button type="button" className="ghost" onClick={() => void loadMore()}>Load more</button></p> : null}
       </section>
 
       <section data-aos="fade-up" className="card cut-corner-padded moderation">

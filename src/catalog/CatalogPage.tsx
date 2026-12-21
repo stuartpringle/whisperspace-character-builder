@@ -21,6 +21,7 @@ import { catalogToCsv, csvToHomebrew } from "./catalogCsv";
 import { csvFilename, downloadText } from "../model/csv";
 import { plainClick } from "../ui/AppLink";
 import { copyLink } from "../ui/copyLink";
+import { LoadError } from "../ui/LoadError";
 
 // A catalog page (Gear, Feats): official entries from the rules data plus homebrew (your own and
 // what the community shares, from the character API's /homebrew). Anyone can browse; signed-in
@@ -106,9 +107,9 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
       setCommunity(result.data.items);
       setCommunityError("");
     } else {
-      setCommunityError("Couldn't load community gear.");
+      setCommunityError(`Couldn't load community ${config.title.toLowerCase()}.`);
     }
-  }, [platformClient]);
+  }, [platformClient, config.title]);
   useEffect(() => {
     void loadCommunity();
   }, [loadCommunity, user?.id]);
@@ -484,19 +485,31 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
           ) : null}
           <select
             aria-label="Order"
-            value={sort ? "" : order}
+            value={sort ? `${sort.column}:${sort.descending ? "desc" : "asc"}` : order}
             onChange={(e) => {
+              const [column, way] = e.target.value.split(":");
+              if (way) {
+                setSort({ column, descending: way === "desc" });
+                return;
+              }
               setSort(null);
               setOrder(e.target.value as "" | "new" | "popular");
             }}
           >
-            <option value="">{sort ? "Sorted by column" : "Usual order"}</option>
+            <option value="">Usual order</option>
             <option value="new">Newest first</option>
             <option value="popular">Most used first</option>
+            {/* The columns too: on phones the table's headers (and so column sorting) are hidden. */}
+            {kind.columns.map((c) => (
+              <Fragment key={c.id}>
+                <option value={`${c.id}:asc`}>{c.label} {c.numeric ? "(low to high)" : "(A to Z)"}</option>
+                <option value={`${c.id}:desc`}>{c.label} {c.numeric ? "(high to low)" : "(Z to A)"}</option>
+              </Fragment>
+            ))}
           </select>
           <span className="muted">{shown.length === rows.length ? `${rows.length} ${noun}` : `${shown.length} of ${rows.length}`}</span>
         </div>
-        {communityError || homebrew.error ? <p className="muted">{communityError || homebrew.error}</p> : null}
+        {communityError ? <LoadError message={communityError} onRetry={() => void loadCommunity()} /> : homebrew.error ? <p className="muted">{homebrew.error}</p> : null}
 
         {!status.ready ? (
           <p className="muted">{status.message ?? "Loading…"}</p>
@@ -603,11 +616,11 @@ function GearTable({
     <table className="gear-catalog-table">
       <thead>
         <tr>
-          <th scope="col">
+          <th scope="col" aria-sort={ariaSort(sort, "name")}>
             <SortButton label="Name" active={sort?.column === "name" ? sort.descending : null} onClick={() => onSort("name")} />
           </th>
           {kind.columns.filter((c) => c.id !== "name").map((c) => (
-            <th key={c.id} scope="col" className={c.numeric ? "num" : undefined}>
+            <th key={c.id} scope="col" className={c.numeric ? "num" : undefined} aria-sort={ariaSort(sort, c.id)}>
               <SortButton label={c.label} active={sort?.column === c.id ? sort.descending : null} onClick={() => onSort(c.id)} />
             </th>
           ))}
@@ -648,6 +661,10 @@ function GearTable({
     </table>
   );
 }
+
+/** A column header's aria-sort: which column is sorted, and which way. */
+const ariaSort = (sort: { column: string; descending: boolean } | null, column: string) =>
+  sort?.column === column ? (sort.descending ? "descending" : "ascending") : undefined;
 
 function SortButton({ label, active, onClick }: { label: string; active: boolean | null; onClick: () => void }) {
   return (

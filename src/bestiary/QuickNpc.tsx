@@ -12,6 +12,7 @@ import {
   type NpcTier,
 } from "@whisperspace/sdk";
 import { Modal } from "../ui/Modal";
+import { useGuardedClose } from "../ui/useGuardedClose";
 
 // Quick ways into the NPC editor (sdk npcTemplates / npcStatBlock): a role at a tier, or a pasted
 // stat block in the rulebook's layout. Both open the editor filled in and unsaved. And the other
@@ -79,8 +80,9 @@ Tactics:
 export function PasteStatBlockDialog(props: { gear: NpcGearData; onPick: (npc: NpcRecordV1) => void; onClose: () => void }) {
   const [text, setText] = useState("");
   const parsed = useMemo(() => (text.trim() ? npcFromStatBlockText(text, { gear: props.gear }) : null), [text, props.gear]);
+  const close = useGuardedClose(text.trim() !== "", props.onClose);
   return (
-    <Modal title="New NPC from a stat block" onClose={props.onClose}>
+    <Modal title="New NPC from a stat block" onClose={() => void close()}>
       <p className="muted">Paste a stat block laid out like the rulebook&apos;s (Name, Tier, Type/Faction, Wounds, Competencies, Attacks, Armour, Specials, Tactics). Published weapons and armour are matched by name.</p>
       <textarea data-autofocus className="stat-block-text" rows={14} value={text} placeholder={PASTE_EXAMPLE} aria-label="Stat block" onChange={(e) => setText(e.target.value)} />
       {parsed ? (
@@ -94,7 +96,7 @@ export function PasteStatBlockDialog(props: { gear: NpcGearData; onPick: (npc: N
         </ul>
       ) : null}
       <div className="inline wrap dialog-actions">
-        <button type="button" className="ghost" onClick={props.onClose}>Cancel</button>
+        <button type="button" className="ghost" onClick={() => void close()}>Cancel</button>
         <button type="button" className="primary" disabled={!parsed} onClick={() => parsed && props.onPick(parsed.record)}>Open in the editor</button>
       </div>
     </Modal>

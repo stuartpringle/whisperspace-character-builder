@@ -3,6 +3,7 @@ import type { PlatformClient, ReportReason, ReportType } from "@whisperspace/sdk
 import { csrfToken, describeNpcError } from "../bestiary/client";
 import { alertDialog, confirmDialog } from "./dialogs";
 import { Modal } from "./Modal";
+import { useGuardedClose } from "./useGuardedClose";
 
 // Reporting something another player shared (a community NPC, homebrew entry or public list) to
 // the moderators, and the admin's direct "Hide from community". reportEntry() can be called from
@@ -117,6 +118,7 @@ function ReportDialog({ request: r }: { request: Request }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
+  const cancel = useGuardedClose(!sent && (reason !== "" || note.trim() !== ""), () => settle(false), "Close without sending the report?");
   const submit = async () => {
     if (!reason) return;
     setBusy(true);
@@ -127,7 +129,7 @@ function ReportDialog({ request: r }: { request: Request }) {
     else setError(result.error === "own_content" ? "That's yours." : describeNpcError(result));
   };
   return (
-    <Modal title={`Report ${r.name}`} onClose={() => settle(sent)} cardClassName="dialog-card" titleAs="h3" closeDisabled={busy}>
+    <Modal title={`Report ${r.name}`} onClose={() => (sent ? settle(true) : void cancel())} cardClassName="dialog-card" titleAs="h3" closeDisabled={busy}>
       {sent ? (
         <div className="stack">
           <p>Thanks. A moderator will take a look. The person who shared it won't see who reported it.</p>
@@ -152,7 +154,7 @@ function ReportDialog({ request: r }: { request: Request }) {
           </div>
           {error ? <p className="npc-error" role="alert">{error}</p> : null}
           <div className="inline wrap dialog-actions">
-            <button type="button" className="ghost" onClick={() => settle(false)} disabled={busy}>Cancel</button>
+            <button type="button" className="ghost" onClick={() => void cancel()} disabled={busy}>Cancel</button>
             <button type="submit" className="primary" disabled={busy || !reason}>{busy ? "Sending…" : "Send report"}</button>
           </div>
         </form>

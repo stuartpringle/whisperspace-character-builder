@@ -27,6 +27,9 @@ import { RunInCampaignDialog } from "./RunInCampaign";
 import { Menu } from "../ui/Menu";
 import { copyLink } from "../ui/copyLink";
 import { useFlash } from "../ui/useFlash";
+import { MoveButtons, moveItem } from "../ui/MoveButtons";
+import { GuidelinesNote } from "../ui/guidelines";
+import { useChangedSince, useGuardedClose } from "../ui/useGuardedClose";
 
 const newSection = (n: number): ModuleSection => ({ id: newModuleId(), title: `Section ${n}`, blocks: [{ id: newModuleId(), type: "text", text: "" }] });
 const numberOrUndefined = (v: string) => (v.trim() === "" ? undefined : Math.max(1, Math.round(Number(v)) || 1));
@@ -132,13 +135,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
 
   const set = (patch: Partial<ModuleDetails>) => setDraft((d) => ({ ...d, ...patch }));
   const setSection = (i: number, patch: Partial<ModuleSection>) => setDraft((d) => ({ ...d, sections: d.sections.map((s, j) => (j === i ? { ...s, ...patch } : s)) }));
-  const moveSection = (from: number, to: number) =>
-    setDraft((d) => {
-      const next = [...d.sections];
-      const [s] = next.splice(from, 1);
-      next.splice(Math.max(0, Math.min(next.length, to)), 0, s);
-      return { ...d, sections: next };
-    });
+  const moveSection = (from: number, to: number) => setDraft((d) => ({ ...d, sections: moveItem(d.sections, from, to) }));
   const sectionDrag = useDragReorder(moveSection);
   const flow = useMemo(() => moduleFlow(draft), [draft]);
   const paths = moduleHasTool(draft, "paths");
@@ -176,7 +173,12 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
   const makePublic = async () => {
     const ok = await confirmDialog({
       title: `Make ${privateMembers.length === 1 ? "it" : `these ${privateMembers.length}`} public?`,
-      message: `${names(privateMembers, 6)} will be shared in the community (credited to your display name), so published versions include ${privateMembers.length === 1 ? "it" : "them"}.`,
+      message: (
+        <>
+          {names(privateMembers, 6)} will be shared in the community (credited to your display name), so published versions include {privateMembers.length === 1 ? "it" : "them"}.
+          <GuidelinesNote />
+        </>
+      ),
       confirmLabel: "Make public",
     });
     if (!ok) return;
@@ -476,8 +478,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
               <div className="inline wrap module-section-head" {...sectionDrag.handleProps(i)}>
                 <span className="drag-grip" aria-hidden="true" title="Drag to reorder">⠿</span>
                 <input className="module-section-title" value={section.title} maxLength={120} aria-label={`Section ${i + 1} title`} onChange={(e) => setSection(i, { title: e.target.value })} />
-                <button type="button" className="ghost icon-button" aria-label={`Move ${section.title} up`} disabled={i === 0} onClick={() => moveSection(i, i - 1)}>↑</button>
-                <button type="button" className="ghost icon-button" aria-label={`Move ${section.title} down`} disabled={i === draft.sections.length - 1} onClick={() => moveSection(i, i + 1)}>↓</button>
+                <MoveButtons label={section.title} index={i} count={draft.sections.length} onMove={(to) => moveSection(i, to)} />
                 <button type="button" className="ghost icon-button" aria-label={`Remove ${section.title}`} title="Remove section" onClick={() => void removeSection(i)}>🗑</button>
               </div>
               {paths ? <WaysIn links={flow.links.get(section.id)} /> : null}
@@ -700,8 +701,9 @@ function VersionDialog({ version, onClose, onSave }: { version: ModuleVersion; o
   const [changelog, setChangelog] = useState(version.changelog ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const close = useGuardedClose(useChangedSince(`${label}\n${changelog}`), onClose);
   return (
-    <Modal title={`Version ${version.label}`} onClose={onClose} closeDisabled={busy}>
+    <Modal title={`Version ${version.label}`} onClose={() => void close()} closeDisabled={busy}>
       <form
         className="homebrew-fields"
         onSubmit={async (e) => {
@@ -724,7 +726,7 @@ function VersionDialog({ version, onClose, onSave }: { version: ModuleVersion; o
         {error ? <p className="error wide">{error}</p> : null}
         <div className="inline wide">
           <button type="submit" className="primary" disabled={busy}>{busy ? "Saving…" : "Save"}</button>
-          <button type="button" className="ghost" disabled={busy} onClick={onClose}>Cancel</button>
+          <button type="button" className="ghost" disabled={busy} onClick={() => void close()}>Cancel</button>
         </div>
       </form>
     </Modal>
@@ -736,8 +738,9 @@ function PublishDialog({ next, summary, skipped, unsaved, onClose, onPublish }: 
   const [changelog, setChangelog] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const close = useGuardedClose(label.trim() !== "" || changelog.trim() !== "", onClose);
   return (
-    <Modal title={`Publish version ${next}`} onClose={onClose} closeDisabled={busy}>
+    <Modal title={`Publish version ${next}`} onClose={() => void close()} closeDisabled={busy}>
       <form
         className="homebrew-fields"
         onSubmit={async (e) => {
@@ -760,7 +763,7 @@ function PublishDialog({ next, summary, skipped, unsaved, onClose, onPublish }: 
         {error ? <p className="error wide">{error}</p> : null}
         <div className="inline wide">
           <button type="submit" className="primary" disabled={busy}>{busy ? "Publishing…" : `Publish v${label.trim() || next}`}</button>
-          <button type="button" className="ghost" disabled={busy} onClick={onClose}>Cancel</button>
+          <button type="button" className="ghost" disabled={busy} onClick={() => void close()}>Cancel</button>
         </div>
       </form>
     </Modal>

@@ -1,5 +1,6 @@
 import type { NpcList, PlatformClient } from "@whisperspace/sdk/platform-client";
 import { alertDialog, confirmDialog } from "../ui/dialogs";
+import { GuidelinesNote } from "../ui/guidelines";
 import { csrfToken, describeNpcError, withDisplayName } from "./client";
 
 /**
@@ -15,6 +16,7 @@ export async function shareNpcList(client: PlatformClient, list: NpcList, share:
         <>
           Anyone can find it and follow it, credited to your display name. They see its public and official content; your private
           NPCs and homebrew in it stay hidden.{list.hiddenCount ? ` (${list.hiddenCount} NPCs in it are private now.)` : ""}
+          <GuidelinesNote />
         </>
       ),
       confirmLabel: "Share publicly",
