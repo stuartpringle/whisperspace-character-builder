@@ -689,6 +689,13 @@ select {
   color: var(--ws-strong, #fff);
 }
 
+/* Checkboxes and radios keep their own size (the rule above is for text fields). */
+input[type="checkbox"],
+input[type="radio"] {
+  width: auto;
+  padding: 0;
+}
+
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
@@ -4194,15 +4201,31 @@ button.gear-catalog-name:hover {
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 
+/* A row, not a form label: plain text (the global label rule made names small capitals). */
 .add-content-list label {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
+  align-items: center;
+  gap: 10px;
   cursor: pointer;
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: inherit;
+  color: inherit;
+}
+
+.add-content-list input[type="checkbox"] {
+  flex: none;
+  margin: 0;
 }
 
 .add-content-name {
   flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.add-content-list label small {
+  text-align: right;
 }
 
 .module-versions {
@@ -4960,7 +4983,6 @@ label.ghost.disabled {
 .campaign-sections { list-style: none; margin: 0; padding: 0 0 0 18px; display: grid; gap: 4px; }
 .campaign-sections li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .campaign-sections li.current { font-weight: 600; }
-.campaign-sections input[type="checkbox"], .campaign-row input[type="checkbox"] { width: auto; }
 .campaign-row { display: grid; gap: 6px; }
 .campaign-row .story-row select { width: auto; }
 .campaign-row label.inline-check, .campaign-sections label.inline-check { display: inline-flex; gap: 6px; align-items: center; text-transform: none; letter-spacing: normal; font-size: 0.9rem; }
@@ -4978,7 +5000,6 @@ label.ghost.disabled {
 .campaign-pregens p, .campaign-my-character p, .campaign-seat-choice p { margin: 0; }
 .campaign-pregens select { width: auto; }
 .campaign-pregen-list { display: flex; flex-wrap: wrap; gap: 6px 16px; }
-.campaign-pregen-list input[type="checkbox"] { width: auto; }
 .campaign-shown-image { max-width: min(320px, 100%); border-radius: 6px; margin-top: 6px; }
 .small-print { font-size: 0.85rem; margin: 8px 0 0; }
 .campaign-pregen-list label.inline-check { display: inline-flex; gap: 6px; align-items: center; text-transform: none; letter-spacing: normal; font-size: 0.9rem; }
