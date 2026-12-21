@@ -234,6 +234,7 @@ export function CharactersPage({ app }: { app: BuilderApp }) {
     if (!app.skillsData) return;
     void importCharactersCsv(file, {
       skills: rulesSkillColumns(app.skillsData),
+      catalog: { gear: app.shopGearData ?? app.gearData, feats: app.pickableFeats },
       mine: new Set(characterSummaries.map((c) => c.id)),
       slotsFree: Math.max(0, characterLimit - characterSummaries.length),
       progress: setCsvBusy,

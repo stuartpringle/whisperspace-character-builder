@@ -1472,6 +1472,8 @@ export function useBuilderApp() {
   return {
     homebrew,
     pickableFeats,
+    /** The gear catalog with your homebrew (shop, CSV lookups). */
+    shopGearData,
     empathPaths,
     exportMenuOpen,
     setExportMenuOpen,

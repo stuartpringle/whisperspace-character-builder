@@ -1,7 +1,8 @@
 // CSV export and import for My Characters: one row per character, with the build in columns (name,
 // groups, motivation, background, the four attributes, learning focus, skill points, credits, one
-// column per skill, blank = 0) and the rest as JSON in "Data (JSON)": weapons, armour, gear, feats,
-// nanomancy, empathy, wounds and stress. Pictures aren't carried (an updated character keeps its
+// column per skill, blank = 0), gear and feats as names (characterCsvGear.ts: looked up on import),
+// wounds and stress, and only nanomancy and empathy as JSON. Files from before (one "Data (JSON)"
+// column with everything) still import. Pictures aren't carried (an updated character keeps its
 // own). "Id" is set on export: a row with one of your characters' ids updates that character; any
 // other row becomes a new private character. Records are checked with the sdk's validateCharacterRecordV1.
 import { validateCharacterRecordV1 } from "@whisperspace/sdk";
@@ -9,6 +10,7 @@ import { parseCsv, toCsv } from "../model/csv";
 import { ATTRIBUTE_LABELS } from "../model/labels";
 import type { AttributeKey, CharacterSheet } from "../model/character";
 import { splitKeywords } from "../model/keywords";
+import { gearCells, parseListCell, parseWoundsCell, withCsvGear, woundsCell, type CsvCatalog, type CsvGearLists } from "./characterCsvGear";
 
 export const CHARACTER_CSV_MAX_ROWS = 100;
 
@@ -27,13 +29,23 @@ const COL = {
   skillPoints: "Skill points",
   credits: "Credits",
   indomitable: "Indomitable",
+  weapons: "Weapons",
+  armour: "Armour",
+  gear: "Gear",
+  feats: "Feats",
+  wounds: "Wounds",
+  stress: "Stress",
+  extra: "Nanomancy and empathy (JSON)",
+  /** Older exports: everything below in one JSON cell. */
   data: "Data (JSON)",
   notes: "Notes",
 } as const;
 
-/** The JSON column's parts (what doesn't fit a cell of its own). */
+/** What the older "Data (JSON)" column held. */
 const DATA_KEYS = ["weapons", "armours", "equippedArmourId", "inventory", "feats", "nanomancy", "empathy", "wounds", "stress"] as const;
 type DataKey = (typeof DATA_KEYS)[number];
+/** What the JSON column holds now (what doesn't fit a cell of its own). */
+const EXTRA_KEYS = ["nanomancy", "empathy"] as const;
 
 const norm = (s: string) => s.trim().toLowerCase();
 const YES = new Set(["yes", "y", "true", "1", "x", "✓"]);
@@ -51,13 +63,17 @@ export function charactersToCsv(sheets: CharacterSheet[], skills: SkillColumn[])
   const rows: string[][] = [[
     COL.id, COL.name, COL.groups, COL.motivation, COL.background,
     ...ATTRIBUTES.map((a) => ATTRIBUTE_LABELS[a]), COL.focus, COL.skillPoints, COL.credits,
-    ...columns.map((s) => s.label), COL.indomitable, COL.data, COL.notes,
+    ...columns.map((s) => s.label), COL.indomitable,
+    COL.weapons, COL.armour, COL.gear, COL.feats, COL.wounds, COL.stress, COL.extra, COL.notes,
   ]];
   for (const sheet of sheets) {
     const data: Partial<Record<DataKey, unknown>> = {};
-    for (const key of DATA_KEYS) {
+    for (const key of EXTRA_KEYS) {
       const value = sheet[key];
       if (value === undefined || (Array.isArray(value) && !value.length)) continue;
+      // Nothing worth carrying: no field chosen, no effects or abilities.
+      if (key === "nanomancy" && !sheet.nanomancy?.primaryField && !sheet.nanomancy?.knownEffects?.length && !sheet.nanomancy?.customEffects?.length) continue;
+      if (key === "empathy" && !sheet.empathy?.abilities?.length) continue;
       data[key] = value;
     }
     rows.push([
@@ -72,6 +88,9 @@ export function charactersToCsv(sheets: CharacterSheet[], skills: SkillColumn[])
       String(sheet.credits ?? 0),
       ...columns.map((s) => (sheet.skills?.[s.id] ? String(sheet.skills[s.id]) : "")),
       sheet.indomitable ? "yes" : "",
+      ...Object.values(gearCells(sheet)),
+      woundsCell(sheet.wounds),
+      String(sheet.stress?.current ?? 0),
       Object.keys(data).length ? JSON.stringify(data) : "",
       sheet.notes ?? "",
     ]);
@@ -79,13 +98,16 @@ export function charactersToCsv(sheets: CharacterSheet[], skills: SkillColumn[])
   return toCsv(rows);
 }
 
-/** A row's character: `update` is your character's id (merge into it), else a new character. */
-export type CharacterCsvRow = { line: number; update: string | null; fields: Partial<CharacterSheet> };
+/**
+ * A row's character: `update` is your character's id (merge into it), else a new character.
+ * `lists`: the gear and feat names given (each list only if its column was there); `stress`: current Stress.
+ */
+export type CharacterCsvRow = { line: number; update: string | null; fields: Partial<CharacterSheet>; lists?: CsvGearLists; stress?: number };
 export type CharacterCsvImport = { rows: CharacterCsvRow[]; problems: string[] };
 
 /**
- * The fields each row sets. Blank attribute and skill cells are 0; a blank Data (JSON) leaves an
- * updated character's gear and feats as they are (and a new one without).
+ * The fields each row sets. Blank attribute and skill cells are 0. A gear or feat column left out
+ * of the file leaves an updated character's list as it is; a blank one empties it.
  */
 export function csvToCharacters(text: string, skills: SkillColumn[], isMine: (id: string) => boolean, blank: () => CharacterSheet): CharacterCsvImport {
   let table: string[][];
@@ -136,15 +158,36 @@ export function csvToCharacters(text: string, skills: SkillColumn[], isMine: (id
       if (v) skillsOut[id] = v;
     }
     let data: Partial<Record<DataKey, unknown>> | null = null;
-    const dataRaw = cell(COL.data, "data");
+    const jsonLabel = at(COL.extra, "extra") !== undefined ? COL.extra : COL.data;
+    const dataRaw = cell(COL.extra, "extra") || cell(COL.data, "data");
     if (dataRaw) {
       try {
         const parsed: unknown = JSON.parse(dataRaw);
-        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) errors.push(`"${COL.data}" must be a JSON object.`);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) errors.push(`"${jsonLabel}" must be a JSON object.`);
         else data = Object.fromEntries(DATA_KEYS.filter((k) => k in (parsed as object)).map((k) => [k, (parsed as Record<string, unknown>)[k]]));
       } catch {
-        errors.push(`"${COL.data}" isn't valid JSON.`);
+        errors.push(`"${jsonLabel}" isn't valid JSON.`);
       }
+    }
+    // The plain columns win over the same things in an older JSON cell.
+    const lists: CsvGearLists = {};
+    const listColumns = [["weapons", COL.weapons, ["weapons"]], ["armour", COL.armour, ["armours", "equippedArmourId"]], ["gear", COL.gear, ["inventory"]], ["feats", COL.feats, ["feats"]]] as const;
+    for (const [key, label, jsonKeys] of listColumns) {
+      if (at(label) === undefined) continue;
+      lists[key] = parseListCell(cell(label));
+      if (data) for (const k of jsonKeys) delete data[k];
+    }
+    let wounds: CharacterSheet["wounds"] | undefined;
+    if (at(COL.wounds) !== undefined) {
+      const parsed = parseWoundsCell(cell(COL.wounds));
+      if (parsed) wounds = parsed;
+      else errors.push(`Wounds "${cell(COL.wounds)}" should read like "Light 1, Moderate 0, Heavy 0".`);
+      if (data) delete data.wounds;
+    }
+    let stress: number | undefined;
+    if (at(COL.stress) !== undefined) {
+      stress = Math.max(0, whole(COL.stress, cell(COL.stress)));
+      if (data) delete data.stress;
     }
     const skillPointsRaw = cell(COL.skillPoints, "skillPoints");
     const fields: Partial<CharacterSheet> = {
@@ -160,6 +203,7 @@ export function csvToCharacters(text: string, skills: SkillColumn[], isMine: (id
       notes: cell(COL.notes, "notes"),
       ...(skillPointsRaw ? { skillPoints: whole(COL.skillPoints, skillPointsRaw) } : {}),
       ...(data as Partial<CharacterSheet>),
+      ...(wounds ? { wounds } : {}),
     };
     if (!errors.length) {
       const check = validateCharacterRecordV1(characterFromCsv(blank(), fields) as never);
@@ -170,7 +214,7 @@ export function csvToCharacters(text: string, skills: SkillColumn[], isMine: (id
       return;
     }
     const id = cell(COL.id, "id");
-    rows.push({ line, update: id && isMine(id) ? id : null, fields });
+    rows.push({ line, update: id && isMine(id) ? id : null, fields, ...(Object.keys(lists).length ? { lists } : {}), ...(stress !== undefined ? { stress } : {}) });
   });
   return { rows, problems };
 }
@@ -183,6 +227,13 @@ export function characterFromCsv(base: CharacterSheet, fields: Partial<Character
   }
   if (!merged.images) delete merged.images;
   return merged;
+}
+
+/** A row as a character: `base` with its fields, Stress and lists (names looked up; `leftOut`: names nothing matched). */
+export function characterFromCsvRow(base: CharacterSheet, row: Pick<CharacterCsvRow, "fields" | "lists" | "stress">, catalog: CsvCatalog): { sheet: CharacterSheet; leftOut: string[] } {
+  const sheet = characterFromCsv(base, row.fields);
+  if (row.stress !== undefined) sheet.stress = { ...(base.stress ?? { cuf: 0, cufLoss: 0 }), current: row.stress };
+  return withCsvGear(sheet, row.lists, catalog);
 }
 
 /** The rules' skills as columns: inherent, then each focus's learned skills (each once). */

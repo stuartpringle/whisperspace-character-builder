@@ -6,7 +6,8 @@ import { describeCharacterSaveError } from "../app/constants";
 import { rememberCloudRevision } from "./local";
 import { alertDialog, confirmDialog } from "../ui/dialogs";
 import { CsvProblemList } from "../ui/csvImport";
-import { characterFromCsv, charactersToCsv, csvToCharacters, type SkillColumn } from "./characterCsv";
+import { characterFromCsvRow, charactersToCsv, csvToCharacters, type SkillColumn } from "./characterCsv";
+import { catalogReading, type CsvCatalog } from "./characterCsvGear";
 
 const plural = (n: number) => `${n} character${n === 1 ? "" : "s"}`;
 
@@ -27,7 +28,7 @@ export async function exportCharactersCsv(ids: string[], loaded: Record<string, 
  * Reads a CSV into your characters: rows with one of your ids update it (pictures kept), others
  * are new private characters while slots last. `progress` reports as it goes; returns when done.
  */
-export async function importCharactersCsv(file: File, opts: { skills: SkillColumn[]; mine: Set<string>; slotsFree: number; progress: (text: string) => void }): Promise<boolean> {
+export async function importCharactersCsv(file: File, opts: { skills: SkillColumn[]; catalog: CsvCatalog; mine: Set<string>; slotsFree: number; progress: (text: string) => void }): Promise<boolean> {
   const parsed = csvToCharacters(await file.text(), opts.skills, (id) => opts.mine.has(id), createBlankCharacter);
   if (!parsed.rows.length) {
     await alertDialog({ title: "Nothing to import", message: parsed.problems.length ? <CsvProblemList items={parsed.problems} /> : "The file has no rows." });
@@ -36,6 +37,10 @@ export async function importCharactersCsv(file: File, opts: { skills: SkillColum
   const updates = parsed.rows.filter((r) => r.update).length;
   const adds = parsed.rows.length - updates;
   const overLimit = Math.max(0, adds - opts.slotsFree);
+  const readings = parsed.rows.map((r) => (r.lists ? catalogReading(r.lists, opts.catalog) : { unknown: [], readAs: [] }));
+  const unknown = [...new Set(readings.flatMap((r) => r.unknown))];
+  const readAs = [...new Set(readings.flatMap((r) => r.readAs))];
+  const some = (list: string[]) => `${list.slice(0, 12).join(", ")}${list.length > 12 ? ` and ${list.length - 12} more` : ""}`;
   const ok = await confirmDialog({
     title: `Import ${file.name}?`,
     message: (
@@ -46,12 +51,20 @@ export async function importCharactersCsv(file: File, opts: { skills: SkillColum
           {parsed.problems.length ? " These rows are skipped:" : ""}
         </p>
         <CsvProblemList items={parsed.problems} />
+        {readAs.length ? <p className="muted">Read as: {some(readAs)}.</p> : null}
+        {unknown.length ? <p className="muted">Not in the catalog (kept only where the character already has one by that name): {some(unknown)}.</p> : null}
       </>
     ),
     confirmLabel: "Import",
   });
   if (!ok) return false;
   const failed: string[] = [];
+  const leftOut: string[] = [];
+  const build = (base: CharacterSheet, row: (typeof parsed.rows)[number]) => {
+    const made = characterFromCsvRow(base, row, opts.catalog);
+    if (made.leftOut.length) leftOut.push(`Row ${row.line} (${row.fields.name ?? ""}): ${made.leftOut.join(", ")}`);
+    return made.sheet;
+  };
   let done = 0;
   let slots = opts.slotsFree;
   for (const [i, row] of parsed.rows.entries()) {
@@ -64,7 +77,7 @@ export async function importCharactersCsv(file: File, opts: { skills: SkillColum
         continue;
       }
       rememberCloudRevision(current.id, current.updatedAt);
-      const result = await saveCharacter({ ...characterFromCsv(current, row.fields), updatedAt: new Date().toISOString() });
+      const result = await saveCharacter({ ...build(current, row), updatedAt: new Date().toISOString() });
       if (result.ok) {
         rememberCloudRevision(result.sheet.id, result.sheet.updatedAt);
         done += 1;
@@ -75,7 +88,7 @@ export async function importCharactersCsv(file: File, opts: { skills: SkillColum
       failed.push(`Row ${row.line} (${name}): no character slots left.`);
       continue;
     }
-    const result = await saveCharacter(characterFromCsv(createBlankCharacter(), row.fields), { create: true, visibility: "private", useOptimisticLock: false });
+    const result = await saveCharacter(build(createBlankCharacter(), row), { create: true, visibility: "private", useOptimisticLock: false });
     if (result.ok) {
       rememberCloudRevision(result.sheet.id, result.sheet.updatedAt);
       done += 1;
@@ -89,6 +102,12 @@ export async function importCharactersCsv(file: File, opts: { skills: SkillColum
       <>
         <p>{plural(done)} saved.{failed.length ? " These weren't:" : ""}</p>
         <CsvProblemList items={failed} />
+        {leftOut.length ? (
+          <>
+            <p>Left out, as neither the character nor the catalog has them:</p>
+            <CsvProblemList items={leftOut} />
+          </>
+        ) : null}
       </>
     ),
   });
