@@ -1,11 +1,8 @@
 import { useState } from "react";
 import type { NpcImageKind, NpcRecordV1 } from "@whisperspace/sdk";
 import { csrfToken, describeNpcError, type PlatformClient } from "./client";
-import { Menu } from "../ui/Menu";
 import { HouseStyleEditor, describeImageJob, useNpcAiImages } from "./AiImages";
-
-const KINDS = ["portrait", "token"] as const;
-const KIND_LABEL: Record<NpcImageKind, string> = { portrait: "Portrait", token: "Token" };
+import { IMAGE_KINDS as KINDS, IMAGE_KIND_LABEL as KIND_LABEL, ImageSlots } from "../ui/ImageSlots";
 
 type Props = {
   client: PlatformClient;
@@ -32,17 +29,15 @@ type Props = {
 export function NpcImagePanel({ client, npc, draftPrompt, isAdmin, savedAt, dirty = false, disabled = false, onImagesChanged, showHouseStyle = false }: Props) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ kind: "error" | "ok"; text: string } | null>(null);
-  const [frameToken, setFrameToken] = useState(true);
   const [aiPrompt, setAiPrompt] = useState<string | null>(null);
   const promptText = (aiPrompt ?? draftPrompt).trim();
   const ai = useNpcAiImages({ client, npcId: npc.id, enabled: isAdmin, savedAt, onImagesChanged });
   const off = disabled || busy;
 
-  const upload = async (kind: NpcImageKind, file: File | null | undefined) => {
-    if (!file) return;
+  const upload = async (kind: NpcImageKind, file: File, frame: boolean) => {
     setBusy(true);
     setMessage(null);
-    const result = await client.uploadNpcImage(npc.id, kind, file, csrfToken(), { frame: kind !== "token" || frameToken });
+    const result = await client.uploadNpcImage(npc.id, kind, file, csrfToken(), { frame });
     setBusy(false);
     if (!result.ok) return setMessage({ kind: "error", text: describeNpcError(result) });
     onImagesChanged(result.data.record);
@@ -78,58 +73,30 @@ export function NpcImagePanel({ client, npc, draftPrompt, isAdmin, savedAt, dirt
           </span>
         </div>
       )}
-      <div className="npc-image-slots">
-        {KINDS.map((kind) => {
-          const status = isAdmin ? describeImageJob(ai.jobs[kind]) : null;
-          const src = npc.images?.[kind];
-          return (
-            <div key={kind} className={`npc-image-slot ${kind}`}>
-              <span className="npc-image-label">{KIND_LABEL[kind]}</span>
-              {src ? (
-                <img src={src} alt={`${npc.name} ${kind}`} className={`npc-image-preview ${kind}`} />
-              ) : (
-                <div className={`npc-image-empty ${kind}`}>{ai.isPending(kind) ? "Drawing…" : "None yet"}</div>
-              )}
-              <div className="inline npc-image-actions">
-                <label className="ghost" title={kind === "portrait" ? "Up to 800px" : "Square, up to 512px"}>
-                  Upload…
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp,image/gif"
-                    disabled={off}
-                    onChange={(e) => {
-                      void upload(kind, e.target.files?.[0]);
-                      e.target.value = "";
-                    }}
-                  />
-                </label>
-                <Menu
-                  label="⋯"
-                  ariaLabel={`More for the ${kind}`}
-                  buttonClassName="ghost icon-button"
-                  align="end"
-                  items={[
-                    isAdmin && {
-                      label: ai.isPending(kind) ? "Generating…" : src ? "Regenerate with AI" : "Generate with AI",
-                      hint: promptText === "" ? "Write an AI image description first" : "From the AI image description",
-                      disabled: off || ai.submitting !== null || ai.isPending(kind) || promptText === "",
-                      onSelect: () => void ai.generate(kind, promptText),
-                    },
-                    Boolean(src) && { label: "Remove", danger: true, disabled: off, onSelect: () => void remove(kind) },
-                  ]}
-                />
-              </div>
-              {kind === "token" && (
-                <label className="npc-check">
-                  <input type="checkbox" checked={frameToken} onChange={(e) => setFrameToken(e.target.checked)} />
-                  Make uploads round with a border
-                </label>
-              )}
-              {status && <p className={status.kind === "error" ? "npc-error" : status.kind === "ok" ? "npc-ok" : "muted"}>{status.text}</p>}
-            </div>
-          );
-        })}
-      </div>
+      <ImageSlots
+        name={npc.name}
+        images={npc.images}
+        disabled={off}
+        onUpload={(kind, file, frame) => void upload(kind, file, frame)}
+        onRemove={(kind) => void remove(kind)}
+        extras={Object.fromEntries(
+          KINDS.map((kind) => [
+            kind,
+            {
+              empty: ai.isPending(kind) ? "Drawing…" : undefined,
+              status: isAdmin ? describeImageJob(ai.jobs[kind]) : null,
+              menu: [
+                isAdmin && {
+                  label: ai.isPending(kind) ? "Generating…" : npc.images?.[kind] ? "Regenerate with AI" : "Generate with AI",
+                  hint: promptText === "" ? "Write an AI image description first" : "From the AI image description",
+                  disabled: off || ai.submitting !== null || ai.isPending(kind) || promptText === "",
+                  onSelect: () => void ai.generate(kind, promptText),
+                },
+              ],
+            },
+          ])
+        )}
+      />
       {message && <p className={message.kind === "error" ? "npc-error" : "npc-ok"}>{message.text}</p>}
       {isAdmin && (
         <details className="npc-ai-image">

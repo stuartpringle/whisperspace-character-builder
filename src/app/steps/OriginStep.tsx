@@ -2,8 +2,9 @@ import { generateSciFiName } from "../../model/names";
 import type { BuilderApp } from "../useBuilderApp";
 import { NAME_MAX_LENGTH } from "../constants";
 import { LoadError } from "../../ui/LoadError";
+import { CharacterImages } from "./CharacterImages";
 
-/** Origin: name, background, motivation and starting credits. */
+/** Origin: name, pictures, background, motivation and starting credits. */
 export function OriginStep({ app }: { app: BuilderApp }) {
   const {
     sheet,
@@ -39,6 +40,10 @@ export function OriginStep({ app }: { app: BuilderApp }) {
             Generate
           </button>
         </div>
+      </div>
+      <div className="span-2">
+        <label>Portrait and token</label>
+        <CharacterImages app={app} />
       </div>
       {/* The two intros come with the rules data; until then their space is held, so the fields
           below don't jump down when the text arrives. */}

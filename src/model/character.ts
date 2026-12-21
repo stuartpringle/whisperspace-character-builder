@@ -124,6 +124,8 @@ export type CharacterSheet = {
   };
   /** Homebrew empathic abilities the character added (opt-in, per path), as full copies. */
   empathy?: { abilities?: CustomEmpathicAbility[] };
+  /** Pictures uploaded to the account's media (as NPCs have): a portrait, and a round token for the table. */
+  images?: { portrait?: string; token?: string };
   createdAt: string;
   updatedAt: string;
   version: 1;

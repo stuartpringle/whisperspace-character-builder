@@ -31,7 +31,7 @@ function Rows({ title, rows }: { title: string; rows: Array<{ key: string; label
 }
 
 /**
- * One character's sheet as cards: attributes, skills, equipment, health, feats, empathy and (once
+ * One character's sheet as cards: pictures (when it has them), attributes, skills, equipment, health, feats, empathy and (once
  * learned) nanomancy. The Review step and the character page (/character/:id) both show it.
  */
 export function CharacterSummaryCards({ sheet, skillLabelById }: { sheet: CharacterSheet; skillLabelById: Record<string, string> }) {
@@ -40,8 +40,19 @@ export function CharacterSummaryCards({ sheet, skillLabelById }: { sheet: Charac
   const empathPaths = empathPathsFor(sheet);
   const addedAbilities = sheet.empathy?.abilities ?? [];
   const feats = (sheet.feats ?? []).filter((feat) => feat.name?.trim());
+  const pictures = (["portrait", "token"] as const).filter((kind) => sheet.images?.[kind]);
   return (
     <div className="review-grid">
+      {pictures.length ? (
+        <section className="review-card review-pictures">
+          <h3>Pictures</h3>
+          <div className="npc-image-slots">
+            {pictures.map((kind) => (
+              <img key={kind} src={sheet.images![kind]} alt={`${sheet.name || "Unnamed Character"} ${kind}`} className={`npc-image-preview ${kind}`} />
+            ))}
+          </div>
+        </section>
+      ) : null}
       <Rows
         title="Attributes"
         rows={Object.keys(ATTRIBUTE_LABELS).map((key) => ({ key, label: ATTRIBUTE_FULL_LABELS[key as AttributeKey], value: sheet.attributes[key as AttributeKey] }))}
