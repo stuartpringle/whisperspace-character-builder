@@ -72,3 +72,75 @@ test("every bundled font has its PDF files, keyed as the PDF asks for them", asy
   for (const f of MODULE_FONTS) assert.ok(src.includes(`"${f.family}|400|false"`), `${f.family} regular`);
   assert.ok(!/\|(True|False)"/.test(src));
 });
+
+/** A PNG of w×h pixels, each from colour(x, y) as [r, g, b, a] (for page art in tests). */
+async function png(w: number, h: number, colour: (x: number, y: number) => [number, number, number, number]): Promise<Uint8Array> {
+  const { deflateSync } = await import("node:zlib");
+  const crcTable = Array.from({ length: 256 }, (_, n) => {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    return c >>> 0;
+  });
+  const crc = (buf: Buffer) => {
+    let c = 0xffffffff;
+    for (const b of buf) c = crcTable[(c ^ b) & 255] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (type: string, data: Buffer) => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const sum = Buffer.alloc(4);
+    sum.writeUInt32BE(crc(body));
+    return Buffer.concat([len, body, sum]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0);
+  ihdr.writeUInt32BE(h, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 6; // RGBA
+  const raw = Buffer.alloc((w * 4 + 1) * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) raw.set(colour(x, y), y * (w * 4 + 1) + 1 + x * 4);
+  return new Uint8Array(Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]));
+}
+
+test("page art, cover page, borders, border pictures and picture display", async () => {
+  const pictures: Record<string, Uint8Array> = {
+    // A checked texture, a frame (solid edge, clear middle), an ornate border (dark corners), a map, the cover.
+    texture: await png(64, 64, (x, y) => ((x >> 3) + (y >> 3)) % 2 ? [200, 170, 120, 255] : [240, 225, 190, 255]),
+    frame: await png(100, 140, (x, y) => (x < 6 || y < 6 || x > 93 || y > 133 ? [30, 64, 175, 255] : [0, 0, 0, 0])),
+    ornate: await png(30, 30, (x, y) => ((x < 10 || x >= 20) && (y < 10 || y >= 20) ? [127, 29, 29, 255] : x < 10 || x >= 20 || y < 10 || y >= 20 ? [234, 88, 12, 255] : [0, 0, 0, 0])),
+    m: await png(80, 50, (x) => [20 + x * 2, 120, 160, 255]),
+    "https://example.test/cover.png": await png(60, 80, (_, y) => [40, 20 + y, 90, 255]),
+  };
+  const art: ModulePdfAssets = { ...assets, image: async (ref) => (pictures[ref] ? { bytes: pictures[ref], type: "png" } : null) };
+  const base = MODULE_HOUSE_STYLES[0];
+  const style = {
+    ...base,
+    page: { ...base.page, color: "#fdf6e3", image: { fileId: "texture", fit: "tile" as const, strength: 25 }, frame: { fileId: "frame" }, coverPage: true, sectionBreak: "page" as const },
+    roles: {
+      ...base.roles,
+      readAloud: { ...base.roles.readAloud, border: { style: "double" as const, width: 3, color: "#7c2d12", radius: 6 } },
+      sidebar: { ...base.roles.sidebar, borderImage: { fileId: "ornate", slice: 33, width: 10 } },
+      statBlock: { ...base.roles.statBlock, border: { style: "cut" as const, width: 1, color: null, radius: 8 } },
+      table: { ...base.roles.table, border: { style: "dashed" as const, width: 0.75, color: "#64748b", radius: 4 } },
+    },
+  };
+  const withDisplay: ModuleDetails = {
+    ...module,
+    cover: "https://example.test/cover.png",
+    sections: module.sections.map((s, i) => (i === 1 ? { ...s, blocks: s.blocks.map((b) => (b.type === "file" ? { ...b, display: "banner" as const } : b)) } : s)),
+  };
+  const doc = moduleDocument({ title: "The Dock Job", author: "Sela", module: withDisplay, npcs, homebrew: new Map() });
+  assert.equal(doc.cover, "https://example.test/cover.png");
+  const bytes = await moduleToPdf(doc, style, art, { author: "Sela" });
+  const back = await PDFDocument.load(bytes);
+  assert.ok(back.getPageCount() >= 10, `a cover, then every section on its own page (${back.getPageCount()})`);
+  if (process.env.MODULE_PDF_OUT) writeFileSync(`${process.env.MODULE_PDF_OUT}/Art.pdf`, bytes);
+
+  // A page of its own, and the house style untouched by art it doesn't use.
+  const paged = moduleDocument({ title: "T", module: { ...module, sections: [{ id: "a", title: "A", blocks: [{ id: "f", type: "file", fileId: "m", display: "page" }, { id: "t", type: "text", text: "After." }] }] }, npcs: new Map(), homebrew: new Map() });
+  const pagedPdf = await PDFDocument.load(await moduleToPdf(paged, base, art));
+  assert.ok(pagedPdf.getPageCount() >= 3, "title page, the picture's page, the text after it");
+  if (process.env.MODULE_PDF_OUT) writeFileSync(`${process.env.MODULE_PDF_OUT}/Paged.pdf`, await pagedPdf.save());
+});

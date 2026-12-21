@@ -2,13 +2,15 @@
 // the NPCs, encounters, handouts and tables it uses, and the module's files (maps, the PDF). The editor gives every block the same controls
 // (move up, move down, remove); the view shows them read-only for others' modules.
 import type { ReactNode } from "react";
-import { moduleFileTitle, newModuleId, type ModuleBlock, type ModuleFile, type ModuleMemberRef, type ModuleSection } from "@whisperspace/sdk/platform-client";
+import { MODULE_PICTURE_DISPLAY_LABEL, isModuleImage, moduleFileTitle, newModuleId, type ModuleBlock, type ModuleFile, type ModuleMemberRef, type ModulePictureDisplay, type ModuleSection } from "@whisperspace/sdk/platform-client";
 import { HandoutText } from "../catalog/HandoutText";
 import { FileLabel } from "./ModuleFiles";
 import { MoveButtons } from "../ui/MoveButtons";
 
 const BLOCK_LABEL: Record<ModuleBlock["type"], string> = { text: "Notes", readAloud: "Read aloud", clue: "Clue", member: "Content", file: "File" };
 const titleOf = (sections: ModuleSection[], id?: string) => sections.find((s) => s.id === id)?.title ?? "";
+
+const isPicture = (file: ModuleFile | undefined) => !!file && isModuleImage(file.mime);
 
 /** Whether a block shows: clues only with the paths tool (hidden ones are kept). */
 export const blockShown = (block: ModuleBlock, paths: boolean) => block.type !== "clue" || paths;
@@ -71,7 +73,14 @@ export function SectionBlocksEditor({
                 </select>
               </div>
             ) : b.type === "file" ? (
-              <FileRow file={files.find((f) => f.id === b.fileId)} onOpen={onOpenFile} />
+              <div className="story-row">
+                <FileRow file={files.find((f) => f.id === b.fileId)} onOpen={onOpenFile} />
+                {isPicture(files.find((f) => f.id === b.fileId)) ? (
+                  <select value={b.display ?? "inline"} aria-label={`${label(b, k)}: how it prints`} title="How it prints in the PDF" onChange={(e) => set(i, { display: e.target.value === "inline" ? undefined : (e.target.value as ModulePictureDisplay) })}>
+                    {(Object.keys(MODULE_PICTURE_DISPLAY_LABEL) as Array<keyof typeof MODULE_PICTURE_DISPLAY_LABEL>).map((d) => <option key={d} value={d}>Prints: {MODULE_PICTURE_DISPLAY_LABEL[d].toLowerCase()}</option>)}
+                  </select>
+                ) : null}
+              </div>
             ) : (
               member(b.member, b)
             )}

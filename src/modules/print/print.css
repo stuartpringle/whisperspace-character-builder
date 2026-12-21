@@ -3,6 +3,7 @@
 .print-doc {
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
+  position: relative;
   background: #fff;
   color: var(--ms-body-color);
   column-count: var(--ms-columns);
@@ -14,8 +15,54 @@
 .print-doc .ms-label { display: block; margin-bottom: 0.2em; }
 .print-doc .ms-box {
   padding: 0.6em 0.8em;
-  border-left: 3px solid var(--ms-accent);
   break-inside: avoid;
+}
+/* Box edges from the style (sdk moduleStyleCssVars: --ms-<role>-border, -border-left, -radius, -clip, -pad);
+   border pictures are written by PrintDoc. */
+.print-doc .ms-readAloud.ms-box { border: var(--ms-readAloud-border); border-left: var(--ms-readAloud-border-left); border-radius: var(--ms-readAloud-radius); clip-path: var(--ms-readAloud-clip); }
+.print-doc .ms-sidebar.ms-box { border: var(--ms-sidebar-border); border-left: var(--ms-sidebar-border-left); border-radius: var(--ms-sidebar-radius); clip-path: var(--ms-sidebar-clip); }
+.print-doc .ms-statBlock.ms-box { border: var(--ms-statBlock-border); border-left: var(--ms-statBlock-border-left); border-radius: var(--ms-statBlock-radius); clip-path: var(--ms-statBlock-clip); }
+.print-doc figure.ms-table-box { border: var(--ms-table-border); border-left: var(--ms-table-border-left); border-radius: var(--ms-table-radius); clip-path: var(--ms-table-clip); padding: var(--ms-table-pad); }
+
+/* Page art: the paper colour and background picture under the text, page 1's own picture, the frame
+   over it. On screen they repeat down the sheet a page apart; printed, they repeat on every page
+   (fixed), inside the page margins (the PDF takes them to the paper's edge). */
+.print-doc > :not(.ms-page-art):not(style) { position: relative; z-index: 1; }
+.print-doc .ms-page-art { position: absolute; inset: calc(-1 * var(--ms-margin, 16mm)); pointer-events: none; }
+.print-doc .ms-page-bg { z-index: 0; }
+.print-doc .ms-page-picture { position: absolute; inset: 0; background-position: center top; }
+.print-doc .ms-page-first { z-index: 0; bottom: auto; height: var(--ms-page-h); background-position: center; background-repeat: no-repeat; }
+.print-doc .ms-page-frame { z-index: 2; background-size: 100% var(--ms-page-h); background-repeat: repeat-y; }
+
+/* The cover page: the cover picture across it, the title and byline at its foot. */
+.print-doc .ms-cover {
+  column-span: all; display: flex; align-items: flex-end; break-after: page;
+  margin: calc(-1 * var(--ms-margin, 16mm)) calc(-1 * var(--ms-margin, 16mm)) var(--ms-margin, 16mm);
+  min-height: var(--ms-page-h); padding: var(--ms-margin, 16mm);
+  background-size: cover; background-position: center;
+}
+.print-doc .ms-cover:not(.has-picture) { align-items: center; }
+.print-doc .ms-cover-text { width: 100%; }
+.print-doc .ms-cover .ms-heading1 { font-size: min(54pt, calc(var(--ms-heading1-size) * 1.5)); }
+.print-doc .ms-cover.has-picture .ms-cover-text { background: rgba(0, 0, 0, 0.55); padding: 12pt; }
+.print-doc .ms-cover.has-picture .ms-heading1, .print-doc .ms-cover.has-picture .ms-caption { color: #fff; border-bottom-color: #fff; }
+.print-doc .ms-cover .ms-badge { display: block; width: 28mm; margin: 8pt 0 0 auto; }
+
+/* Pictures as a banner across the page, or a page of their own; sections on new pages. */
+.print-doc .ms-image-banner, .print-doc .ms-image-page { column-span: all; }
+.print-doc .ms-image-page { break-before: page; break-after: page; }
+.print-doc .ms-image-page .ms-image-frame { max-height: calc(var(--ms-page-h) - 2 * var(--ms-margin, 16mm) - 3em); }
+.print-doc .ms-image-banner .ms-caption, .print-doc .ms-image-page .ms-caption { text-align: center; }
+.print-doc.ms-break-sections .ms-heading2 { break-before: page; }
+@media screen {
+  .print-doc.ms-break-sections .ms-heading2 { border-top: 1px dashed #cbd5e1; padding-top: 0.6em; }
+}
+@media print {
+  .print-doc .ms-page-art { position: fixed; inset: 0; }
+  .print-doc .ms-page-first { position: absolute; top: 0; height: calc(var(--ms-page-h) - 2 * var(--ms-margin, 16mm)); }
+  .print-doc .ms-page-frame { background-size: 100% 100%; }
+  .print-doc .ms-cover { margin: 0; min-height: calc(var(--ms-page-h) - 2 * var(--ms-margin, 16mm) - 1mm); }
+  .print-doc.ms-art-screen-only .ms-page-art { display: none; }
 }
 
 .print-doc .ms-body, .print-doc .ms-heading1, .print-doc .ms-heading2, .print-doc .ms-heading3, .print-doc .ms-readAloud,
@@ -72,7 +119,7 @@
 
 /* The style panel's preview: one sample of each role at a reduced scale. */
 .module-style-preview { max-height: 520px; overflow: auto; border: 1px solid var(--border, #d1d5db); padding: 14px; background: #fff; }
-.module-style-preview .print-doc { column-count: 1; }
+.module-style-preview .print-doc { column-count: 1; --ms-margin: 14px; }
 .module-style-roles { display: grid; gap: 10px; }
 .module-style-role { display: grid; grid-template-columns: minmax(110px, 140px) repeat(auto-fit, minmax(110px, 1fr)); gap: 6px 10px; align-items: end; padding: 8px 0; border-top: 1px solid var(--border, #d1d5db); }
 .module-style-role > strong { align-self: center; }
@@ -92,3 +139,4 @@
 @media print {
   .ms-footer-preview { display: none; }
 }
+.module-style-subhead { margin: 14px 0 4px; font-size: 0.95em; }

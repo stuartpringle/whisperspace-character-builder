@@ -7,6 +7,9 @@ import {
   cleanModuleStyle,
   moduleDocument,
   moduleDocumentToMarkdown,
+  moduleStyleHasPageArt,
+  moduleStylePictures,
+  printerFriendlyStyle,
   type ModuleDetails,
   type ModuleDocHomebrew,
   type ModuleDocNpc,
@@ -20,9 +23,9 @@ import { PrintDoc } from "./PrintDoc";
 import { loadModuleFontFiles } from "./printFonts";
 import { Unavailable } from "../../ui/Unavailable";
 import { useOfficialEntries } from "../../catalog/officialEntries";
+import { modulePictureLink, usePictureLinks } from "./pictureLinks";
 
-/** What to print: your own module as saved, or someone else's as you see it (getCommunityList). */
-/** official: the list's official rules entries' keys. */
+/** What to print: your own module as saved, or someone else's as you see it (getCommunityList); official: its official rules entries' keys. */
 export type PrintSource = { name: string; author?: string | null; version?: string | null; module: ModuleDetails; official?: string[] };
 
 const slug = (s: string) => fileSlug(s, "module");
@@ -47,13 +50,14 @@ export function ModulePrint({ app, listId, own }: { app: BuilderApp; listId: str
   const [attempt, setAttempt] = useState(0);
   const [npcs, setNpcs] = useState<Map<string, ModuleDocNpc> | null>(null);
   const [homebrew, setHomebrew] = useState<Map<string, ModuleDocHomebrew> | null>(null);
-  const [images, setImages] = useState<Map<string, string>>(new Map());
   const [styleChoice, setStyleChoice] = useState<number>(-1);
   const [fontsReady, setFontsReady] = useState(false);
   const [making, setMaking] = useState<"pdf" | "markdown" | null>(null);
+  /** Print… leaves out the page art (paper colour, page pictures, frame) unless this is ticked. */
+  const [printArt, setPrintArt] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   /** Parts that failed to load and would be left out of an export: NPCs, other content, pictures. */
-  const [gaps, setGaps] = useState<{ npcs: number; content: boolean; pictures: number }>({ npcs: 0, content: false, pictures: 0 });
+  const [gaps, setGaps] = useState<{ npcs: number; content: boolean }>({ npcs: 0, content: false });
   useDocumentTitle(source ? `${source.name} (print)` : "Print");
   // The page prints as the document alone: no site header, footer or background (print.css).
   useEffect(() => {
@@ -113,20 +117,13 @@ export function ModulePrint({ app, listId, own }: { app: BuilderApp; listId: str
     [source, npcs, homebrew, official, style.page.notice]
   );
 
-  // Pictures and font files: links fetched once each.
-  useEffect(() => {
-    if (!doc) return;
-    let active = true;
-    const ids = [...new Set(doc.blocks.flatMap((b) => (b.kind === "image" ? [b.fileId] : [])))];
-    void inBatches(ids, 6, async (id) => [id, await client.getModuleFileLink(listId, id)] as const).then((links) => {
-      if (!active) return;
-      setImages(new Map(links.flatMap(([id, r]) => (r.ok ? [[id, r.data.url] as const] : []))));
-      setGaps((g) => ({ ...g, pictures: links.filter(([, r]) => !r.ok).length }));
-    });
-    return () => {
-      active = false;
-    };
-  }, [doc, client, listId]);
+  // Pictures (the document's, the style's page art and border pictures, the cover): links fetched once each.
+  const pictureRefs = useMemo(
+    () => (doc ? [...doc.blocks.flatMap((b) => (b.kind === "image" ? [b.fileId] : [])), ...moduleStylePictures(style), ...(style.page.coverPage && doc.cover ? [doc.cover] : [])] : []),
+    [doc, style]
+  );
+  const { links: images, failed: picturesMissing } = usePictureLinks(client, listId, pictureRefs);
+  const hasArt = moduleStyleHasPageArt(style);
   useEffect(() => {
     let active = true;
     setFontsReady(false);
@@ -185,7 +182,7 @@ export function ModulePrint({ app, listId, own }: { app: BuilderApp; listId: str
       setMaking(null);
     }
   };
-  const pdf = async () => {
+  const pdf = async (pdfStyle = style) => {
     if (!doc || !source || making) return;
     setMaking("pdf");
     setProblem(null);
@@ -193,14 +190,14 @@ export function ModulePrint({ app, listId, own }: { app: BuilderApp; listId: str
       // The PDF code (pdf-lib, fontkit) loads only when someone asks for a PDF.
       const [{ moduleToPdf }, { browserPdfAssets }] = await Promise.all([import("../pdf/modulePdf"), import("../pdf/pdfAssets")]);
       const links = new Map(images);
-      const link = async (id: string) => {
-        if (!links.has(id)) {
-          const r = await client.getModuleFileLink(listId, id);
-          if (r.ok) links.set(id, r.data.url);
+      const link = async (ref: string) => {
+        if (!links.has(ref)) {
+          const url = await modulePictureLink(client, listId, ref);
+          if (url) links.set(ref, url);
         }
-        return links.get(id) ?? null;
+        return links.get(ref) ?? null;
       };
-      const bytes = await moduleToPdf(doc, style, browserPdfAssets(link), { author: source.author });
+      const bytes = await moduleToPdf(doc, pdfStyle, browserPdfAssets(link), { author: source.author });
       downloadBlob(new Blob([bytes as BlobPart], { type: "application/pdf" }), `${slug(source.name)}.pdf`);
     } catch (err) {
       setProblem(`Couldn't make the PDF: ${err instanceof Error ? err.message : String(err)}`);
@@ -218,9 +215,10 @@ export function ModulePrint({ app, listId, own }: { app: BuilderApp; listId: str
           buttonClassName=""
           disabled={!doc || !!making}
           items={[
-            { label: "PDF", hint: "Laid out in this style, fonts and pictures included", onSelect: () => void pdf() },
+            { label: "PDF", hint: hasArt ? "Laid out in this style: fonts, pictures and page art included" : "Laid out in this style, fonts and pictures included", onSelect: () => void pdf() },
+            ...(hasArt ? [{ label: "PDF for printing", hint: "Without the paper colour, page pictures and frame: less ink at home", onSelect: () => void pdf(printerFriendlyStyle(style)) }] : []),
             { label: "Markdown", hint: "Text, tables and the flowchart (Mermaid), for editing elsewhere; with pictures, a .zip that includes them", onSelect: () => void markdown() },
-            { label: "Print…", hint: "This page, through the browser's print dialog", disabled: !fontsReady, onSelect: () => window.print() },
+            { label: "Print…", hint: hasArt && !printArt ? "This page, through the browser's print dialog, without the page art" : "This page, through the browser's print dialog", disabled: !fontsReady, onSelect: () => window.print() },
           ]}
         />
         <label className="inline">
@@ -230,18 +228,23 @@ export function ModulePrint({ app, listId, own }: { app: BuilderApp; listId: str
             {MODULE_HOUSE_STYLES.map((s, i) => <option key={s.name} value={i}>{s.name}</option>)}
           </select>
         </label>
+        {hasArt ? (
+          <label className="inline-check" title="Print… leaves out the paper colour, page pictures and frame unless this is ticked. For art to the paper's edge, export the PDF.">
+            <input type="checkbox" checked={printArt} onChange={(e) => setPrintArt(e.target.checked)} /> Print the page art
+          </label>
+        ) : null}
         <span className={problem ? "error" : "muted"} role={problem ? "alert" : undefined}>{problem ?? (!doc ? "Loading the module…" : !fontsReady ? "Loading fonts…" : "The preview below is what the PDF holds.")}</span>
         <a href={back} className="link-button" style={{ marginLeft: "auto", color: "inherit" }} onClick={(e) => { e.preventDefault(); void navigate(back); }}>Back to the module</a>
       </div>
-      {gaps.npcs || gaps.content || gaps.pictures ? (
+      {gaps.npcs || gaps.content || picturesMissing ? (
         <p className="notice module-print-gaps" role="alert">
           Some of the module couldn't be loaded, so an export now would leave it out:{" "}
-          {[gaps.content ? "some of its NPCs and content" : null, gaps.npcs ? `${gaps.npcs} NPC${gaps.npcs === 1 ? "" : "s"}` : null, gaps.pictures ? `${gaps.pictures} picture${gaps.pictures === 1 ? "" : "s"}` : null].filter(Boolean).join(", ")}.{" "}
+          {[gaps.content ? "some of its NPCs and content" : null, gaps.npcs ? `${gaps.npcs} NPC${gaps.npcs === 1 ? "" : "s"}` : null, picturesMissing ? `${picturesMissing} picture${picturesMissing === 1 ? "" : "s"}` : null].filter(Boolean).join(", ")}.{" "}
           <button type="button" className="link-button" onClick={() => window.location.reload()}>Reload to try again</button>
         </p>
       ) : null}
       <div className="print-sheet" style={{ ["--ms-margin" as string]: `${style.page.margin}mm` }}>
-        {doc ? <PrintDoc doc={doc} style={style} imageUrl={(id) => images.get(id)} /> : <p className="muted">Loading…</p>}
+        {doc ? <PrintDoc doc={doc} style={style} imageUrl={(id) => images.get(id)} printArt={printArt} /> : <p className="muted">Loading…</p>}
       </div>
     </div>
   );
