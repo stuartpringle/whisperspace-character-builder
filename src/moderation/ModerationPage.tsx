@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import type { ModerationAction, ModerationEntry, ModerationReview, ReportEmail, ReportType, SuspendedUser } from "@whisperspace/sdk/platform-client";
+import type { ModerationAction, ModerationEntry, ModerationReview, ModerationTarget, ReportEmail, ReportType, SuspendedUser } from "@whisperspace/sdk/platform-client";
 import { PageShell } from "../app/chrome/PageShell";
 import type { BuilderApp } from "../app/useBuilderApp";
-import { BESTIARY_PATH, MODERATION_PATH } from "../app/paths";
+import { BESTIARY_PATH, MODERATION_PATH, MODULES_PATH } from "../app/paths";
 import { csrfToken, describeNpcError } from "../bestiary/client";
 import { homebrewEntryPath } from "../catalog/catalogLinks";
 import { alertDialog, confirmDialog } from "../ui/dialogs";
@@ -24,19 +24,37 @@ const REASON_LABEL = Object.fromEntries(REPORT_REASONS.map((r) => [r.id, r.label
 const RESOLUTION_LABEL: Record<string, string> = { hidden: "Hidden", restored: "Restored", promoted: "Made official", dismissed: "Dismissed" };
 
 /** Where an entry opens in the builder (null when only its owner can see it now). */
-function entryLink(entry: ModerationEntry): string | null {
-  const target = entry.target;
-  if (!target) return null;
-  if (entry.type === "npc") return `${BESTIARY_PATH}/${encodeURIComponent(entry.id)}`;
-  if (entry.type === "list") return `${BESTIARY_PATH}?list=${encodeURIComponent(entry.id)}`;
-  // The catalog lists shared and official homebrew (and the admin's own), not others' private entries.
-  return target.visibility === "private" ? null : homebrewEntryPath(target.kind, entry.id);
+/**
+ * Where to open an entry: the module page, the bestiary, or the catalog. Null unless it's shared
+ * or official: hidden and private entries have no page an admin can open (they'd see "not shared").
+ */
+function entryLink(type: ReportType, id: string, target: ModerationTarget | null): string | null {
+  if (!target || target.visibility === "private") return null;
+  if (type === "npc") return `${BESTIARY_PATH}/${encodeURIComponent(id)}`;
+  if (type === "list") return target.isModule ? `${MODULES_PATH}/${encodeURIComponent(id)}` : `${BESTIARY_PATH}?list=${encodeURIComponent(id)}`;
+  return homebrewEntryPath(target.kind, id);
+}
+
+const typeLabel = (type: ReportType, target: ModerationTarget | null) => (type === "list" && target?.isModule ? "Module" : TYPE_LABEL[type]);
+
+/** An entry's type chip and name, linked to its page when it has one (opens in the builder). */
+function EntryName({ type, id, target, navigate }: { type: ReportType; id: string; target: ModerationTarget | null; navigate: (path: string) => unknown }) {
+  const link = entryLink(type, id, target);
+  const name = <strong>{target?.name ?? "(deleted)"}</strong>;
+  return (
+    <>
+      <span className="tag-chip">{typeLabel(type, target)}</span>
+      {link ? (
+        <a href={link} onClick={(e) => { if (e.button === 0 && !e.metaKey && !e.ctrlKey) { e.preventDefault(); void navigate(link); } }}>{name}</a>
+      ) : name}
+    </>
+  );
 }
 
 function describeTarget(entry: ModerationEntry): string {
   const t = entry.target;
   if (!t) return "Deleted by its owner";
-  const what = entry.type === "homebrew" ? t.kind ?? "homebrew" : entry.type === "npc" ? `tier ${t.tier} ${t.npcType ?? "NPC"}` : "NPC list";
+  const what = entry.type === "homebrew" ? t.kind ?? "homebrew" : entry.type === "npc" ? `tier ${t.tier} ${t.npcType ?? "NPC"}` : t.isModule ? "module" : "NPC list";
   const state = t.hidden ? "hidden" : t.visibility === "public" ? "shared" : t.visibility;
   return [what, t.author ? `by ${t.author}` : null, state].filter(Boolean).join(" · ");
 }
@@ -236,19 +254,11 @@ export function ModerationPage({ app }: { app: BuilderApp }) {
         <ul className="moderation-list">
           {items?.map((entry) => {
             const t = entry.target;
-            const link = entryLink(entry);
             const key = `${entry.type}:${entry.id}`;
             return (
               <li key={key} className="moderation-entry">
                 <div className="moderation-entry-head">
-                  <span className="tag-chip">{TYPE_LABEL[entry.type]}</span>
-                  {link ? (
-                    <a href={link} onClick={(e) => { if (e.button === 0 && !e.metaKey && !e.ctrlKey) { e.preventDefault(); void navigate(link); } }}>
-                      <strong>{t?.name ?? "(deleted)"}</strong>
-                    </a>
-                  ) : (
-                    <strong>{t?.name ?? "(deleted)"}</strong>
-                  )}
+                  <EntryName type={entry.type} id={entry.id} target={t} navigate={navigate} />
                   <span className="muted">{describeTarget(entry)}</span>
                 </div>
                 <ul className="moderation-reports">
@@ -314,6 +324,17 @@ export function ModerationPage({ app }: { app: BuilderApp }) {
                   <span className="muted">{emailSender(email)} · {when(email.createdAt)}</span>
                   {email.resolution ? <span className="muted">· {emailResolution(email)}</span> : null}
                 </div>
+                {email.about?.length ? (
+                  <p className="inline wrap moderation-about">
+                    <span className="muted">About:</span>
+                    {email.about.map((a) => (
+                      <span key={`${a.type}:${a.id}`} className="inline">
+                        <EntryName type={a.type} id={a.id} target={a} navigate={navigate} />
+                        <span className="muted">{a.hidden ? "hidden" : a.visibility === "public" ? "shared" : a.visibility}</span>
+                      </span>
+                    ))}
+                  </p>
+                ) : null}
                 <p className="moderation-note">{email.text}</p>
                 <ReviewNotes review={email.review} busy={busy === key} onAskAgain={() => void askAgain("email", email.id)} />
                 {status === "open" ? (
