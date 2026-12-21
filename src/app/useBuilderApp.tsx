@@ -58,6 +58,7 @@ export function useBuilderApp() {
     if (path === "/modules" || path.startsWith("/modules/")) return "modules";
     if (path === "/campaigns" || path.startsWith("/campaigns/")) return "campaigns";
     if (path === "/moderation") return "moderation";
+    if (path === "/admin/characters") return "adminCharacters";
     if (path === "/connect") return "connect";
     if (path === "/owlbear") return "owlbear";
     return "notFound";

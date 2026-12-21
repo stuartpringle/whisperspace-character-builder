@@ -21,6 +21,7 @@ const RollTablesPage = named(() => import("./tables/RollTablesPage"), "RollTable
 const ModulesPage = named(() => import("./modules/ModulesPage"), "ModulesPage");
 const CampaignsPage = named(() => import("./campaigns/CampaignsPage"), "CampaignsPage");
 const ModerationPage = named(() => import("./moderation/ModerationPage"), "ModerationPage");
+const AdminCharactersPage = named(() => import("./moderation/AdminCharactersPage"), "AdminCharactersPage");
 const ConnectPage = named(() => import("./app/pages/ConnectPage"), "ConnectPage");
 const OwlbearPage = named(() => import("./app/pages/OwlbearPage"), "OwlbearPage");
 const NotFoundPage = named(() => import("./app/pages/NotFoundPage"), "NotFoundPage");
@@ -46,6 +47,7 @@ export default function App() {
   if (page === "modules") return lazyPage(<ModulesPage app={app} />);
   if (page === "campaigns") return lazyPage(<CampaignsPage app={app} />);
   if (page === "moderation") return lazyPage(<ModerationPage app={app} />);
+  if (page === "adminCharacters") return lazyPage(<AdminCharactersPage app={app} />);
   if (page === "settings") return lazyPage(<SettingsPage app={app} />);
   if (page === "characters") return lazyPage(<CharactersPage app={app} />);
   if (page === "connect") return lazyPage(<ConnectPage app={app} />);

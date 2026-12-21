@@ -4,6 +4,8 @@ export const BESTIARY_PATH = "/bestiary";
 export const GEAR_PATH = "/gear";
 export const FEATS_PATH = "/feats";
 export const MODERATION_PATH = "/moderation";
+/** Admins: every account's characters. */
+export const ADMIN_CHARACTERS_PATH = "/admin/characters";
 export const PREGENS_PATH = "/pregens";
 export const ENCOUNTERS_PATH = "/encounters";
 export const MODULES_PATH = "/modules";

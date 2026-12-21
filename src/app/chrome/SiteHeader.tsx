@@ -1,6 +1,6 @@
 import type { MouseEvent } from "react";
 import { Menu, type MenuItem } from "../../ui/Menu";
-import { BESTIARY_PATH, CAMPAIGNS_PATH, ENCOUNTERS_PATH, FEATS_PATH, GEAR_PATH, HANDOUTS_PATH, MODERATION_PATH, MODULES_PATH, PREGENS_PATH, TABLES_PATH } from "../paths";
+import { BESTIARY_PATH, CAMPAIGNS_PATH, ENCOUNTERS_PATH, FEATS_PATH, GEAR_PATH, HANDOUTS_PATH, MODERATION_PATH, ADMIN_CHARACTERS_PATH, MODULES_PATH, PREGENS_PATH, TABLES_PATH } from "../paths";
 import type { AppPage } from "../constants";
 import type { BuilderApp } from "../useBuilderApp";
 import { plainClick } from "../../ui/AppLink";
@@ -58,7 +58,10 @@ export function SiteHeader({ app }: { app: BuilderApp }) {
     ? [
         { label: "Settings", href: "/settings", current: activeMenuPage === "settings", onSelect: () => navigate("/settings") },
         ...(user.isAdmin
-          ? [{ label: "Moderation", href: MODERATION_PATH, current: activeMenuPage === "moderation", onSelect: () => navigate(MODERATION_PATH) }]
+          ? [
+              { label: "Moderation", href: MODERATION_PATH, current: activeMenuPage === "moderation", onSelect: () => navigate(MODERATION_PATH) },
+              { label: "All characters", href: ADMIN_CHARACTERS_PATH, current: activeMenuPage === "adminCharacters", onSelect: () => navigate(ADMIN_CHARACTERS_PATH) },
+            ]
           : []),
         { label: "Log out", danger: true, onSelect: () => void handleLogout() },
       ]
@@ -86,7 +89,7 @@ export function SiteHeader({ app }: { app: BuilderApp }) {
               </>
             }
             ariaLabel={`Account: ${accountName}`}
-            buttonClassName={`ws-btn site-account-button${activeMenuPage === "settings" || activeMenuPage === "moderation" ? " current" : ""}`}
+            buttonClassName={`ws-btn site-account-button${activeMenuPage === "settings" || activeMenuPage === "moderation" || activeMenuPage === "adminCharacters" ? " current" : ""}`}
             align="end"
             items={[{ heading: user.email }, ...accountItems]}
           />
