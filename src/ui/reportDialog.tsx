@@ -12,10 +12,7 @@ import { Modal } from "./Modal";
 export type ReportTarget = { client: PlatformClient; type: ReportType; id: string; name: string };
 
 export const REPORT_REASONS: Array<{ id: ReportReason; label: string }> = [
-  { id: "attack", label: "Racism or another attack on real people or groups" },
-  { id: "private_info", label: "Someone's private information" },
-  { id: "sexual", label: "Sexual content or nudity" },
-  { id: "illegal", label: "Illegal or dangerous" },
+  { id: "attack", label: "Attacks or harassment" },
   { id: "spam", label: "Spam or advertising" },
   { id: "broken", label: "Broken or wildly unbalanced" },
   { id: "stolen", label: "Copied from someone else without credit" },
