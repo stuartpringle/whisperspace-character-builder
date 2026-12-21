@@ -176,6 +176,8 @@ export function useBuilderApp() {
   const [viewSheet, setViewSheet] = useState<CharacterSheet | null>(null);
   const [viewError, setViewError] = useState<string>("");
   const [viewOwnedByUser, setViewOwnedByUser] = useState<boolean>(false);
+  /** The viewed character's visibility, when it's yours. */
+  const [viewVisibility, setViewVisibility] = useState<"private" | "public">("private");
   const [viewExportOpen, setViewExportOpen] = useState<boolean>(false);
   const [printPreview, setPrintPreview] = useState<null | { sheet: CharacterSheet; speed: number; title: string }>(null);
   const [skillValidation, setSkillValidation] = useState<{
@@ -223,6 +225,7 @@ export function useBuilderApp() {
     copiedCharacterId,
     draggingGroupName,
     duplicateCharacter,
+    saveCharacterCopy,
     duplicatingCharacterId,
     groupDragOverName,
     groupRemovalBusy,
@@ -1224,7 +1227,9 @@ export function useBuilderApp() {
       try {
         const summaries = await listCharacters();
         if (!active) return;
-        setViewOwnedByUser(summaries.some((entry) => entry.id === viewId));
+        const mine = summaries.find((entry) => entry.id === viewId);
+        setViewOwnedByUser(Boolean(mine));
+        setViewVisibility(mine?.visibility === "public" ? "public" : "private");
       } catch {
         if (!active) return;
         setViewOwnedByUser(false);
@@ -1444,6 +1449,7 @@ export function useBuilderApp() {
     stepIssues,
     setCharacterGroup,
     duplicateCharacter,
+    saveCharacterCopy,
     duplicatingCharacterId,
     catalogEntries,
     page,
@@ -1688,6 +1694,8 @@ export function useBuilderApp() {
     printPreview,
     setPrintPreview,
     viewOwnedByUser,
+    viewVisibility,
+    setViewVisibility,
     navigate,
     handleLogout,
     activeMenuPage,

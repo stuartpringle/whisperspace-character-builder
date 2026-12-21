@@ -2,12 +2,17 @@ import { useDocumentTitle } from "../../ui/useDocumentTitle";
 import { PageShell } from "../chrome/PageShell";
 import { PageHeader } from "../../ui/PageHeader";
 import { Modal } from "../../ui/Modal";
-import type { AttributeKey } from "../../model/character";
+import { useEffect, useState } from "react";
+import type { CharacterSheet } from "../../model/character";
 import { downloadCharacter } from "../../storage/transfer";
-import { fieldLabel, hasNanomancyFeat, type NanomancyField } from "../../model/nanomancy";
-import { ATTRIBUTE_FULL_LABELS } from "../../model/labels";
-import { activeArmour, armourList } from "../../model/armour";
+import { activeArmour } from "../../model/armour";
+import { deleteCharacter, fetchCharacter, saveCharacter } from "../../platform/characterApi";
+import { deriveCharacterStats } from "../../platform/derive";
+import { alertDialog, confirmDialog } from "../../ui/dialogs";
+import { Menu } from "../../ui/Menu";
+import { PREGENS_PATH } from "../paths";
 import type { BuilderApp } from "../useBuilderApp";
+import { CharacterSummaryCards } from "../CharacterSummary";
 
 /** The public/owner view of one saved character (/character/:id). */
 export function ViewPage({ app }: { app: BuilderApp }) {
@@ -20,23 +25,85 @@ export function ViewPage({ app }: { app: BuilderApp }) {
     setViewExportOpen,
     openPrintPreview,
     skillLabelById,
-    isWeaponEquipped,
     viewId,
     viewOwnedByUser,
     beginEditorAction,
     downloadCharacterPdf,
+    platformClient,
+    viewVisibility,
+    setViewVisibility,
+    saveCharacterCopy,
+    user,
+    setAuthDialogOpen,
+    navigate,
   } = app;
-  const viewName = viewSheet?.name || (viewError ? "Character not found" : "Character View");
-  useDocumentTitle(viewName);
+  const viewName = viewSheet ? viewSheet.name || "Unnamed Character" : viewError ? "Character not found" : "Loading…";
+  useDocumentTitle(viewSheet || viewError ? viewName : "Character");
   const viewFocus = viewSheet?.learningFocus
-    ? `${viewSheet.learningFocus.charAt(0).toUpperCase()}${viewSheet.learningFocus.slice(1)}`
-    : "Combat";
-  const viewUpdated = viewSheet?.updatedAt ? new Date(viewSheet.updatedAt).toLocaleString() : "Unknown";
-  const viewSubtitle = viewSheet
-    ? `${viewFocus} Focus • Updated ${viewUpdated} • ${viewSheet.motivation || "Motivation missing"}`
-    : undefined;
-  const viewArmours = viewSheet ? armourList(viewSheet) : [];
+    ? `${viewSheet.learningFocus.charAt(0).toUpperCase()}${viewSheet.learningFocus.slice(1)} Focus`
+    : null;
+  const viewUpdated = viewSheet?.updatedAt ? `Updated ${new Date(viewSheet.updatedAt).toLocaleString()}` : null;
+  const viewSubtitle = viewSheet ? [viewFocus, viewUpdated, viewSheet.motivation?.trim() || null].filter(Boolean).join(" • ") : undefined;
   const viewEquippedArmour = viewSheet ? activeArmour(viewSheet) : undefined;
+
+  // This character's speed and capacity (the rules API works them out from the sheet).
+  const [stats, setStats] = useState<{ speed: number; capacity: number } | null>(null);
+  useEffect(() => {
+    setStats(null);
+    if (!viewSheet || !skillsData) return;
+    let active = true;
+    void deriveCharacterStats(platformClient, viewSheet, skillsData)
+      .then((derived) => active && setStats({ speed: derived.speed, capacity: derived.capacity }))
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [platformClient, viewSheet, skillsData]);
+
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const link = viewId ? `${window.location.origin}/character/${viewId}` : "";
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard?.writeText(link);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      await alertDialog({ title: "Couldn't copy the link", message: link });
+    }
+  };
+  const copyToMine = async (source: CharacterSheet, name: string) => {
+    if (!user) return setAuthDialogOpen(true);
+    setBusy(true);
+    const result = await saveCharacterCopy(source, name);
+    setBusy(false);
+    if ("error" in result) return void alertDialog({ title: "Couldn't copy it", message: result.error });
+    void navigate(`/character/${result.id}`);
+  };
+  const toggleVisibility = async () => {
+    if (!viewId) return;
+    const next = viewVisibility === "public" ? "private" : "public";
+    setBusy(true);
+    try {
+      const result = await saveCharacter(await fetchCharacter(viewId), { visibility: next, useOptimisticLock: false });
+      if (!result.ok) throw new Error(result.error);
+      setViewVisibility(next);
+    } catch {
+      await alertDialog({ title: "Couldn't change who can see it", message: "Try again in a moment." });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const remove = async () => {
+    if (!viewId || !viewSheet) return;
+    if (!(await confirmDialog({ title: `Delete ${viewSheet.name || "this character"}?`, message: "This can't be undone.", confirmLabel: "Delete", danger: true }))) return;
+    try {
+      await deleteCharacter(viewId);
+      void navigate("/characters");
+    } catch {
+      await alertDialog({ title: "Couldn't delete it", message: "Try again in a moment." });
+    }
+  };
   const equippedProtection =
     (viewEquippedArmour?.durability?.current ?? 0) <= 0
       ? 0
@@ -50,15 +117,43 @@ export function ViewPage({ app }: { app: BuilderApp }) {
         actions={
           viewSheet ? (
             <>
+              {copied ? <span className="muted" role="status">Link copied</span> : null}
               <button className="ghost" onClick={() => setViewExportOpen(true)}>Export…</button>
               {viewOwnedByUser && viewId ? (
-                <button
-                  className="primary"
-                  onClick={() => beginEditorAction({ type: "edit", id: viewId, name: viewSheet.name || "Unnamed Character" })}
-                >
-                  Edit
-                </button>
-              ) : null}
+                <>
+                  <Menu
+                    label="⋯"
+                    ariaLabel={`More for ${viewName}`}
+                    buttonClassName="ghost icon-button"
+                    align="end"
+                    disabled={busy}
+                    items={[
+                      { label: "Copy link", hint: viewVisibility === "public" ? "Anyone with the link can view it" : "Private: only you can open it", onSelect: () => void copyLink() },
+                      { label: "Duplicate", onSelect: () => void copyToMine(viewSheet, `${viewSheet.name || "Unnamed Character"} (copy)`) },
+                      { label: "Share as pregen…", hint: "A ready-to-play copy others can use", onSelect: () => void navigate(`${PREGENS_PATH}?share=${encodeURIComponent(viewId)}`) },
+                      {
+                        label: viewVisibility === "public" ? "Make private" : "Make public",
+                        hint: viewVisibility === "public" ? "Only you can open it" : "Anyone with the link can view it",
+                        onSelect: () => void toggleVisibility(),
+                      },
+                      { label: "Delete", danger: true, onSelect: () => void remove() },
+                    ]}
+                  />
+                  <button
+                    className="primary"
+                    onClick={() => beginEditorAction({ type: "edit", id: viewId, name: viewSheet.name || "Unnamed Character" })}
+                  >
+                    Edit
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button className="ghost" onClick={() => void copyLink()}>Copy link</button>
+                  <button className="primary" disabled={busy} title="A private copy in your account, to play or change" onClick={() => void copyToMine(viewSheet, viewSheet.name || "Unnamed Character")}>
+                    Copy to my characters
+                  </button>
+                </>
+              )}
             </>
           ) : null
         }
@@ -76,8 +171,12 @@ export function ViewPage({ app }: { app: BuilderApp }) {
                 <strong>{viewSheet.stress?.cuf ?? 0}</strong>
               </div>
               <div className="review-pill">
-                <span>Stress</span>
-                <strong>{viewSheet.stress?.current ?? 0}</strong>
+                <span>Speed</span>
+                <strong>{stats ? stats.speed : "…"}</strong>
+              </div>
+              <div className="review-pill">
+                <span>Capacity</span>
+                <strong>{stats ? stats.capacity : "…"}</strong>
               </div>
               <div className="review-pill">
                 <span>Weapons</span>
@@ -93,129 +192,19 @@ export function ViewPage({ app }: { app: BuilderApp }) {
               </div>
             </div>
 
-            <div className="review-grid">
-              <section className="review-card">
-                <h3>Attributes</h3>
-                <ul className="review-list">
-                  {Object.entries(viewSheet.attributes).map(([key, value]) => (
-                    <li key={key}>
-                      <span>{ATTRIBUTE_FULL_LABELS[key as AttributeKey]}</span>
-                      <strong>{value}</strong>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-
-              <section className="review-card">
-                <h3>Skills</h3>
-                <ul className="review-list">
-                  {Object.keys(viewSheet.skills ?? {}).length ? (
-                    Object.entries(viewSheet.skills ?? {})
-                      .sort((a, b) => a[0].localeCompare(b[0]))
-                      .map(([key, rank]) => (
-                        <li key={key}>
-                          <span>{skillLabelById[key] ?? key}</span>
-                          <strong>{rank}</strong>
-                        </li>
-                      ))
-                  ) : (
-                    <li>
-                      <span>None</span>
-                    </li>
-                  )}
-                </ul>
-              </section>
-
-              <section className="review-card">
-                <h3>Equipment</h3>
-                <ul className="review-list">
-                  {viewArmours.map((armor, idx) => (
-                    <li key={`view-armour-${armor.id ?? idx}`}>
-                      <span>{armor.name || "Armour"}</span>
-                      <strong>{viewEquippedArmour?.id === armor.id ? "Protection (Equipped)" : "Protection"}</strong>
-                    </li>
-                  ))}
-                  {(viewSheet.weapons ?? []).map((weapon, idx) => (
-                    <li key={`view-weapon-eq-${weapon.id ?? idx}`}>
-                      <span>{weapon.name || "Unnamed Weapon"}</span>
-                      <strong>{isWeaponEquipped(weapon) ? "Weapon (Equipped)" : "Weapon"}</strong>
-                    </li>
-                  ))}
-                  {(viewSheet.inventory ?? []).map((gear, idx) => (
-                    <li key={gear.id ?? String(idx)}>
-                      <span>{gear.name || "Unnamed Item"}</span>
-                      <strong>{gear.type}</strong>
-                    </li>
-                  ))}
-                  {viewArmours.length === 0 &&
-                  (viewSheet.weapons ?? []).length === 0 &&
-                  (viewSheet.inventory ?? []).length === 0 ? (
-                    <li>
-                      <span>None</span>
-                    </li>
-                  ) : null}
-                </ul>
-              </section>
-
-              <section className="review-card">
-                <h3>Health</h3>
-                <ul className="review-list">
-                  <li>
-                    <span>Stress (Current)</span>
-                    <strong>{viewSheet.stress?.current ?? 0}</strong>
-                  </li>
-                  <li>
-                    <span>Wounds (Light)</span>
-                    <strong>{viewSheet.wounds?.light ?? 0}</strong>
-                  </li>
-                  <li>
-                    <span>Wounds (Moderate)</span>
-                    <strong>{viewSheet.wounds?.moderate ?? 0}</strong>
-                  </li>
-                  <li>
-                    <span>Wounds (Heavy)</span>
-                    <strong>{viewSheet.wounds?.heavy ?? 0}</strong>
-                  </li>
-                </ul>
-              </section>
-
-              {/* Only once learned, as in the builder (Nanomancy is hidden until the feat). */}
-              {hasNanomancyFeat(viewSheet) ? (
-              <section className="review-card">
-                <h3>Nanomancy</h3>
-                <ul className="review-list">
-                  <li>
-                    <span>Primary Field</span>
-                    <strong>
-                      {viewSheet.nanomancy?.primaryField
-                        ? fieldLabel(viewSheet.nanomancy.primaryField as NanomancyField)
-                        : "-"}
-                    </strong>
-                  </li>
-                  <li>
-                    <span>Preferred ND</span>
-                    <strong>{viewSheet.nanomancy?.preferredND ?? "-"}</strong>
-                  </li>
-                  <li>
-                    <span>Known Effects</span>
-                    <strong>{(viewSheet.nanomancy?.knownEffects ?? []).length + (viewSheet.nanomancy?.customEffects ?? []).length}</strong>
-                  </li>
-                </ul>
-              </section>
-              ) : null}
-            </div>
+            <CharacterSummaryCards sheet={viewSheet} skillLabelById={skillLabelById} />
 
             {viewSheet.background ? (
               <section className="review-card">
                 <h3>Background</h3>
-                <p className="muted">{viewSheet.background}</p>
+                <p className="muted pre-wrap">{viewSheet.background}</p>
               </section>
             ) : null}
 
             {viewSheet.notes ? (
               <section className="review-card">
                 <h3>Notes</h3>
-                <p className="muted">{viewSheet.notes}</p>
+                <p className="muted pre-wrap">{viewSheet.notes}</p>
               </section>
             ) : null}
           </div>
@@ -242,7 +231,7 @@ export function ViewPage({ app }: { app: BuilderApp }) {
               disabled={!skillsData}
               onClick={async () => {
                 if (!skillsData) return;
-                await openPrintPreview(viewSheet, derivedStats.speed);
+                await openPrintPreview(viewSheet, stats?.speed ?? derivedStats.speed);
                 setViewExportOpen(false);
               }}
             >

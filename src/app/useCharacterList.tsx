@@ -366,33 +366,37 @@ export function useCharacterList(deps: {
 
   const [duplicatingCharacterId, setDuplicatingCharacterId] = useState<string | null>(null);
   /** Save a private copy of a cloud character as a new character ("<name> (copy)"). */
+  /**
+   * Saves a private copy of a character to the account (Duplicate, and Copy to my characters
+   * from someone's shared character). The id of the copy, or why it couldn't be made.
+   */
+  const saveCharacterCopy = async (source: CharacterSheet, name: string): Promise<{ id: string } | { error: string }> => {
+    const existing = await listCharacters().catch(() => characterSummaries);
+    if (existing.length >= characterLimit) return { error: `You have as many characters as you can (${characterLimit}). Delete one before making a copy.` };
+    try {
+      const now = new Date().toISOString();
+      const copy = { ...source, id: crypto.randomUUID(), name, createdAt: now, updatedAt: now };
+      const result = await saveCharacter(copy, { create: true, visibility: "private", useOptimisticLock: false });
+      if (!result.ok) return { error: describeCharacterSaveError(result) };
+      rememberCloudRevision(result.sheet.id, result.sheet.updatedAt);
+      await refreshCharacterList();
+      return { id: result.sheet.id };
+    } catch {
+      return { error: "Couldn't copy the character. Check your connection and try again." };
+    }
+  };
+
   const duplicateCharacter = async (characterId: string) => {
     const source = characterSheetsById[characterId] ?? (await fetchCharacter(characterId).catch(() => null));
     if (!source) {
       setCharacterListError("Couldn't load that character to copy it.");
       return;
     }
-    if (characterSummaries.length >= characterLimit) {
-      setCharacterListError(`Character limit reached (${characterLimit}). Delete one before making a copy.`);
-      return;
-    }
     setDuplicatingCharacterId(characterId);
     setCharacterListError("");
-    try {
-      const now = new Date().toISOString();
-      const copy = { ...source, id: crypto.randomUUID(), name: `${source.name || "Unnamed Character"} (copy)`, createdAt: now, updatedAt: now };
-      const result = await saveCharacter(copy, { create: true, visibility: "private", useOptimisticLock: false });
-      if (!result.ok) {
-        setCharacterListError(describeCharacterSaveError(result));
-        return;
-      }
-      rememberCloudRevision(result.sheet.id, result.sheet.updatedAt);
-      await refreshCharacterList();
-    } catch {
-      setCharacterListError("Couldn't copy the character. Check your connection and try again.");
-    } finally {
-      setDuplicatingCharacterId(null);
-    }
+    const result = await saveCharacterCopy(source, `${source.name || "Unnamed Character"} (copy)`);
+    if ("error" in result) setCharacterListError(result.error);
+    setDuplicatingCharacterId(null);
   };
 
   const removeAllCharacterGroups = (characterId: string) => {
@@ -537,5 +541,5 @@ export function useCharacterList(deps: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, user?.id]);
 
-  return { addCharacterGroup, availableCharacterGroups, characterGroupDraft, characterGroupFilter, characterGroupMembers, characterListError, characterListLoading, characterListViewMode, characterSearch, characterSheetsById, characterSummaries, characterTagsById, characterVisibilitySavingId, confirmRemoveGroup, copiedCharacterId, draggingGroupName, duplicateCharacter, duplicatingCharacterId, groupDragOverName, groupRemovalBusy, groupRemovalTarget, groupsManagerOpen, handleGroupDrop, handleUngroupedDrop, readCharacterVisibilityPreferences, refreshCharacterList, reorderCharacterGroups, setCharacterGroup, setCharacterGroupDraft, setCharacterGroupFilter, setCharacterListError, setCharacterListViewMode, setCharacterSearch, setCharacterSheetsById, setCharacterSummaries, setCharacterTagsById, setCopiedCharacterId, setDraggedCharacterId, setDraggingGroupName, setGroupDragOverName, setGroupRemovalTarget, setGroupsManagerOpen, sortHeaderLabel, sortedFilteredCharacters, sortedSearchedCharacters, syncCharacterViewModeQuery, toggleCharacterVisibility, toggleSort, writeCharacterVisibilityPreference };
+  return { saveCharacterCopy, addCharacterGroup, availableCharacterGroups, characterGroupDraft, characterGroupFilter, characterGroupMembers, characterListError, characterListLoading, characterListViewMode, characterSearch, characterSheetsById, characterSummaries, characterTagsById, characterVisibilitySavingId, confirmRemoveGroup, copiedCharacterId, draggingGroupName, duplicateCharacter, duplicatingCharacterId, groupDragOverName, groupRemovalBusy, groupRemovalTarget, groupsManagerOpen, handleGroupDrop, handleUngroupedDrop, readCharacterVisibilityPreferences, refreshCharacterList, reorderCharacterGroups, setCharacterGroup, setCharacterGroupDraft, setCharacterGroupFilter, setCharacterListError, setCharacterListViewMode, setCharacterSearch, setCharacterSheetsById, setCharacterSummaries, setCharacterTagsById, setCopiedCharacterId, setDraggedCharacterId, setDraggingGroupName, setGroupDragOverName, setGroupRemovalTarget, setGroupsManagerOpen, sortHeaderLabel, sortedFilteredCharacters, sortedSearchedCharacters, syncCharacterViewModeQuery, toggleCharacterVisibility, toggleSort, writeCharacterVisibilityPreference };
 }
