@@ -43,6 +43,10 @@ function describeTarget(entry: ModerationEntry): string {
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : "");
 
+const emailSender = (email: ReportEmail) => `${email.fromName ? `${email.fromName} ` : ""}<${email.from}>`;
+const replyHref = (email: ReportEmail) => `mailto:${email.from}?subject=${encodeURIComponent(`Re: ${email.subject ?? "your report"}`)}`;
+const emailResolution = (email: ReportEmail) => (email.resolution ? `${email.resolution === "handled" ? "Handled" : "Dismissed"} ${when(email.resolvedAt)}` : "");
+
 const PRIORITY_LABEL: Record<string, string> = { critical: "Critical", high: "High", normal: "Normal", low: "Low" };
 const SUGGESTION_LABEL: Record<string, string> = { hide: "Suggests hiding it", dismiss: "Suggests dismissing", look_closer: "Suggests a closer look" };
 const SUSPEND_OPTIONS: Array<{ days: number | null; label: string }> = [
@@ -256,6 +260,16 @@ export function ModerationPage({ app }: { app: BuilderApp }) {
                       {r.note ? <p className="moderation-note">{r.note}</p> : null}
                     </li>
                   ))}
+                  {entry.emails?.map((email) => (
+                    <li key={`email:${email.id}`}>
+                      <strong>Emailed report</strong>
+                      <span className="muted"> · {emailSender(email)} · {when(email.createdAt)}</span>
+                      {email.resolution ? <span className="muted"> · {emailResolution(email)}</span> : null}
+                      {email.subject ? <p className="moderation-note"><strong>{email.subject}</strong></p> : null}
+                      <p className="moderation-note">{email.text}</p>
+                      <a href={replyHref(email)}>Reply</a>
+                    </li>
+                  ))}
                 </ul>
                 <ReviewNotes review={entry.review} busy={busy === key} onAskAgain={() => void askAgain(entry.type, entry.id)} />
                 {t ? (
@@ -297,14 +311,14 @@ export function ModerationPage({ app }: { app: BuilderApp }) {
                 <div className="moderation-entry-head">
                   <span className="tag-chip">Email</span>
                   <strong>{email.subject || "(no subject)"}</strong>
-                  <span className="muted">{email.fromName ? `${email.fromName} ` : ""}&lt;{email.from}&gt; · {when(email.createdAt)}</span>
-                  {email.resolution ? <span className="muted">· {email.resolution === "handled" ? "Handled" : "Dismissed"} {when(email.resolvedAt)}</span> : null}
+                  <span className="muted">{emailSender(email)} · {when(email.createdAt)}</span>
+                  {email.resolution ? <span className="muted">· {emailResolution(email)}</span> : null}
                 </div>
                 <p className="moderation-note">{email.text}</p>
                 <ReviewNotes review={email.review} busy={busy === key} onAskAgain={() => void askAgain("email", email.id)} />
                 {status === "open" ? (
                   <div className="inline wrap moderation-actions">
-                    <a className="button ghost" href={`mailto:${email.from}?subject=${encodeURIComponent(`Re: ${email.subject ?? "your report"}`)}`}>Reply</a>
+                    <a className="button ghost" href={replyHref(email)}>Reply</a>
                     <button type="button" className="ghost" disabled={busy === key} onClick={() => void closeEmail(email, "handled")}>Mark handled</button>
                     <button type="button" className="ghost" disabled={busy === key} onClick={() => void closeEmail(email, "dismissed")}>Dismiss</button>
                   </div>
