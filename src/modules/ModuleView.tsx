@@ -94,7 +94,7 @@ export function ModuleView({ app, listId, onChanged }: { app: BuilderApp; listId
             {user?.isAdmin ? (
               <button type="button" className="ghost danger" onClick={() => void hideEntry(reportTarget).then((hidden) => hidden && void load())}>Hide from community</button>
             ) : (
-              <button type="button" className="link-button" onClick={() => (user ? void reportEntry(reportTarget) : setAuthDialogOpen(true))}>Report</button>
+              <button type="button" className="link-button" onClick={() => void reportEntry(reportTarget, user ? undefined : () => setAuthDialogOpen(true))}>Report</button>
             )}
           </>
         }

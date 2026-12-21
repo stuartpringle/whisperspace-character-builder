@@ -7,7 +7,8 @@ import { Modal } from "./Modal";
 // Reporting something another player shared (a community NPC, homebrew entry or public list) to
 // the moderators, and the admin's direct "Hide from community". reportEntry() can be called from
 // anywhere; <ReportHost />, mounted once in main.tsx, draws the dialog. The reporter isn't shown to
-// the owner.
+// the owner. Signed out, reportEntry(target, signIn) offers signing in or an email to reports@ (no
+// account needed) with what and where already filled in.
 
 export type ReportTarget = { client: PlatformClient; type: ReportType; id: string; name: string };
 
@@ -20,7 +21,22 @@ export const REPORT_REASONS: Array<{ id: ReportReason; label: string }> = [
   { id: "other", label: "Something else" },
 ];
 
-type Request = ReportTarget & { key: number; resolve: (sent: boolean) => void };
+type Request = ReportTarget & { key: number; resolve: (sent: boolean) => void; signIn?: () => void };
+
+export const REPORTS_ADDRESS = "reports@whisperspace.com";
+
+/** A mailto: link to reports@ that already says what is being reported and where. */
+export function reportEmailHref(target: Pick<ReportTarget, "type" | "id" | "name">): string {
+  const body = [
+    `I'm reporting: ${target.name}`,
+    `Page: ${window.location.href}`,
+    `Reference: ${target.type} ${target.id}`,
+    "",
+    "What's wrong with it:",
+    "",
+  ].join("\n");
+  return `mailto:${REPORTS_ADDRESS}?subject=${encodeURIComponent(`Report: ${target.name}`)}&body=${encodeURIComponent(body)}`;
+}
 
 let nextKey = 1;
 let request: Request | null = null;
@@ -31,11 +47,14 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 
-/** Opens the report dialog; resolves true once the report is sent. */
-export function reportEntry(target: ReportTarget): Promise<boolean> {
+/**
+ * Opens the report dialog; resolves true once the report is sent. Pass signIn when nobody is signed
+ * in: the dialog then offers signing in or emailing reports@ instead of the form.
+ */
+export function reportEntry(target: ReportTarget, signIn?: () => void): Promise<boolean> {
   request?.resolve(false);
   return new Promise((resolve) => {
-    request = { ...target, key: nextKey++, resolve };
+    request = { ...target, key: nextKey++, resolve, signIn };
     emit();
   });
 }
@@ -66,7 +85,24 @@ export async function hideEntry(target: ReportTarget): Promise<boolean> {
 
 export function ReportHost() {
   const current = useSyncExternalStore(subscribe, () => request);
-  return current ? <ReportDialog key={current.key} request={current} /> : null;
+  if (!current) return null;
+  return current.signIn ? <SignedOutReport key={current.key} request={current} /> : <ReportDialog key={current.key} request={current} />;
+}
+
+function SignedOutReport({ request: r }: { request: Request }) {
+  return (
+    <Modal title={`Report ${r.name}`} onClose={() => settle(false)} cardClassName="dialog-card" titleAs="h3">
+      <div className="stack">
+        <p>Sign in to report it here, or email <strong>{REPORTS_ADDRESS}</strong>: you don't need an account for that.</p>
+        <p className="muted">The email already says what you're reporting and where. Add what's wrong with it.</p>
+        <div className="inline wrap dialog-actions">
+          <button type="button" className="ghost" onClick={() => settle(false)}>Cancel</button>
+          <a className="button ghost" href={reportEmailHref(r)} onClick={() => settle(false)}>Email a report</a>
+          <button type="button" className="primary" data-autofocus onClick={() => { settle(false); r.signIn?.(); }}>Sign in</button>
+        </div>
+      </div>
+    </Modal>
+  );
 }
 
 function ReportDialog({ request: r }: { request: Request }) {

@@ -376,7 +376,7 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
           {shared && user?.isAdmin ? (
             <button type="button" className="ghost danger" onClick={() => void hideEntry(target).then((hidden) => hidden && void loadCommunity())}>Hide from community</button>
           ) : shared ? (
-            <button type="button" className="link-button" onClick={() => (requireLogin() ? void reportEntry(target) : undefined)}>Report</button>
+            <button type="button" className="link-button" onClick={() => void reportEntry(target, signedIn ? undefined : () => app.setAuthDialogOpen(true))}>Report</button>
           ) : null}
         </>
       );

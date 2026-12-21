@@ -1097,7 +1097,7 @@ function moderationItems(target: ReportTarget | null, user: BestiaryUser, onHidd
   if (!target) return [];
   return user?.isAdmin
     ? [{ label: "Hide from community", hint: "Moderator", danger: true, onSelect: () => void hideEntry(target).then((hidden) => hidden && onHidden()) }]
-    : [{ label: "Report…", hint: "Tell the moderators", onSelect: () => (user ? void reportEntry(target) : onRequestLogin()) }];
+    : [{ label: "Report…", hint: "Tell the moderators", onSelect: () => void reportEntry(target, user ? undefined : onRequestLogin) }];
 }
 
 /** The few labels worth a glance: who it belongs to (when not simply yours and private), and flags. */
