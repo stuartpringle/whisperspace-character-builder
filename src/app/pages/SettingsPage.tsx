@@ -5,6 +5,7 @@ import { chooseDisplayName } from "../../ui/displayName";
 import { Section } from "../../ui/Section";
 import { ConnectionsSection } from "./ConnectionsSection";
 import { useAccountDialogs } from "./AccountDialogs";
+import { SaveBar } from "../../ui/SaveBar";
 
 import type { BuilderApp } from "../useBuilderApp";
 
@@ -17,7 +18,10 @@ export function SettingsPage({ app }: { app: BuilderApp }) {
     setSettingsVisibilityDefault,
     settingsLandingPage,
     setSettingsLandingPage,
-    settingsStatus,
+    settingsChangeCount,
+    settingsSaving,
+    settingsError,
+    discardSettings,
     saveSettings,
     platformClient,
     setAuthDialogOpen,
@@ -69,15 +73,7 @@ export function SettingsPage({ app }: { app: BuilderApp }) {
           <dd>Up to {characterLimit} saved to your account</dd>
         </dl>
       </Section>
-      <Section
-        title="Builder preferences"
-        actions={
-          <>
-            {settingsStatus ? <span className="success" role="status">Saved</span> : null}
-            <button className="primary" onClick={saveSettings}>Save preferences</button>
-          </>
-        }
-      >
+      <Section title="Builder preferences">
         <div className="settings-fields">
           <div>
             <label htmlFor="settings-visibility">New characters are</label>
@@ -110,6 +106,14 @@ export function SettingsPage({ app }: { app: BuilderApp }) {
           <button type="button" className="ghost danger" onClick={() => account.openDialog("delete")}>Delete account…</button>
         </p>
       </Section>
+      <SaveBar
+        count={settingsChangeCount}
+        saving={settingsSaving}
+        error={settingsError}
+        onSave={() => void saveSettings()}
+        onDiscard={discardSettings}
+        leaveMessage="Discard your unsaved preferences?"
+      />
       {account.dialog}
     </PageShell>
   );

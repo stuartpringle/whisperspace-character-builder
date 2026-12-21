@@ -4,6 +4,7 @@ import { rememberCloudRevision } from "../storage/local";
 import { fetchCharacter, listCharacters, saveCharacter, type AuthUser } from "../platform/characterApi";
 import { CHARACTER_VISIBILITY_PREFS_KEY, CHARACTER_GROUPS_KEY, describeCharacterSaveError, type AppPage, type SortDirection, type CharacterSortKey, type CharacterSummaryEntry } from "./constants";
 import type { MutableRefObject } from "react";
+import { PREF_CHARACTER_GROUPS, accountPreference, saveAccountPreferences } from "./accountPreferences";
 
 const sameGroup = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
@@ -58,9 +59,38 @@ export function useCharacterList(deps: {
     setCustomCharacterGroups(readSavedCharacterGroups());
   }, []);
 
+  // The account keeps the groups (their order, and groups nobody is in yet) for every device; this
+  // browser keeps a copy. An account with none yet takes this browser's.
+  const syncedGroupsRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!user) {
+      syncedGroupsRef.current = null;
+      return;
+    }
+    const fromAccount = accountPreference(user, PREF_CHARACTER_GROUPS);
+    if (!Array.isArray(fromAccount)) {
+      syncedGroupsRef.current = "[]";
+      return;
+    }
+    const groups = normalizeCharacterTags(fromAccount.map((g) => String(g)));
+    syncedGroupsRef.current = JSON.stringify(groups);
+    setCustomCharacterGroups(groups);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+
   useEffect(() => {
     localStorage.setItem(CHARACTER_GROUPS_KEY, JSON.stringify(customCharacterGroups));
-  }, [customCharacterGroups]);
+    if (!user || syncedGroupsRef.current === null) return;
+    const json = JSON.stringify(customCharacterGroups);
+    if (json === syncedGroupsRef.current) return;
+    // Saved once the changes stop for a moment (renaming and reordering come in bursts).
+    const timer = window.setTimeout(() => {
+      void saveAccountPreferences({ [PREF_CHARACTER_GROUPS]: customCharacterGroups }).then((error) => {
+        if (!error) syncedGroupsRef.current = json;
+      });
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [customCharacterGroups, user]);
 
   const availableCharacterGroups = useMemo(() => {
     const fromTags = Array.from(new Set(Object.values(characterTagsById).flat())).sort((a, b) => a.localeCompare(b));

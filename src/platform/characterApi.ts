@@ -29,7 +29,7 @@ export function readCsrfCookie(): string | undefined {
  * displayName: the public name shared content is credited to (null until chosen).
  * emailVerified: false until the address is confirmed (undefined from older APIs: treat as fine).
  */
-export type AuthUser = { id: string; email: string; emailVerified?: boolean; isAdmin?: boolean; displayName?: string | null; hasPassword?: boolean };
+export type AuthUser = { id: string; email: string; emailVerified?: boolean; isAdmin?: boolean; displayName?: string | null; hasPassword?: boolean; preferences?: Record<string, unknown> };
 type ErrorPayload = { ok?: boolean; error?: string; email?: string };
 
 export async function getAuthSession(): Promise<{ user: AuthUser | null; csrfToken?: string }> {
@@ -67,6 +67,11 @@ export async function requestPasswordReset(email: string): Promise<ErrorPayload>
 
 export async function resetPassword(token: string, newPassword: string): Promise<ErrorPayload> {
   return ((await client.resetPassword(token, newPassword)) as ErrorPayload) ?? {};
+}
+
+/** Sets some of the account's preferences (null removes one); the rest stay. */
+export function updateAccountPreferences(changes: Record<string, unknown | null>) {
+  return client.updateAccountPreferences(changes, readCsrfCookie());
 }
 
 /** Confirms an email address with the token from the emailed link. */

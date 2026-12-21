@@ -29,6 +29,7 @@ import { mergeHomebrew, mergeHomebrewFeats } from "../model/homebrew";
 import { useHomebrew } from "./useHomebrew";
 import { activeArmour as findActiveArmour, armourList } from "../model/armour";
 import { STEPS, STEP_KEY, STEP_PARAM, isBuilderStep, initialBuilderStep, CHARACTER_LIMIT, type AppPage, type EditorAction } from "./constants";
+import { PREF_LANDING, PREF_VISIBILITY, accountPreference, saveAccountPreferences } from "./accountPreferences";
 
 /**
  * All of the builder app's state and actions (the former body of App): rules data, the
@@ -172,7 +173,10 @@ export function useBuilderApp() {
   const [settingsLandingPage, setSettingsLandingPage] = useState<"builder" | "characters">(
     () => ((localStorage.getItem("ws_pref_landing") as "builder" | "characters") || "characters")
   );
-  const [settingsStatus, setSettingsStatus] = useState<string>("");
+  // The preferences as last saved (Settings counts its unsaved changes against these).
+  const [savedPrefs, setSavedPrefs] = useState(() => ({ visibility: settingsVisibilityDefault, landing: settingsLandingPage }));
+  const [settingsSaving, setSettingsSaving] = useState(false);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
   const [viewId, setViewId] = useState<string>("");
   const [viewSheet, setViewSheet] = useState<CharacterSheet | null>(null);
   const [viewError, setViewError] = useState<string>("");
@@ -1079,13 +1083,41 @@ export function useBuilderApp() {
     void applyEditorAction(action);
   };
 
-  const saveSettings = () => {
-    localStorage.setItem("ws_pref_visibility", settingsVisibilityDefault);
-    localStorage.setItem("ws_pref_landing", settingsLandingPage);
-    setSaveVisibility(settingsVisibilityDefault);
-    setSettingsStatus("saved");
-    window.setTimeout(() => setSettingsStatus(""), 1500);
+  /** Builder preferences: this device keeps a copy; a signed-in account keeps them for every device. */
+  const applyPrefs = (visibility: "private" | "public", landing: "builder" | "characters") => {
+    localStorage.setItem("ws_pref_visibility", visibility);
+    localStorage.setItem("ws_pref_landing", landing);
+    setSettingsVisibilityDefault(visibility);
+    setSettingsLandingPage(landing);
+    setSaveVisibility(visibility);
+    setSavedPrefs({ visibility, landing });
   };
+  const settingsChangeCount = Number(settingsVisibilityDefault !== savedPrefs.visibility) + Number(settingsLandingPage !== savedPrefs.landing);
+  const discardSettings = () => {
+    setSettingsVisibilityDefault(savedPrefs.visibility);
+    setSettingsLandingPage(savedPrefs.landing);
+    setSettingsError(null);
+  };
+  const saveSettings = async () => {
+    setSettingsSaving(true);
+    setSettingsError(null);
+    const error = user ? await saveAccountPreferences({ [PREF_VISIBILITY]: settingsVisibilityDefault, [PREF_LANDING]: settingsLandingPage }) : null;
+    setSettingsSaving(false);
+    // Not saved to the account: they stay unsaved, with the save bar saying why (Save tries again).
+    if (error) return setSettingsError(error);
+    applyPrefs(settingsVisibilityDefault, settingsLandingPage);
+  };
+  // Signing in brings the account's preferences.
+  useEffect(() => {
+    const visibility = accountPreference(user, PREF_VISIBILITY);
+    const landing = accountPreference(user, PREF_LANDING);
+    if (visibility !== "private" && visibility !== "public" && landing !== "builder" && landing !== "characters") return;
+    applyPrefs(
+      visibility === "private" || visibility === "public" ? visibility : savedPrefs.visibility,
+      landing === "builder" || landing === "characters" ? landing : savedPrefs.landing
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
 
   const handleAuth = async () => {
     setAuthError("");
@@ -1559,7 +1591,10 @@ export function useBuilderApp() {
     setSettingsVisibilityDefault,
     settingsLandingPage,
     setSettingsLandingPage,
-    settingsStatus,
+    settingsChangeCount,
+    settingsSaving,
+    settingsError,
+    discardSettings,
     viewId,
     viewSheet: shownViewSheet,
     viewError,
