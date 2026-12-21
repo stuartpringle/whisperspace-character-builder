@@ -4,6 +4,7 @@ import { PageHeader } from "../../ui/PageHeader";
 import { chooseDisplayName } from "../../ui/displayName";
 import { Section } from "../../ui/Section";
 import { ConnectionsSection } from "./ConnectionsSection";
+import { useAccountDialogs } from "./AccountDialogs";
 
 import type { BuilderApp } from "../useBuilderApp";
 
@@ -22,6 +23,7 @@ export function SettingsPage({ app }: { app: BuilderApp }) {
     setAuthDialogOpen,
   } = app;
   useDocumentTitle("Settings");
+  const account = useAccountDialogs(app);
   if (!user) {
     // Stays on /settings: once logged in, the settings show here.
     return (
@@ -41,7 +43,17 @@ export function SettingsPage({ app }: { app: BuilderApp }) {
       <Section title="Account">
         <dl className="settings-facts">
           <dt>Email</dt>
-          <dd>{user?.email || "Not signed in"}</dd>
+          <dd className="inline wrap">
+            <span>{user.email}</span>
+            <button type="button" className="ghost" onClick={() => account.openDialog("email")}>Change…</button>
+          </dd>
+          <dt>Password</dt>
+          <dd className="inline wrap">
+            {user.hasPassword === false ? <span className="muted">None (you log in with Google)</span> : <span>Set</span>}
+            <button type="button" className="ghost" onClick={() => account.openDialog("password")}>
+              {user.hasPassword === false ? "Set a password…" : "Change…"}
+            </button>
+          </dd>
           {user ? (
             <>
               <dt>Display name</dt>
@@ -92,6 +104,13 @@ export function SettingsPage({ app }: { app: BuilderApp }) {
         </div>
       </Section>
       {user ? <ConnectionsSection client={platformClient} /> : null}
+      <Section title="Delete account">
+        <p className="inline wrap">
+          <span className="muted">Deletes your account and everything you made with it. It can&apos;t be undone.</span>
+          <button type="button" className="ghost danger" onClick={() => account.openDialog("delete")}>Delete account…</button>
+        </p>
+      </Section>
+      {account.dialog}
     </PageShell>
   );
 }

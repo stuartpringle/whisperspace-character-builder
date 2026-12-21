@@ -26,6 +26,10 @@ export function EmailConfirmBanner({ app }: { app: BuilderApp }) {
     window.history.replaceState(window.history.state, "", url);
     void verifyEmail(token).then(async (result) => {
       if (result.error) {
+        if (result.error === "user_exists") {
+          await alertDialog({ title: "That address is taken", message: "Another account started using that address. Your account keeps its old one." });
+          return;
+        }
         await alertDialog({
           title: "That link didn't work",
           message: 'It may be old or already used. Log in and choose "Email me a link" in the reminder to get a new one.',
@@ -33,7 +37,9 @@ export function EmailConfirmBanner({ app }: { app: BuilderApp }) {
         return;
       }
       await refreshSession();
-      await alertDialog({ title: "Email confirmed", message: "Thanks! Your address is confirmed." });
+      // A link from Settings → Change email moves the account to the new address.
+      if (result.email) await alertDialog({ title: "Email changed", message: `Your account now uses ${result.email}. Log in with it from now on.` });
+      else await alertDialog({ title: "Email confirmed", message: "Thanks! Your address is confirmed." });
     });
   }, [refreshSession]);
 

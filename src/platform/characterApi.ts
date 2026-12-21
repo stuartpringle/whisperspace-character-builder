@@ -29,8 +29,8 @@ export function readCsrfCookie(): string | undefined {
  * displayName: the public name shared content is credited to (null until chosen).
  * emailVerified: false until the address is confirmed (undefined from older APIs: treat as fine).
  */
-export type AuthUser = { id: string; email: string; emailVerified?: boolean; isAdmin?: boolean; displayName?: string | null };
-type ErrorPayload = { ok?: boolean; error?: string };
+export type AuthUser = { id: string; email: string; emailVerified?: boolean; isAdmin?: boolean; displayName?: string | null; hasPassword?: boolean };
+type ErrorPayload = { ok?: boolean; error?: string; email?: string };
 
 export async function getAuthSession(): Promise<{ user: AuthUser | null; csrfToken?: string }> {
   const payload = (await client.getAuthSession()) as { user?: AuthUser | null; csrfToken?: string };
