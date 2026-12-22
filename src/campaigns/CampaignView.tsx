@@ -17,6 +17,8 @@ import {
   type CampaignQuestStatus,
   type CampaignState,
   type CampaignCharacterRule,
+  type CampaignLore,
+  type CampaignMerchant,
   type CommunityNpcList,
   type NpcList,
   type PlatformClient,
@@ -37,9 +39,28 @@ import { AppLink } from "../ui/AppLink";
 import { campaignToMarkdown } from "./campaignExport";
 import { downloadText, fileSlug } from "../model/csv";
 import { Menu } from "../ui/Menu";
+import { LoreProvider, LoreText, missingLore } from "./LoreText";
+import { CampaignPartySection } from "./CampaignParty";
+import { CampaignDowntimeSection } from "./CampaignDowntime";
+import { CampaignJournalSection } from "./CampaignJournal";
+import { MerchantsEditor, MerchantsView } from "./CampaignMerchants";
+import { LoreEditor, LoreView } from "./CampaignLore";
+import { CampaignGms } from "./CampaignGms";
+import { partyCatalog } from "./partyCatalog";
 
 /** What the GM edits with the save bar; module progress is saved as it's ticked (like Owlbear does). */
-type Draft = { name: string; description: string; quests: CampaignQuest[]; log: CampaignLogEntry[]; factions: CampaignFaction[]; notes: string; characterRule: CampaignCharacterRule; pregens: string[] };
+type Draft = {
+  name: string;
+  description: string;
+  quests: CampaignQuest[];
+  log: CampaignLogEntry[];
+  factions: CampaignFaction[];
+  notes: string;
+  characterRule: CampaignCharacterRule;
+  pregens: string[];
+  merchants: CampaignMerchant[];
+  lore: CampaignLore[];
+};
 const draftOf = (c: Campaign): Draft => ({
   name: c.name,
   description: c.description ?? "",
@@ -49,6 +70,8 @@ const draftOf = (c: Campaign): Draft => ({
   notes: c.state.notes ?? "",
   characterRule: c.state.characterRule,
   pregens: c.state.pregens ?? [],
+  merchants: c.state.merchants ?? [],
+  lore: c.state.lore ?? [],
 });
 type ModuleInfo = Pick<CommunityNpcList, "id" | "name" | "module" | "owned">;
 
@@ -78,6 +101,7 @@ export function CampaignView({ app, campaignId, onChanged, onGone }: { app: Buil
   const [saveError, setSaveError] = useState<string | null>(null);
   const [modules, setModules] = useState<Map<string, ModuleInfo>>(new Map());
   useDocumentTitle(campaign?.name ?? "Campaign");
+  const catalog = useMemo(() => partyCatalog(app.shopGearData, app.homebrew.items), [app.shopGearData, app.homebrew.items]);
 
   const load = useCallback(async () => {
     const r = await client.getCampaign(campaignId);
@@ -116,7 +140,7 @@ export function CampaignView({ app, campaignId, onChanged, onGone }: { app: Buil
     const r = await saveCampaign(client, campaign, (latest) => ({
       name: d.name.trim() || latest.name,
       description: d.description.trim() || null,
-      state: { ...latest.state, quests: d.quests, log: d.log, factions: d.factions, notes: d.notes.trim() || undefined, characterRule: d.characterRule, pregens: d.pregens },
+      state: { ...latest.state, quests: d.quests, log: d.log, factions: d.factions, notes: d.notes.trim() || undefined, characterRule: d.characterRule, pregens: d.pregens, merchants: d.merchants, lore: d.lore },
     }));
     setSaving(false);
     if (!r.ok) return setSaveError(r.error === "campaign_too_large" ? "The campaign is too large to save: shorten the log or notes." : "Couldn't save the campaign.");
@@ -159,7 +183,8 @@ export function CampaignView({ app, campaignId, onChanged, onGone }: { app: Buil
 
   const leave = async () => {
     if (!user) return;
-    if (!(await confirmDialog({ title: `Leave ${campaign.name}?`, message: "You can join again with an invite code from the GM.", confirmLabel: "Leave", danger: true }))) return;
+    const message = gm ? "You stop GMing it. The owner can invite you again." : "You can join again with an invite code from the GM.";
+    if (!(await confirmDialog({ title: `Leave ${campaign.name}?`, message, confirmLabel: "Leave", danger: true }))) return;
     const r = await client.removeCampaignMember(campaign.id, user.id, readCsrfCookie());
     if (!r.ok) return failed("Couldn't leave the campaign", r);
     await onChanged();
@@ -173,11 +198,22 @@ export function CampaignView({ app, campaignId, onChanged, onGone }: { app: Buil
     onGone();
   };
 
+  const owner = campaign.isOwner ?? gm;
+  const lore = gm ? draft.lore : campaign.state.lore ?? [];
+  const missingNames = gm
+    ? missingLore([draft.description, draft.notes, ...draft.quests.map((q) => q.notes), ...draft.log.map((e) => e.text), ...draft.factions.map((f) => f.notes), ...draft.lore.map((l) => l.text), ...draft.merchants.map((m) => m.notes)], draft.lore)
+    : [];
+  const setParty = (party: CampaignState["party"]) => setCampaign((c) => (c ? { ...c, state: { ...c.state, party } } : c));
+
   return (
-    <>
+    <LoreProvider lore={lore} gm={gm}>
       <PageHeader
         title={gm ? <input className="module-title-input" value={draft.name} maxLength={120} aria-label="Campaign name" onChange={(e) => set({ name: e.target.value })} /> : campaign.name}
-        subtitle={gm ? `You run this campaign · ${campaign.seats.length === 1 ? "1 player" : `${campaign.seats.length} players`}` : `Run by ${campaign.gm.name ?? "your GM"}`}
+        subtitle={
+          gm
+            ? `${owner ? "You run this campaign" : `You co-GM this campaign with ${campaign.gm.name ?? "its owner"}`} · ${campaign.seats.length === 1 ? "1 player" : `${campaign.seats.length} players`}`
+            : `Run by ${(campaign.gms ?? [campaign.gm]).map((g) => g.name ?? "your GM").join(" and ")}`
+        }
         actions={
           <>
             <Menu
@@ -189,7 +225,7 @@ export function CampaignView({ app, campaignId, onChanged, onGone }: { app: Buil
                 gm && { label: "Markdown with GM notes", hint: "Only for you", onSelect: () => downloadText(`${fileSlug(campaign.name, "campaign")}-gm.md`, campaignToMarkdown(campaign, { gmNotes: true }), "text/markdown;charset=utf-8") },
               ]}
             />
-            {gm ? <button type="button" className="ghost danger" onClick={() => void remove()}>Delete…</button> : <button type="button" className="ghost" onClick={() => void leave()}>Leave</button>}
+            {owner ? <button type="button" className="ghost danger" onClick={() => void remove()}>Delete…</button> : <button type="button" className="ghost" onClick={() => void leave()}>Leave</button>}
           </>
         }
       />
@@ -198,7 +234,7 @@ export function CampaignView({ app, campaignId, onChanged, onGone }: { app: Buil
         {gm ? (
           <textarea value={draft.description} maxLength={CAMPAIGN_LIMITS.text} aria-label="About the campaign" placeholder="When you play, where, what to expect, house rules." onChange={(e) => set({ description: e.target.value })} />
         ) : campaign.description ? (
-          <p className="pre-wrap">{campaign.description}</p>
+          <LoreText text={campaign.description} />
         ) : (
           <p className="muted">Nothing here yet.</p>
         )}
@@ -207,6 +243,7 @@ export function CampaignView({ app, campaignId, onChanged, onGone }: { app: Buil
       <Section title="Players" description={gm ? "Players join with the invite code (or link) and pick their character. Add the ones who won't sign in yourself: you keep their characters, and Owlbear still knows who they are." : undefined}>
         {gm ? (
           <>
+            <CampaignGms client={client} campaign={campaign} onChange={adopt} />
             <GmSeats client={client} campaign={campaign} onChange={adopt} />
             <PregensEditor rule={draft.characterRule} pregens={draft.pregens} onChange={(characterRule, pregens) => set({ characterRule, pregens })} />
           </>
@@ -223,6 +260,10 @@ export function CampaignView({ app, campaignId, onChanged, onGone }: { app: Buil
             </ul>
           </>
         )}
+      </Section>
+
+      <Section title="The party" description="The crew's shared stash, credits and ship. Anyone in the campaign can change them; recent changes say who did what. In Owlbear, the GM's Loot tab moves things between the stash and loot piles.">
+        <CampaignPartySection app={app} campaign={campaign} onParty={setParty} />
       </Section>
 
       <Section title="Seen at the table" description={gm ? "What you've shown players in Owlbear (handouts, clues, portraits). Players see what was shown to them." : "What the GM has shown you, to read again."}>
@@ -257,14 +298,32 @@ export function CampaignView({ app, campaignId, onChanged, onGone }: { app: Buil
         {gm ? <FactionsEditor factions={draft.factions} onChange={(factions) => set({ factions })} /> : <FactionsView factions={campaign.state.factions} />}
       </Section>
 
+      <Section title="Lore" description={gm ? "People, places, things and rumours. Ticked Shown: players see it. Link one from any text with [[Name]]." : undefined}>
+        {gm ? <LoreEditor lore={draft.lore} missing={missingNames} onChange={(lore) => set({ lore })} /> : <LoreView lore={lore} />}
+      </Section>
+
+      {gm || (campaign.state.merchants ?? []).length ? (
+        <Section title="Merchants" description={gm ? "Shops to open in Owlbear's Loot tab when the crew walks in: prices, what's for sale. Ticked Shown: players see the name, notes and prices." : undefined}>
+          {gm ? <MerchantsEditor merchants={draft.merchants} catalog={catalog} onChange={(merchants) => set({ merchants })} /> : <MerchantsView merchants={campaign.state.merchants ?? []} />}
+        </Section>
+      ) : null}
+
+      <Section title="Downtime" description={gm ? "Between sessions: open it, players write what their characters do, you answer each. Players see only their own." : "What your character does between sessions."}>
+        <CampaignDowntimeSection client={client} campaign={campaign} onChange={adopt} />
+      </Section>
+
+      <Section title="Journal" description="Your own notes on the campaign. Only you see an entry unless you share it with the table.">
+        <CampaignJournalSection client={client} campaign={campaign} />
+      </Section>
+
       {gm ? (
-        <Section title="GM notes" description="Only you see these.">
+        <Section title="GM notes" description={owner ? "Only you and your co-GMs see these." : "Only the GMs see these."}>
           <textarea value={draft.notes} maxLength={CAMPAIGN_LIMITS.notes} rows={8} aria-label="GM notes" onChange={(e) => set({ notes: e.target.value })} />
         </Section>
       ) : null}
 
       {gm ? <SaveBar count={changeCount} saving={saving} error={saveError} onSave={() => void save()} onDiscard={() => setDraft(draftOf(campaign))} leaveMessage="Discard your unsaved changes to this campaign?" /> : null}
-    </>
+    </LoreProvider>
   );
 }
 
@@ -400,7 +459,7 @@ function QuestsView({ quests }: { quests: CampaignQuest[] }) {
       {quests.map((q) => (
         <li key={q.id}>
           <span className="tag-chip">{CAMPAIGN_QUEST_STATUS_LABEL[q.status]}</span> <strong>{q.title}</strong>
-          {q.notes ? <p className="pre-wrap muted">{q.notes}</p> : null}
+          {q.notes ? <LoreText text={q.notes} className="pre-wrap muted" /> : null}
         </li>
       ))}
     </ul>
@@ -440,7 +499,7 @@ function LogView({ log }: { log: CampaignLogEntry[] }) {
       {log.map((e) => (
         <li key={e.id}>
           <small className="muted">{e.date}</small> {e.kind === "milestone" ? <span className="tag-chip">Milestone</span> : null} <strong>{e.title}</strong>
-          {e.text ? <p className="pre-wrap">{e.text}</p> : null}
+          {e.text ? <LoreText text={e.text} /> : null}
         </li>
       ))}
     </ul>
@@ -480,7 +539,7 @@ function FactionsView({ factions }: { factions: CampaignFaction[] }) {
       {factions.map((f) => (
         <li key={f.id}>
           <strong>{f.name}</strong> <span className="campaign-standing" data-standing={f.standing}>{CAMPAIGN_STANDING_LABEL[f.standing]}</span>
-          {f.notes ? <p className="pre-wrap muted">{f.notes}</p> : null}
+          {f.notes ? <LoreText text={f.notes} className="pre-wrap muted" /> : null}
         </li>
       ))}
     </ul>
