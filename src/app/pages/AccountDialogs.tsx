@@ -194,7 +194,7 @@ function DeleteDialog({ app, onClose }: { app: BuilderApp; onClose: () => void }
     <AccountForm title="Delete your account?" dirty={!!confirm} busy={busy} error={error} submitLabel="Delete my account" danger onSubmit={() => void submit()} onClose={onClose}>
       <p>
         This deletes your account and everything you made with it: characters saved to it, NPCs, homebrew, lists, modules and their files, and
-        campaigns you run. You leave campaigns others run. It can&apos;t be undone.
+        campaigns you run (one with a co-GM goes to your longest-standing co-GM instead). You leave campaigns others run. It can&apos;t be undone.
       </p>
       <p className="muted">Copies other people made of things you shared are theirs and stay. Export anything you want to keep first.</p>
       <div className="inline wrap">

@@ -1,5 +1,7 @@
 // Downtime: between sessions the GM opens it (with a note: "Two weeks pass on Kepler Station"),
-// players write what their characters do, and the GM answers each. Players see their own.
+// players write what their characters do, and the GM answers each. Two modes: players see only their
+// own ("private"), or everyone's actions with answers kept to their player ("table"). Either way the GM
+// can show an answer to everyone.
 import { useState } from "react";
 import { CAMPAIGN_LIMITS, type Campaign, type CampaignDowntimeAction, type PlatformClient } from "@whisperspace/sdk/platform-client";
 import { readCsrfCookie } from "../platform/characterApi";
@@ -41,6 +43,13 @@ export function CampaignDowntimeSection({ client, campaign, onChange }: { client
             <input type="checkbox" checked={downtime.open} disabled={busy} onChange={(e) => void act(() => client.setCampaignDowntime(campaign.id, { open: e.target.checked }, csrf()))} />
             Open: players can add what they do
           </label>
+          <label className="inline">
+            Players see
+            <select value={downtime.visibility ?? "private"} disabled={busy} onChange={(e) => void act(() => client.setCampaignDowntime(campaign.id, { visibility: e.target.value as "private" | "table" }, csrf()))}>
+              <option value="private">only their own</option>
+              <option value="table">everyone's actions (answers stay private)</option>
+            </select>
+          </label>
           {answered ? (
             <button
               type="button"
@@ -75,7 +84,8 @@ export function CampaignDowntimeSection({ client, campaign, onChange }: { client
     );
   }
 
-  const mine = downtime.actions;
+  const mine = downtime.actions.filter((a) => a.seatId === campaign.mySeatId);
+  const others = downtime.actions.filter((a) => a.seatId !== campaign.mySeatId);
   return (
     <div className="stack">
       {downtime.note ? <LoreText text={downtime.note} /> : null}
@@ -87,7 +97,8 @@ export function CampaignDowntimeSection({ client, campaign, onChange }: { client
               {a.result ? (
                 <p className="pre-wrap">
                   <strong>GM: </strong>
-                  {a.result}
+                  <LoreText text={a.result} as="span" className="" />
+                  {a.resultShown ? <small className="muted"> (shown to everyone)</small> : null}
                 </p>
               ) : <p className="muted">Done.</p>}
             </>
@@ -100,6 +111,23 @@ export function CampaignDowntimeSection({ client, campaign, onChange }: { client
         <AddAction busy={busy || mine.length >= CAMPAIGN_LIMITS.downtimePerSeat} placeholder="What your character does: train, work a job, chase a lead, rest up" onAdd={(text) => act(() => client.addCampaignDowntimeAction(campaign.id, { text }, csrf()))} />
       ) : !mine.length ? (
         <p className="muted">Downtime isn't open. When the GM opens it, write here what your character does between sessions.</p>
+      ) : null}
+      {others.length ? (
+        <div className="stack">
+          <strong>The rest of the table</strong>
+          {others.map((a) => (
+            <div key={a.id} className="card-inset">
+              <small className="muted">{seatName(a.seatId)}</small>
+              <LoreText text={a.text} />
+              {a.resultShown && a.result ? (
+                <p className="pre-wrap">
+                  <strong>GM: </strong>
+                  <LoreText text={a.result} as="span" className="" />
+                </p>
+              ) : null}
+            </div>
+          ))}
+        </div>
       ) : null}
     </div>
   );
@@ -152,7 +180,7 @@ function PlayerAction({ action, busy, open, onSave, onRemove }: { action: Campai
   );
 }
 
-function GmAction({ action, busy, label, onSave, onRemove }: { action: CampaignDowntimeAction; busy: boolean; label?: string; onSave: (change: Partial<Pick<CampaignDowntimeAction, "text" | "result" | "done">>) => Promise<boolean>; onRemove: () => Promise<boolean> }) {
+function GmAction({ action, busy, label, onSave, onRemove }: { action: CampaignDowntimeAction; busy: boolean; label?: string; onSave: (change: Partial<Pick<CampaignDowntimeAction, "text" | "result" | "done" | "resultShown">>) => Promise<boolean>; onRemove: () => Promise<boolean> }) {
   const [result, setResult] = useState(action.result ?? "");
   return (
     <div className="campaign-downtime-action stack">
@@ -162,6 +190,11 @@ function GmAction({ action, busy, label, onSave, onRemove }: { action: CampaignD
       <div className="inline wrap">
         <button type="button" className="small" disabled={busy} onClick={() => void onSave({ result: result.trim(), done: true })}>{action.done ? "Save answer" : "Answer"}</button>
         {action.done ? <button type="button" className="ghost small" disabled={busy} onClick={() => void onSave({ done: false })}>Reopen</button> : <small className="muted">Unanswered</small>}
+        {action.done && action.result ? (
+          <button type="button" className="ghost small" disabled={busy} title={action.resultShown ? "Only this player sees the answer again" : "Every player sees this action and your answer"} onClick={() => void onSave({ resultShown: !action.resultShown })}>
+            {action.resultShown ? "Shown to everyone: hide" : "Show to everyone"}
+          </button>
+        ) : null}
         <button type="button" className="ghost small danger" disabled={busy} onClick={() => void onRemove()}>Remove</button>
       </div>
     </div>
