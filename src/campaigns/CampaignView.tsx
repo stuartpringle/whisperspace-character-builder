@@ -43,6 +43,7 @@ import { LoreProvider, LoreText, missingLore } from "./LoreText";
 import { CampaignPartySection } from "./CampaignParty";
 import { CampaignDowntimeSection } from "./CampaignDowntime";
 import { CampaignJournalSection } from "./CampaignJournal";
+import { CampaignRecapsSection } from "./CampaignRecaps";
 import { MerchantsEditor, MerchantsView } from "./CampaignMerchants";
 import { LoreEditor, LoreView } from "./CampaignLore";
 import { CampaignGms } from "./CampaignGms";
@@ -293,6 +294,8 @@ export function CampaignView({ app, campaignId, onChanged, onGone }: { app: Buil
       <Section title="Session log" description={gm ? "What happened each session, and milestones. Ticked Shown: players see it." : undefined}>
         {gm ? <LogEditor log={draft.log} onChange={(log) => set({ log })} /> : <LogView log={campaign.state.log} />}
       </Section>
+
+      <CampaignRecapsSection client={client} campaign={campaign} navigate={navigate} />
 
       <Section title="Factions" description={gm ? "Where the party stands with each faction. Ticked Shown: players see it." : undefined}>
         {gm ? <FactionsEditor factions={draft.factions} onChange={(factions) => set({ factions })} /> : <FactionsView factions={campaign.state.factions} />}
