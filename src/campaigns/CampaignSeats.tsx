@@ -1,6 +1,6 @@
 // The table in a campaign: seats (players who joined with the invite code, and ones the GM added
-// who never sign in), the characters in them (players' own, or the GM's pregens), their Owlbear
-// links, the invite code, and what was shown to the players at the table.
+// who never sign in), the characters in them (players' own, or the GM's pregens), their VTT
+// links (Owlbear's player; Foundry's user, once linked there), the invite code, and what was shown to the players at the table.
 import { useEffect, useState } from "react";
 import {
   CAMPAIGN_CHARACTER_RULE_LABEL,
@@ -9,6 +9,7 @@ import {
   type CampaignCharacterRule,
   type CampaignSeat,
   type CampaignShown,
+  type CampaignVtt,
   type PlatformClient,
 } from "@whisperspace/sdk/platform-client";
 import type { BuilderApp } from "../app/useBuilderApp";
@@ -35,6 +36,12 @@ const failText = (error: string, fallback: string): string =>
   })[error] ?? fallback;
 
 /** The character's sheet, for whoever may open it: its owner (`mine`), or anyone when it's shared. */
+/** A seat's VTT links, each with its own Unlink. */
+const VTT_LINKS: Array<{ vtt: CampaignVtt; label: string }> = [
+  { vtt: "obr", label: "Owlbear" },
+  { vtt: "foundry", label: "Foundry" },
+];
+
 const characterLink = (c: NonNullable<CampaignSeat["character"]>, mine: boolean) =>
   mine || c.shared ? <a href={`/character/${encodeURIComponent(c.id)}`}>{c.name}</a> : <>{c.name}</>;
 
@@ -64,6 +71,7 @@ export function GmSeats({ client, campaign, onChange }: { client: PlatformClient
               <small className="muted">
                 {seat.userId ? `signed in as ${seat.accountName ?? "a player"}` : "doesn't sign in: you keep their character"}
                 {seat.obr ? ` · Owlbear: ${seat.obr.name || "linked"}` : " · not linked in Owlbear yet"}
+                {seat.foundry ? ` · Foundry: ${seat.foundry.name || "linked"}` : ""}
               </small>
             </div>
             <label className="inline">
@@ -92,11 +100,13 @@ export function GmSeats({ client, campaign, onChange }: { client: PlatformClient
               >
                 Rename
               </button>
-              {seat.obr ? (
-                <button type="button" className="ghost small" disabled={busy} onClick={() => void act(() => client.updateCampaignSeat(campaign.id, seat.id, { obr: null }, readCsrfCookie()), "Couldn't unlink them.")}>
-                  Unlink Owlbear
-                </button>
-              ) : null}
+              {VTT_LINKS.map(({ vtt, label }) =>
+                seat[vtt] ? (
+                  <button key={vtt} type="button" className="ghost small" disabled={busy} onClick={() => void act(() => client.updateCampaignSeat(campaign.id, seat.id, { [vtt]: null }, readCsrfCookie()), "Couldn't unlink them.")}>
+                    Unlink {label}
+                  </button>
+                ) : null,
+              )}
               <button
                 type="button"
                 className="ghost small danger"
