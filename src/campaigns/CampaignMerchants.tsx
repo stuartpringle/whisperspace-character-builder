@@ -150,13 +150,14 @@ function ShopEditor({ shop, catalog, onChange }: { shop: ShopSettings; catalog: 
   );
 }
 
-export function MerchantsView({ merchants }: { merchants: CampaignMerchant[] }) {
+/** Merchants to read. `markHidden`: a GM is reading, so say which ones players can't see. */
+export function MerchantsView({ merchants, markHidden = false }: { merchants: CampaignMerchant[]; markHidden?: boolean }) {
   if (!merchants.length) return <p className="muted">No merchants yet.</p>;
   return (
     <ul className="campaign-list">
       {merchants.map((m) => (
         <li key={m.id}>
-          <strong>{m.name}</strong> {shopSummary(m.shop) ? <small className="muted">{shopSummary(m.shop)}</small> : null}
+          <strong>{m.name}</strong> {shopSummary(m.shop) ? <small className="muted">{shopSummary(m.shop)}</small> : null}{markHidden && !m.shown ? <span className="tag-chip"> GM only</span> : null}
           {m.notes ? <LoreText text={m.notes} className="pre-wrap muted" /> : null}
           {m.shop.stock?.length ? <p className="muted">Sells: {m.shop.stock.join(", ")}</p> : null}
         </li>

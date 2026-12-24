@@ -60,7 +60,10 @@ export function useModuleMembers(client: PlatformClient, listId: string | null, 
   );
   const [loading, setLoading] = useState(true);
   const load = useCallback(async () => {
-    if (!listId) return;
+    if (!listId) {
+      setMembers([]);
+      return setLoading(false);
+    }
     setLoading(true);
     const got = await fetchListMembers(client, listId);
     setMembers(got ? [...got.npcs.map(fromNpc), ...got.homebrew.map(fromHomebrew)] : []);

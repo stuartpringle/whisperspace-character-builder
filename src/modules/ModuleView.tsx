@@ -1,14 +1,18 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { moduleFlow, moduleHasTool, type CommunityNpcList, type ModuleChanges, type ModuleVersion } from "@whisperspace/sdk/platform-client";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { isModuleList, isPlaceList, moduleFlow, moduleHasTool, sectionMembers, type CommunityNpcList, type ModuleChanges, type ModuleVersion } from "@whisperspace/sdk/platform-client";
 import type { BuilderApp } from "../app/useBuilderApp";
 import { PageHeader } from "../ui/PageHeader";
-import { MODULES_PATH } from "../app/paths";
+import { MODULES_PATH, PLACES_PATH } from "../app/paths";
+import { Redirect } from "../ui/Redirect";
+import { MerchantsView } from "../campaigns/CampaignMerchants";
+import { PlacePath, PlacesInside, PlayerMaps, usePlaceSurroundings, useShowGm } from "../places/PlaceParts";
+import { modulePath } from "./ModuleCard";
 import { Section } from "../ui/Section";
 import { Modal } from "../ui/Modal";
 import { readCsrfCookie } from "../platform/characterApi";
 import { memberKey, moduleFacts, useModuleMembers } from "./moduleMembers";
 import { useOfficialEntries } from "../catalog/officialEntries";
-import { LoreProvider } from "../lore/LoreText";
+import { LoreProvider, LoreText } from "../lore/LoreText";
 import { LoreView } from "../lore/LoreEditor";
 import { SectionLeadsView, StoryView, WaysIn } from "./ModuleStory";
 import { SectionBlocksView } from "./SectionBlocks";
@@ -23,14 +27,14 @@ import { Unavailable } from "../ui/Unavailable";
 import { alertDialog } from "../ui/dialogs";
 import { useFlash } from "../ui/useFlash";
 
-/** Someone else's module: what's in it, following it, and which version you're on. */
+/** Someone else's module or place: what's in it, following it, and which version you're on. A place's GM content waits to be asked for. */
 export function ModuleView({ app, listId, onChanged, preview = false }: { app: BuilderApp; listId: string; onChanged: () => Promise<void> | void; preview?: boolean }) {
   const { platformClient: client, user, homebrew, setAuthDialogOpen, navigate } = app;
   const [list, setList] = useState<CommunityNpcList | null>(null);
   const [missing, setMissing] = useState<number | null>(null); // the failed load's status
   const [versions, setVersions] = useState<ModuleVersion[]>([]);
   const officialEntries = useOfficialEntries(app);
-  const { members, reload: reloadMembers } = useModuleMembers(client, listId, list?.official, officialEntries);
+  const { members, reload: reloadMembers } = useModuleMembers(client, list && !list.gmHidden ? listId : null, list?.official, officialEntries);
   const [changes, setChanges] = useState<ModuleChanges | null>(null);
   const [busy, setBusy] = useState(false);
   const [running, setRunning] = useState(false);
@@ -48,22 +52,39 @@ export function ModuleView({ app, listId, onChanged, preview = false }: { app: B
     };
   }, [client, user]);
 
+  const [showGm, setShowGm] = useShowGm();
+  // Your own, previewed: as players see it, until asked.
+  const [previewGm, setPreviewGm] = useState(false);
+  const gm = preview ? previewGm : showGm;
+  // Only the latest load counts: a late answer with the GM content mustn't replace one without it.
+  const latest = useRef(0);
   const load = useCallback(async () => {
-    const [got, vs] = await Promise.all([client.getCommunityList(listId), client.getModuleVersions(listId)]);
+    const turn = ++latest.current;
+    const [got, vs] = await Promise.all([client.getCommunityList(listId, { gm }), client.getModuleVersions(listId)]);
+    if (turn !== latest.current) return;
     if (!got.ok) return setMissing(got.status);
     setMissing(null);
     setList(got.data.list);
     if (vs.ok) setVersions(vs.data.items);
-  }, [client, listId]);
+  }, [client, listId, gm]);
   useEffect(() => void load(), [load]);
 
   const byKey = useMemo(() => new Map(members.map((m) => [memberKey(m), m])), [members]);
   const flow = useMemo(() => moduleFlow({ sections: list?.module?.sections ?? [] }), [list?.module?.sections]);
   const paths = !!list?.module && moduleHasTool(list.module, "paths");
   const openFile = useOpenModuleFile(client, listId);
-  if (missing !== null) return <Unavailable status={missing} gone="This module doesn't exist or isn't shared." failed="Couldn't load the module." back={{ href: MODULES_PATH, label: "Modules" }} navigate={navigate} onRetry={() => void load()} />;
+  const isPlace = list ? isPlaceList(list) : window.location.pathname.startsWith(PLACES_PATH);
+  const noun = isPlace ? "place" : "module";
+  const base = isPlace ? PLACES_PATH : MODULES_PATH;
+  const around = usePlaceSurroundings(client, listId, isPlace);
+  if (missing !== null) return <Unavailable status={missing} gone={`This ${noun} doesn't exist or isn't shared.`} failed={`Couldn't load the ${noun}.`} back={{ href: base, label: isPlace ? "Places" : "Modules" }} navigate={navigate} onRetry={() => void load()} />;
   if (!list) return <p className="muted page-loading">Loading…</p>;
+  // Places and modules have pages of their own (an old link, a report's).
+  if (!window.location.pathname.startsWith(base) && (isPlace || isModuleList(list))) return <Redirect to={modulePath(list)} navigate={navigate} />;
   const module = list.module;
+  const place = module?.place;
+  /** A place's GM content is on the page (a module's always is). */
+  const gmShown = !list.gmHidden;
   const reportTarget = { client, type: "list" as const, id: listId, name: list.name };
   const behind = list.following && list.version && list.latestVersion && list.version.id !== list.latestVersion.id;
 
@@ -73,7 +94,8 @@ export function ModuleView({ app, listId, onChanged, preview = false }: { app: B
     const result = await client.followList(listId, readCsrfCookie(), versionId);
     setBusy(false);
     if (!result.ok) return void alertDialog({ title: "Couldn't follow it", message: result.message ?? "Something went wrong. Try again in a moment." });
-    setList(result.data.list);
+    if (isPlace) await load();
+    else setList(result.data.list);
     setChanges(null);
     await reloadMembers();
     await onChanged();
@@ -81,7 +103,8 @@ export function ModuleView({ app, listId, onChanged, preview = false }: { app: B
   const unfollow = async () => {
     const result = await client.unfollowList(listId, readCsrfCookie());
     if (!result.ok) return void alertDialog({ title: "Couldn't unfollow it", message: result.message ?? "Something went wrong. Try again in a moment." });
-    setList(result.data.list);
+    if (isPlace) await load();
+    else setList(result.data.list);
     await onChanged();
   };
   const showChanges = async () => {
@@ -92,15 +115,23 @@ export function ModuleView({ app, listId, onChanged, preview = false }: { app: B
   };
 
   const lore = module?.lore ?? [];
+  const inSections = new Set((module?.sections ?? []).flatMap((sec) => sectionMembers(sec).map(memberKey)));
+  const unplaced = members.filter((m) => !inSections.has(memberKey(m)));
   return (
-    <LoreProvider lore={lore} author={false} note={(l) => (l.shown ? "Players know this from the start." : null)}>
+    <LoreProvider lore={lore} author={false} note={(l) => (l.shown ? (gmShown ? (isPlace ? "Players may read this." : "Players know this from the start.") : null) : null)}>
+      {around ? <PlacePath path={around.path} navigate={navigate} /> : null}
       <PageHeader
         title={list.name}
         subtitle={[list.author ? `By ${list.author}` : null, module ? moduleFacts(module) : null, list.version ? `Version ${list.version.label}` : null, `${list.followers} following`].filter(Boolean).join(" · ")}
         actions={
           <>
             {copied ? <span className="muted" role="status">Link copied</span> : null}
-            {module ? <a className="button ghost" href={`${MODULES_PATH}/${encodeURIComponent(listId)}/print`} target="_blank" rel="noopener">Export (PDF, Markdown)</a> : null}
+            {place ? (
+              <button type="button" className="ghost" aria-pressed={gmShown} title={gmShown ? undefined : "What's really going on, NPCs, sections: spoilers if you're playing here"} onClick={() => (preview ? setPreviewGm : setShowGm)(!gmShown)}>
+                {gmShown ? "Hide GM content" : "Show GM content"}
+              </button>
+            ) : null}
+            {module && gmShown ? <a className="button ghost" href={`${base}/${encodeURIComponent(listId)}/print`} target="_blank" rel="noopener">Export (PDF, Markdown)</a> : null}
             {preview ? null : list.following ? (
               <button type="button" className="ghost" onClick={() => void unfollow()}>Unfollow</button>
             ) : list.visibility === "public" ? (
@@ -112,8 +143,8 @@ export function ModuleView({ app, listId, onChanged, preview = false }: { app: B
               buttonClassName="ghost icon-button"
               align="end"
               items={[
-                { label: "Copy link", hint: list.visibility === "public" ? undefined : "Private: only you can open it", onSelect: () => void copyLink(`${window.location.origin}${MODULES_PATH}/${encodeURIComponent(listId)}`, "Link to this module").then((ok) => ok && flashCopied()) },
-                module && { label: "Run in a campaign…", hint: "Track the sections played and clues found", onSelect: () => (user ? setRunning(true) : setAuthDialogOpen(true)) },
+                { label: "Copy link", hint: list.visibility === "public" ? undefined : "Private: only you can open it", onSelect: () => void copyLink(`${window.location.origin}${base}/${encodeURIComponent(listId)}`, `Link to this ${noun}`).then((ok) => ok && flashCopied()) },
+                module && !isPlace && { label: "Run in a campaign…", hint: "Track the sections played and clues found", onSelect: () => (user ? setRunning(true) : setAuthDialogOpen(true)) },
                 ...(preview ? [] : moderationItems(list.hidden ? null : reportTarget, user, () => void load(), () => setAuthDialogOpen(true))),
               ]}
             />
@@ -122,8 +153,8 @@ export function ModuleView({ app, listId, onChanged, preview = false }: { app: B
       />
       {preview ? (
         <p className="notice">
-          This is how followers see your module.{" "}
-          <AppLink href={`${MODULES_PATH}/${encodeURIComponent(listId)}`} navigate={navigate}>Back to editing</AppLink>
+          This is how others see your {noun}.{" "}
+          <AppLink href={`${base}/${encodeURIComponent(listId)}`} navigate={navigate}>Back to editing</AppLink>
         </p>
       ) : null}
       {behind ? (
@@ -135,7 +166,8 @@ export function ModuleView({ app, listId, onChanged, preview = false }: { app: B
       {module?.cover ? <img className="module-cover" src={module.cover} alt="" /> : null}
       {list.hidden ? <p className="npc-error" role="note">{hiddenNote(list.owned)}</p> : null}
       {module?.blurb ? <p className="module-blurb">{module.blurb}</p> : list.description ? <p className="module-blurb">{list.description}</p> : null}
-      {!preview && !list.following && list.visibility === "public" ? <p className="muted">Open anything below to look it over. Follow it to use its NPCs, encounters, handouts and loot in the builder and in Owlbear. You stay on the version you follow until you choose to update.</p> : null}
+      {place?.about ? <LoreText text={place.about} className="module-notes" /> : null}
+      {!isPlace && !preview && !list.following && list.visibility === "public" ? <p className="muted">Open anything below to look it over. Follow it to use its NPCs, encounters, handouts and loot in the builder and in Owlbear. You stay on the version you follow until you choose to update.</p> : null}
 
       {module ? (
         <StoryView
@@ -147,7 +179,13 @@ export function ModuleView({ app, listId, onChanged, preview = false }: { app: B
         />
       ) : null}
 
-      {module?.files?.length ? (
+      {place && !gmShown ? <PlayerMaps client={client} listId={listId} files={module?.files ?? []} /> : null}
+      {around ? <PlacesInside inside={around.inside} navigate={navigate} /> : null}
+      {place?.merchants?.length ? (
+        <Section title="For sale here"><MerchantsView merchants={place.merchants} markHidden={gmShown} /></Section>
+      ) : null}
+
+      {module?.files?.length && gmShown ? (
         <Section title="Files">
           <ModuleFilesView client={client} listId={listId} files={module.files} sections={module.sections} mapKey={moduleHasTool(module, "mapkey")} />
         </Section>
@@ -172,9 +210,19 @@ export function ModuleView({ app, listId, onChanged, preview = false }: { app: B
         </Section>
       ))}
 
+      {place && gmShown && unplaced.length ? (
+        <Section title="Who and what's here">
+          <ul className="module-items">
+            {unplaced.map((m) => (
+              <li key={memberKey(m)} className="module-item"><span className="tag-chip">{m.kindLabel}</span> {m.href ? <a href={`${m.href}?list=${encodeURIComponent(listId)}`}>{m.name}</a> : m.name}</li>
+            ))}
+          </ul>
+        </Section>
+      ) : null}
+
       {lore.length ? (
         <Section title="Lore">
-          <LoreView lore={lore} mark={(l) => (l.shown ? "Players know it" : null)} />
+          <LoreView lore={lore} mark={gmShown ? (l) => (l.shown ? (isPlace ? "Players may read it" : "Players know it") : null) : undefined} />
         </Section>
       ) : null}
 

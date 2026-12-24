@@ -23,6 +23,7 @@ import {
   type NpcList,
   type PlatformClient,
   findLore, missingLore,
+  isModuleList,
 } from "@whisperspace/sdk/platform-client";
 import type { BuilderApp } from "../app/useBuilderApp";
 import { CAMPAIGNS_PATH, MODULES_PATH } from "../app/paths";
@@ -360,7 +361,7 @@ function ModulesProgress(props: { app: BuilderApp; campaign: Campaign; modules: 
   useEffect(() => {
     void app.platformClient.listNpcLists().then((r) => {
       if (!r.ok) return;
-      const all = [...r.data.items.filter((l) => l.module), ...(r.data.following ?? []).filter((l) => l.module)];
+      const all = [...r.data.items.filter(isModuleList), ...(r.data.following ?? []).filter(isModuleList)];
       setChoices(all.map((l) => ({ id: l.id, name: l.name })));
     });
   }, [app.platformClient]);

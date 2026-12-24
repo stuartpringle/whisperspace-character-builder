@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { ModerationAction, ModerationEntry, ModerationReview, ModerationTarget, ReportEmail, ReportType, SuspendedUser } from "@whisperspace/sdk/platform-client";
 import { PageShell } from "../app/chrome/PageShell";
 import type { BuilderApp } from "../app/useBuilderApp";
-import { BESTIARY_PATH, MODERATION_PATH, MODULES_PATH } from "../app/paths";
+import { BESTIARY_PATH, MODERATION_PATH, MODULES_PATH, PLACES_PATH } from "../app/paths";
 import { csrfToken, describeNpcError } from "../bestiary/client";
 import { homebrewEntryPath } from "../catalog/catalogLinks";
 import { alertDialog, confirmDialog } from "../ui/dialogs";
@@ -29,11 +29,11 @@ const RESOLUTION_LABEL: Record<string, string> = { hidden: "Hidden", restored: "
 function entryLink(type: ReportType, id: string, target: ModerationTarget | null): string | null {
   if (!target) return null;
   if (type === "npc") return `${BESTIARY_PATH}/${encodeURIComponent(id)}`;
-  if (type === "list") return target.isModule ? `${MODULES_PATH}/${encodeURIComponent(id)}` : `${BESTIARY_PATH}?list=${encodeURIComponent(id)}`;
+  if (type === "list") return target.isModule || target.isPlace ? `${target.isPlace ? PLACES_PATH : MODULES_PATH}/${encodeURIComponent(id)}` : `${BESTIARY_PATH}?list=${encodeURIComponent(id)}`;
   return homebrewEntryPath(target.kind, id);
 }
 
-const typeLabel = (type: ReportType, target: ModerationTarget | null) => (type === "list" && target?.isModule ? "Module" : TYPE_LABEL[type]);
+const typeLabel = (type: ReportType, target: ModerationTarget | null) => (type === "list" && target?.isPlace ? "Place" : type === "list" && target?.isModule ? "Module" : TYPE_LABEL[type]);
 
 /** An entry's type chip and name, linked to its page when it has one (opens in the builder). */
 function EntryName({ type, id, target, navigate }: { type: ReportType; id: string; target: ModerationTarget | null; navigate: (path: string) => unknown }) {
@@ -52,7 +52,7 @@ function EntryName({ type, id, target, navigate }: { type: ReportType; id: strin
 function describeTarget(entry: ModerationEntry): string {
   const t = entry.target;
   if (!t) return "Deleted by its owner";
-  const what = entry.type === "homebrew" ? t.kind ?? "homebrew" : entry.type === "npc" ? `tier ${t.tier} ${t.npcType ?? "NPC"}` : t.isModule ? "module" : "NPC list";
+  const what = entry.type === "homebrew" ? t.kind ?? "homebrew" : entry.type === "npc" ? `tier ${t.tier} ${t.npcType ?? "NPC"}` : t.isPlace ? "place" : t.isModule ? "module" : "NPC list";
   const state = t.hidden ? "hidden" : t.visibility === "public" ? "shared" : t.visibility;
   return [what, t.author ? `by ${t.author}` : null, state].filter(Boolean).join(" · ");
 }

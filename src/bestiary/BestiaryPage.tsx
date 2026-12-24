@@ -973,7 +973,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
               client={client}
               user={user}
               onOpen={(id) => selectList(id)}
-              onOpenModule={(id) => void leaveTo(`${MODULES_PATH}/${encodeURIComponent(id)}`)}
+              onOpenModule={(path) => void leaveTo(path)}
               onFollowChanged={() => void refreshLists()}
               onRequestLogin={onRequestLogin}
             />

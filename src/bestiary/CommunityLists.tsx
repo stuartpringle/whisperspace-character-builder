@@ -1,4 +1,5 @@
-import { BESTIARY_PATH, MODULES_PATH } from "../app/paths";
+import { BESTIARY_PATH } from "../app/paths";
+import { modulePath } from "../modules/ModuleCard";
 import { useEffect, useState } from "react";
 import type { CommunityNpcList } from "@whisperspace/sdk/platform-client";
 import { csrfToken, describeNpcError, type PlatformClient } from "./client";
@@ -123,15 +124,15 @@ export function CommunityListsView({
           <li key={list.id} className="community-list-card">
             <a
               className="community-list-open"
-              href={list.isModule ? `${MODULES_PATH}/${encodeURIComponent(list.id)}` : `${BESTIARY_PATH}?list=${encodeURIComponent(list.id)}`}
+              href={list.isModule || list.isPlace ? modulePath(list) : `${BESTIARY_PATH}?list=${encodeURIComponent(list.id)}`}
               onClick={(e) => {
                 if (!plainClick(e)) return;
                 e.preventDefault();
-                if (list.isModule) onOpenModule(list.id);
+                if (list.isModule || list.isPlace) onOpenModule(modulePath(list));
                 else onOpen(list.id);
               }}
             >
-              <strong>{list.name}{list.isModule ? <span className="tag-chip"> Module{list.latestVersion ? ` v${list.latestVersion.label}` : ""}</span> : null}</strong>
+              <strong>{list.name}{list.isModule || list.isPlace ? <span className="tag-chip"> {list.isPlace ? "Place" : "Module"}{list.latestVersion ? ` v${list.latestVersion.label}` : ""}</span> : null}</strong>
               <span className="muted">{listByline(list)}</span>
               {list.description ? <span className="community-list-description">{list.description}</span> : null}
             </a>

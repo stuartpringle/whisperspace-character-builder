@@ -52,6 +52,7 @@ export function ToolsEditor({ module, set }: { module: ModuleDetails; set: (patc
 
 /** Synopsis, background, hooks and (with the clocks tool) clocks: the module editor's Story section. */
 export function StoryEditor({ module, set, handouts }: { module: ModuleDetails; set: (patch: Partial<ModuleDetails>) => void; handouts: ModuleMember[] }) {
+  const place = !!module.place;
   const hooks = module.hooks ?? [];
   const clocks = module.clocks ?? [];
   const setHook = (i: number, patch: Partial<ModuleHook>) => set({ hooks: replaceAt(hooks, i, patch) });
@@ -59,17 +60,17 @@ export function StoryEditor({ module, set, handouts }: { module: ModuleDetails; 
   return (
     <div className="homebrew-fields">
       <label className="homebrew-field wide">
-        <span>Synopsis</span>
-        <textarea rows={4} maxLength={4000} value={module.synopsis ?? ""} placeholder="For the GM: what's really going on, and how it's likely to end." onChange={(e) => set({ synopsis: e.target.value || undefined })} />
+        <span>{place ? "What's really going on" : "Synopsis"}</span>
+        <textarea rows={4} maxLength={4000} value={module.synopsis ?? ""} placeholder={place ? "Who runs it, what they're hiding, what's about to go wrong." : "For the GM: what's really going on, and how it's likely to end."} onChange={(e) => set({ synopsis: e.target.value || undefined })} />
       </label>
       <label className="homebrew-field wide">
         <span>Background</span>
-        <textarea rows={3} maxLength={4000} value={module.background ?? ""} placeholder="What happened before the players arrive." onChange={(e) => set({ background: e.target.value || undefined })} />
+        <textarea rows={3} maxLength={4000} value={module.background ?? ""} placeholder={place ? "How it came to be like this." : "What happened before the players arrive."} onChange={(e) => set({ background: e.target.value || undefined })} />
       </label>
 
       <div className="homebrew-field wide">
-        <span>Hooks</span>
-        <p className="muted story-hint">Ways to get the players involved. Link a handout to show them with it.</p>
+        <span>{place ? "Trouble here" : "Hooks"}</span>
+        <p className="muted story-hint">{place ? "Rumours and jobs: reasons for players to get involved. " : "Ways to get the players involved. "}Link a handout to show them with it.</p>
         {hooks.map((hook, i) => (
           <div key={hook.id} className="story-row">
             <textarea rows={2} maxLength={1000} value={hook.text} placeholder="A job posting on the station board…" aria-label={`Hook ${i + 1}`} onChange={(e) => setHook(i, { text: e.target.value })} />
@@ -182,11 +183,11 @@ export function StoryView({ module, handoutLink }: { module: ModuleDetails; hand
   if (!module.synopsis && !module.background && !hooks.length && !clocks.length) return null;
   return (
     <div className="module-story">
-      {module.synopsis ? <><h3>Synopsis</h3><LoreText text={module.synopsis} className="module-notes" /></> : null}
+      {module.synopsis ? <><h3>{module.place ? "What's really going on" : "Synopsis"}</h3><LoreText text={module.synopsis} className="module-notes" /></> : null}
       {module.background ? <><h3>Background</h3><LoreText text={module.background} className="module-notes" /></> : null}
       {hooks.length ? (
         <>
-          <h3>Hooks</h3>
+          <h3>{module.place ? "Trouble here" : "Hooks"}</h3>
           <ul>
             {hooks.map((h) => {
               const handout = h.handoutId ? handoutLink(h.handoutId) : null;

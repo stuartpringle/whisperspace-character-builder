@@ -1,14 +1,17 @@
-import type { NpcList, PlatformClient } from "@whisperspace/sdk/platform-client";
+import { isPlaceList, type NpcList, type PlatformClient } from "@whisperspace/sdk/platform-client";
 import { alertDialog, confirmDialog } from "../ui/dialogs";
 import { GuidelinesNote } from "../ui/guidelines";
 import { csrfToken, describeNpcError, withDisplayName } from "./client";
+
+/** What a list is called: a place, a module, or a list. */
+export const listNoun = (list: Pick<NpcList, "module">): "place" | "module" | "list" => (isPlaceList(list) ? "place" : list.module ? "module" : "list");
 
 /**
  * Share a list (or module) publicly, or make it private again: confirms sharing, asks for a display
  * name when there's none, and says what went wrong. The note to show afterwards, or null (cancelled, failed).
  */
 export async function shareNpcList(client: PlatformClient, list: NpcList, share: boolean): Promise<string | null> {
-  const what = list.module ? "module" : "list";
+  const what = listNoun(list);
   if (share) {
     const ok = await confirmDialog({
       title: `Share "${list.name}" publicly?`,
@@ -46,7 +49,7 @@ export async function shareNpcList(client: PlatformClient, list: NpcList, share:
  * and homebrew stay. True once it's deleted; false if cancelled or it failed (the error is shown).
  */
 export async function deleteNpcListConfirmed(client: PlatformClient, list: NpcList): Promise<boolean> {
-  const kind = list.module ? "module" : "list";
+  const kind = listNoun(list);
   const followers = list.followers ?? 0;
   const lost = [
     followers ? `${followers === 1 ? "1 person follows" : `${followers} people follow`} it and will lose it` : "",
@@ -54,7 +57,7 @@ export async function deleteNpcListConfirmed(client: PlatformClient, list: NpcLi
   ].filter(Boolean);
   const ok = await confirmDialog({
     title: `Delete the ${kind} "${list.name}"?`,
-    message: `Only the ${kind} goes: its NPCs and homebrew stay in your bestiary.${lost.length ? ` But ${lost.join(", and ")}.` : ""}${list.module ? " Campaigns running it keep their progress but can't open it." : ""} This can't be undone.`,
+    message: `Only the ${kind} goes: its NPCs and homebrew stay in your bestiary.${lost.length ? ` But ${lost.join(", and ")}.` : ""}${kind === "module" ? " Campaigns running it keep their progress but can't open it." : kind === "place" ? " Places set in it stay, and keep its name." : ""} This can't be undone.`,
     confirmLabel: `Delete ${kind}`,
     danger: true,
   });

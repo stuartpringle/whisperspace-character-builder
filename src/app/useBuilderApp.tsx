@@ -56,6 +56,7 @@ export function useBuilderApp() {
     if (path === "/handouts" || path.startsWith("/handouts/")) return "handouts";
     if (path === "/tables" || path.startsWith("/tables/")) return "tables";
     if (path === "/modules" || path.startsWith("/modules/")) return "modules";
+    if (path === "/places" || path.startsWith("/places/")) return "places";
     if (path === "/campaigns" || path.startsWith("/campaigns/")) return "campaigns";
     if (path === "/moderation") return "moderation";
     if (path === "/admin/characters") return "adminCharacters";

@@ -19,6 +19,7 @@ const EncountersPage = named(() => import("./encounters/EncountersPage"), "Encou
 const HandoutsPage = named(() => import("./encounters/HandoutsPage"), "HandoutsPage");
 const RollTablesPage = named(() => import("./tables/RollTablesPage"), "RollTablesPage");
 const ModulesPage = named(() => import("./modules/ModulesPage"), "ModulesPage");
+const PlacesPage = named(() => import("./places/PlacesPage"), "PlacesPage");
 const CampaignsPage = named(() => import("./campaigns/CampaignsPage"), "CampaignsPage");
 const ModerationPage = named(() => import("./moderation/ModerationPage"), "ModerationPage");
 const AdminCharactersPage = named(() => import("./moderation/AdminCharactersPage"), "AdminCharactersPage");
@@ -45,6 +46,7 @@ export default function App() {
   if (page === "handouts") return lazyPage(<HandoutsPage app={app} />);
   if (page === "tables") return lazyPage(<RollTablesPage app={app} />);
   if (page === "modules") return lazyPage(<ModulesPage app={app} />);
+  if (page === "places") return lazyPage(<PlacesPage app={app} />);
   if (page === "campaigns") return lazyPage(<CampaignsPage app={app} />);
   if (page === "moderation") return lazyPage(<ModerationPage app={app} />);
   if (page === "adminCharacters") return lazyPage(<AdminCharactersPage app={app} />);

@@ -9,6 +9,8 @@ export const ADMIN_CHARACTERS_PATH = "/admin/characters";
 export const PREGENS_PATH = "/pregens";
 export const ENCOUNTERS_PATH = "/encounters";
 export const MODULES_PATH = "/modules";
+/** Places: stations, cities, ruins; each a list like a module. */
+export const PLACES_PATH = "/places";
 /** Campaigns: a GM's games, players join by invite code. */
 export const CAMPAIGNS_PATH = "/campaigns";
 /** Handouts: in the Library menu, and linked from the Modules page. */

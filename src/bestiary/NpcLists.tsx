@@ -1,3 +1,4 @@
+import { listNoun } from "./shareList";
 import { useEffect, useState } from "react";
 import type { NpcList } from "@whisperspace/sdk/platform-client";
 import { Modal } from "../ui/Modal";
@@ -29,7 +30,7 @@ export function listContentsText(list: { count: number; homebrewCount?: number; 
 export async function inListsText(client: PlatformClient, target: Pick<ListTarget, "kind" | "id">): Promise<string> {
   const result = await listMembership(client, target).lists();
   if (!result.ok) return "";
-  const names = result.data.items.filter((l) => l.contains).map((l) => (l.module ? `${l.name} (module)` : l.name));
+  const names = result.data.items.filter((l) => l.contains).map((l) => (l.module ? `${l.name} (${listNoun(l)})` : l.name));
   return names.length ? ` It's also taken out of: ${names.join(", ")}.` : "";
 }
 

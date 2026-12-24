@@ -69,7 +69,7 @@ export function ModulePrint({ app, listId, own }: { app: BuilderApp; listId: str
     if (own) return setSource(own);
     let active = true;
     setMissing(null);
-    void client.getCommunityList(listId).then((r) => {
+    void client.getCommunityList(listId, { gm: true }).then((r) => {
       if (!active) return;
       if (!r.ok) return setMissing(r.status);
       if (!r.data.list.module) return setMissing(404);

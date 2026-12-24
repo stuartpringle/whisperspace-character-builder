@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import { MODULE_AI_NOTE_MAX, MODULE_AI_USE_LABEL, MODULE_MATURE_HINT, MODULE_MATURE_LABEL, MODULE_LENGTHS, MODULE_LENGTH_LABEL, MODULE_SECTIONS_MAX, blockText, missingLore, moduleFlow, moduleHasTool, moduleTexts, withoutModuleFile, withoutSectionPins, sectionMembers, withSectionMembers, withoutSectionMember, type HomebrewEntry, type HomebrewKind, type ModuleBlock, type ModuleDetails, type ModuleFile, type ModuleAiUse, type ModuleLength, type ModuleSection, type ModuleVersion, type NpcList, type UnpublishedModuleChanges } from "@whisperspace/sdk/platform-client";
+import { MODULE_AI_NOTE_MAX, MODULE_AI_USE_LABEL, MODULE_MATURE_HINT, MODULE_MATURE_LABEL, MODULE_LENGTHS, MODULE_LENGTH_LABEL, MODULE_SECTIONS_MAX, blockText, missingLore, moduleFlow, moduleHasTool, moduleTexts, withoutModuleFile, withoutSectionPins, sectionMembers, withSectionMembers, withoutSectionMember, type HomebrewEntry, type HomebrewKind, type ModuleBlock, type ModuleDetails, type ModuleFile, type ModuleAiUse, type ModuleLength, type ModuleSection, type ModuleVersion, type CommunityNpcList, type NpcList, type PlaceDetails, type UnpublishedModuleChanges } from "@whisperspace/sdk/platform-client";
 import type { BuilderApp } from "../app/useBuilderApp";
-import { BESTIARY_PATH, MODULES_PATH } from "../app/paths";
+import { BESTIARY_PATH, MODULES_PATH, PLACES_PATH } from "../app/paths";
+import { MerchantsEditor } from "../campaigns/CampaignMerchants";
+import { partyCatalog } from "../campaigns/partyCatalog";
+import { PlaceFields } from "../places/PlaceParts";
 import { PageHeader } from "../ui/PageHeader";
 import { Section } from "../ui/Section";
 import { ModuleStylePanel } from "./print/StylePanel";
@@ -55,7 +58,8 @@ const rangeBackwards = (from?: number, to?: number) => from !== undefined && to 
 /** The editor's tabs: writing the module, its files, how it looks, and its details and versions. */
 const MODULE_TABS = ["write", "files", "look", "details"] as const;
 
-export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: NpcList; onChanged: () => Promise<void> | void }) {
+/** Edits your module, or your place (`places`: the ones it can be put inside). */
+export function ModuleEditor({ app, list, places = [], onChanged }: { app: BuilderApp; list: NpcList; places?: Array<NpcList | CommunityNpcList>; onChanged: () => Promise<void> | void }) {
   const { platformClient: client, navigate, homebrew } = app;
   const officialEntries = useOfficialEntries(app);
   const { members, loading, reload: reloadMembers } = useModuleMembers(client, list.id, list.official, officialEntries);
@@ -64,6 +68,12 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
   // ---- the draft: module details and sections, name, and what's in it (saved with the save bar) ----
   const [savedModule, setSavedModule] = useState<ModuleDetails>(() => list.module ?? { sections: [] });
   const [draft, setDraft] = useState<ModuleDetails>(savedModule);
+  const place = draft.place;
+  const noun = place ? "place" : "module";
+  const Noun = place ? "Place" : "Module";
+  const base = place ? PLACES_PATH : MODULES_PATH;
+  const setPlace = (patch: Partial<PlaceDetails>) => setDraft((d) => (d.place ? { ...d, place: { ...d.place, ...patch } } : d));
+  const catalog = useMemo(() => partyCatalog(app.shopGearData, homebrew.items), [app.shopGearData, homebrew.items]);
   const [copied, flashCopied] = useFlash();
   const [running, setRunning] = useState(false);
   const draftRef = useRef(draft);
@@ -120,12 +130,17 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
       ...toRemove.filter((m) => m.type !== "npc").map((m) => removeListMember(client, list.id, { kind: m.type, id: m.id }, csrf)),
     ]);
     const failedChange = results.find((r) => !r.ok);
-    let problem = failedChange && !failedChange.ok ? `Couldn't change what's in the module.${failedChange.message ? ` ${failedChange.message}` : ""}` : null;
+    let problem = failedChange && !failedChange.ok ? `Couldn't change what's in the ${noun}.${failedChange.message ? ` ${failedChange.message}` : ""}` : null;
     const module = draftRef.current;
     if (!problem && JSON.stringify(module) !== JSON.stringify(savedModule)) {
       const result = await client.setListModule(list.id, module, csrf);
-      if (result.ok) setSavedModule(module);
-      else problem = result.error === "module_too_large" ? "This module is too large to save." : result.error === "ai_content" ? `${result.message ?? "It has content made with AI"} Change "AI content" under Details, or take that out.` : result.message ? `Couldn't save the module: ${result.message}` : "Couldn't save the module.";
+      if (result.ok) {
+        // The API names the place it's inside.
+        const saved = module.place ? { ...module, place: { ...module.place, parentName: result.data.list.module?.place?.parentName } } : module;
+        setSavedModule(saved);
+        setDraft((d) => (d === module ? saved : d));
+      } else if (result.error === "invalid_place") problem = result.message ?? "It can't be inside that place.";
+      else problem = result.error === "module_too_large" ? `This ${noun} is too large to save.` : result.error === "ai_content" ? `${result.message ?? "It has content made with AI"} Change "AI content" under Details, or take that out.` : result.message ? `Couldn't save the module: ${result.message}` : "Couldn't save the module.";
     }
     if (!problem && name.trim() && name.trim() !== list.name) {
       const result = await client.updateNpcList(list.id, { name: name.trim() }, csrf);
@@ -209,12 +224,12 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
       const parts = [
         result.added && `${result.added} new section${result.added === 1 ? "" : "s"}`,
         result.rewritten && `${result.rewritten} rewritten (same title as yours)`,
-        result.newMembers.length && `${result.newMembers.length} more entr${result.newMembers.length === 1 ? "y" : "ies"} put in the module`,
+        result.newMembers.length && `${result.newMembers.length} more entr${result.newMembers.length === 1 ? "y" : "ies"} put in the ${noun}`,
         storyChanged && "the story (synopsis, background, hooks) as in the file",
       ].filter(Boolean);
       if (!parts.length) return alertDialog({ title: "Nothing to change", message: <><p>The file changes nothing here.</p><CsvProblemList items={result.problems} /></> });
       const ok = await confirmDialog({
-        title: `Read ${file.name} into the module?`,
+        title: `Read ${file.name} into the ${noun}?`,
         message: (
           <>
             <p>{parts.join(", ")}. Sections it doesn't name are left as they are. Nothing is saved until you save your changes.{result.problems.length ? " These rows are skipped:" : ""}</p>
@@ -230,9 +245,9 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
     }
     const result = tableToContents(table, [...have, ...known]);
     const toAdd = result.found.filter((e) => !held.has(memberKey(e)));
-    if (!toAdd.length) return alertDialog({ title: "Nothing to add", message: <><p>{result.found.length ? "Everything it names that could be found is in the module already." : "No rows named anything that could be found."}</p><CsvProblemList items={result.problems} /></> });
+    if (!toAdd.length) return alertDialog({ title: "Nothing to add", message: <><p>{result.found.length ? "Everything it names that could be found is in it already." : "No rows named anything that could be found."}</p><CsvProblemList items={result.problems} /></> });
     const ok = await confirmDialog({
-      title: `Add ${toAdd.length} to the module?`,
+      title: `Add ${toAdd.length} to the ${noun}?`,
       message: (
         <>
           <p>{toAdd.map((e) => e.name).slice(0, 12).join(", ")}{toAdd.length > 12 ? ", …" : ""}. They wait in the save bar, like Add content.{result.problems.length ? " These rows are skipped:" : ""}</p>
@@ -247,7 +262,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
 
   const duplicate = async () => {
     const copy = await duplicateNpcList(client, list);
-    if (copy) void navigate(`${MODULES_PATH}/${encodeURIComponent(copy.id)}`);
+    if (copy) void navigate(`${base}/${encodeURIComponent(copy.id)}`);
   };
 
   const makePublic = async () => {
@@ -393,7 +408,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
     const pointing = (linked?.leadsIn.length ?? 0) + (linked?.cluesIn.length ?? 0);
     const used = sectionMembers(s).length;
     const written = s.blocks.some((b) => blockText(b)?.trim());
-    if ((used || written || pointing) && !(await confirmDialog({ title: `Remove ${s.title}?`, message: `Its notes, read-aloud text and clues go${used ? `; its ${used} item(s) stay in the module, under "Not in a section"` : ""}${pointing ? `; ${pointing} lead(s) and clue(s) pointing to it stop pointing there` : ""}.`, confirmLabel: "Remove section", danger: true }))) return;
+    if ((used || written || pointing) && !(await confirmDialog({ title: `Remove ${s.title}?`, message: `Its notes, read-aloud text and clues go${used ? `; its ${used} item(s) stay in the ${noun}, under "Not in a section"` : ""}${pointing ? `; ${pointing} lead(s) and clue(s) pointing to it stop pointing there` : ""}.`, confirmLabel: "Remove section", danger: true }))) return;
     // Leads to it go; clues that pointed at it stay, pointing nowhere.
     setDraft((d) => ({
       ...withoutSectionPins(d, s.id),
@@ -430,14 +445,14 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
     const result = await client.setListModule(list.id, null, readCsrfCookie());
     if (result.ok) {
       await onChanged();
-      void navigate(MODULES_PATH);
+      void navigate(base);
     }
   };
 
   const remove = async () => {
     if (!(await deleteNpcListConfirmed(client, list))) return;
     await onChanged();
-    void navigate(MODULES_PATH);
+    void navigate(base);
   };
 
   const memberLabel = (m: ModuleMember | undefined) =>
@@ -447,7 +462,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
         {!m.shared ? <small className="balance-flag"> private</small> : null}
       </>
     ) : (
-      <span className="muted">(no longer in the module)</span>
+      <span className="muted">(no longer in the {noun})</span>
     );
   // In a section: a block (its controls come from the block list); drag it to another section.
   const memberLine = (m: ModuleMember | undefined, key: string, from: number) => (
@@ -486,28 +501,28 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
     <>
       <PageHeader
         title={
-          <input className="module-title-input" value={name} maxLength={80} aria-label="Module name" onChange={(e) => setName(e.target.value)} />
+          <input className="module-title-input" value={name} maxLength={80} aria-label={`${Noun} name`} onChange={(e) => setName(e.target.value)} />
         }
         subtitle={
           <span className="inline wrap module-status">
-            <span>{list.visibility === "public" ? "Public module" : "Private module (only you can see it)"}</span>
+            <span>{list.visibility === "public" ? `Public ${noun}` : `Private ${noun} (only you can see it)`}</span>
             <button type="button" className="link-button" onClick={() => void share(list.visibility !== "public")}>{list.visibility === "public" ? "Make private" : "Share publicly…"}</button>
           </span>
         }
         actions={
           <>
             {copied ? <span className="muted" role="status">Link copied</span> : null}
-            <a className="button ghost" href={`${MODULES_PATH}/${encodeURIComponent(list.id)}/print`} target="_blank" rel="noopener" title={dirty ? "Exports the module as saved" : undefined}>Export (PDF, Markdown)</a>
+            <a className="button ghost" href={`${base}/${encodeURIComponent(list.id)}/print`} target="_blank" rel="noopener" title={dirty ? "Exports it as saved" : undefined}>Export (PDF, Markdown)</a>
             <Menu
               label="⋯"
               ariaLabel={`More for ${list.name}`}
               buttonClassName="ghost icon-button"
               align="end"
               items={[
-                { label: "Copy link", hint: list.visibility === "public" ? "Anyone can open it" : "Private: only you can open it", onSelect: () => void copyLink(`${window.location.origin}${MODULES_PATH}/${encodeURIComponent(list.id)}`, "Link to this module").then((ok) => ok && flashCopied()) },
-                { label: "Preview as followers see it", hint: dirty ? "Shows what's saved" : undefined, onSelect: () => void navigate(`${MODULES_PATH}/${encodeURIComponent(list.id)}/preview`) },
-                { label: "Run in a campaign…", hint: "Track the sections played and clues found", onSelect: () => setRunning(true) },
-                { label: "Duplicate module", hint: dirty ? "A private copy of what's saved" : "A private copy to start another from", onSelect: () => void duplicate() },
+                { label: "Copy link", hint: list.visibility === "public" ? "Anyone can open it" : "Private: only you can open it", onSelect: () => void copyLink(`${window.location.origin}${base}/${encodeURIComponent(list.id)}`, `Link to this ${noun}`).then((ok) => ok && flashCopied()) },
+                { label: place ? "Preview as players see it" : "Preview as followers see it", hint: dirty ? "Shows what's saved" : undefined, onSelect: () => void navigate(`${base}/${encodeURIComponent(list.id)}/preview`) },
+                !place && { label: "Run in a campaign…", hint: "Track the sections played and clues found", onSelect: () => setRunning(true) },
+                { label: `Duplicate ${noun}`, hint: dirty ? "A private copy of what's saved" : "A private copy to start another from", onSelect: () => void duplicate() },
                 { heading: "Spreadsheet (CSV)" },
                 { label: "Export the writing", hint: "Story and sections, one row per part (unsaved changes too)", onSelect: exportWritingCsv },
                 { label: "Export what's in it", hint: "NPCs, homebrew and rules entries, one row each", disabled: !shownMembers.length, onSelect: exportContentsCsv },
@@ -524,7 +539,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
       <div className="module-publish-bar card-inset" aria-live="polite">
         <p>
           {!latest ? (
-            <>Not published yet: followers see the module as it is now. Publish a version to give them something stable.</>
+            <>Not published yet: followers see the {noun} as it is now. Publish a version to give them something stable.</>
           ) : changes?.any ? (
             <>Since v{latest.label}: {changeParts.join(", ") || "changes"}.</>
           ) : (
@@ -540,27 +555,39 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
         ) : null}
       </div>
 
-      <PageTabs label="Module editor" tabs={tabs} active={tab} onChange={setTab} />
+      <PageTabs label={`${Noun} editor`} tabs={tabs} active={tab} onChange={setTab} />
 
       <div role="tabpanel" hidden={tab !== "write"}>
-        <Section title="Story" description={`For the GM: what's going on and ways to draw the players in${moduleHasTool(draft, "clocks") ? ", and clocks counting down to trouble" : ""}.`}>
+        {place ? (
+          <Section title="For players" description="What anyone may read: what visitors see and what everybody knows.">
+            <textarea rows={5} maxLength={4000} value={place.about ?? ""} aria-label="For players" placeholder="A ring station past its best. Nobody asks what's in the crates." onChange={(e) => setPlace({ about: e.target.value || undefined })} />
+          </Section>
+        ) : null}
+
+        <Section title={place ? "For the GM" : "Story"} description={place ? "Kept off the page until someone asks for the GM content." : `For the GM: what's going on and ways to draw the players in${moduleHasTool(draft, "clocks") ? ", and clocks counting down to trouble" : ""}.`}>
           <StoryEditor module={draft} set={set} handouts={shownMembers.filter((m) => m.kind === "handout")} />
         </Section>
 
-        <Section title="Lore" description="People, places, things and rumours: write each once and link to it from anywhere in the module. A campaign that runs the module has them too.">
+        <Section title="Lore" description={`People, places, things and rumours: write each once and link to it from anywhere in the ${noun}.${place ? "" : " A campaign that runs the module has them too."}`}>
           <LoreEditor
             lore={draft.lore ?? []}
             missing={missingLore(moduleTexts(draft), draft.lore ?? [])}
             onChange={(lore) => set({ lore: lore.length ? lore : undefined })}
-            shown={{ label: "Players know it", hint: "Players may read it from the start of a campaign that runs this module" }}
+            shown={place ? { label: "Players may read it", hint: "Shown on the place's page to anyone" } : { label: "Players know it", hint: "Players may read it from the start of a campaign that runs this module" }}
             placeholder="Who or what it is. For the GM, unless players know it."
-            where="the story, sections, clues, clocks and other lore"
+            where={place ? "any text here" : "the story, sections, clues, clocks and other lore"}
           />
         </Section>
 
+        {place ? (
+          <Section title="Merchants" description="Shops here. Ticked Shown: anyone may read the name, notes and prices.">
+            <MerchantsEditor merchants={place.merchants ?? []} catalog={catalog} onChange={(merchants) => setPlace({ merchants: merchants.length ? merchants : undefined })} />
+          </Section>
+        ) : null}
+
         <Section
           title="Sections"
-          description={`Acts or scenes, in order. Each is a list of blocks: text to read out, notes for the GM, the NPCs, encounters, handouts and tables it uses${paths ? ", clues found there; then where play can go next (a section with no leads carries on to the next)" : ""}. Drag content between sections, or sections to reorder.`}
+          description={`${place ? "Districts, decks or rooms" : "Acts or scenes"}, in order. Each is a list of blocks: text to read out, notes for the GM, the NPCs, encounters, handouts and tables it uses${paths ? ", clues found there; then where play can go next (a section with no leads carries on to the next)" : ""}. Drag content between sections, or sections to reorder.`}
         >
           {loading ? <p className="muted">Loading…</p> : null}
           {paths ? <FlowWarnings flow={flow} /> : null}
@@ -593,18 +620,18 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
             </div>
           ))}
           <button type="button" className="ghost" disabled={draft.sections.length >= MODULE_SECTIONS_MAX} onClick={() => set({ sections: [...draft.sections, newSection(draft.sections.length + 1)] })}>+ New section</button>
-          {draft.sections.length >= MODULE_SECTIONS_MAX ? <span className="muted">A module has up to {MODULE_SECTIONS_MAX} sections.</span> : null}
+          {draft.sections.length >= MODULE_SECTIONS_MAX ? <span className="muted">A {noun} has up to {MODULE_SECTIONS_MAX} sections.</span> : null}
           {unplaced.length ? (
             <div className={`module-unplaced card-inset${dropOn === -1 ? " drop-target" : ""}`} {...(dragItem ? dropProps(-1) : {})}>
-              <p className="muted">Not in a section (still part of the module){draft.sections.length ? ": drag into a section" : ""}.</p>
-              <ul className="module-items">{unplaced.map((m) => memberChip(m, memberKey(m), () => removeFromModule(m), `Take ${m.name} out of the module`))}</ul>
+              <p className="muted">Not in a section (still part of the {noun}){draft.sections.length ? ": drag into a section" : ""}.</p>
+              <ul className="module-items">{unplaced.map((m) => memberChip(m, memberKey(m), () => removeFromModule(m), `Take ${m.name} out of the ${noun}`))}</ul>
             </div>
           ) : null}
         </Section>
       </div>
 
       <div role="tabpanel" hidden={tab !== "files"}>
-        <Section title="Files" description="The module's PDF, maps and pictures. Maps go into Owlbear scenes at their grid size; GMs who follow the module can open the rest.">
+        <Section title="Files" description={place ? "Maps and pictures. A map with a players' version shows that version to anyone; the rest is GM content." : "The module's PDF, maps and pictures. Maps go into Owlbear scenes at their grid size; GMs who follow the module can open the rest."}>
           <ModuleFilesEditor
             client={client}
             listId={list.id}
@@ -621,29 +648,30 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
       </div>
 
       <div role="tabpanel" hidden={tab !== "look"}>
-        <Section title="Print style" description="How the module looks printed or saved as a PDF: fonts, sizes and colours for each kind of text. The preview shows a sample.">
+        <Section title="Print style" description="How it looks printed or saved as a PDF: fonts, sizes and colours for each kind of text. The preview shows a sample.">
           <ModuleStylePanel client={client} listId={list.id} style={draft.style} files={files} onChange={(style) => set({ style })} />
         </Section>
       </div>
 
       <div role="tabpanel" hidden={tab !== "details"}>
-        <Section title="Details" description="What GMs see before following it.">
+        <Section title="Details" description={place ? "What it is, where it is, and its card." : "What GMs see before following it."}>
           <div className="homebrew-fields">
+            {place ? <PlaceFields place={place} saved={savedModule.place} places={places} self={list.id} set={setPlace} /> : null}
             <div className="homebrew-field wide">
               <span>Cover</span>
               <ImageField value={draft.cover} onChange={(cover) => set({ cover })} client={client} />
             </div>
             <label className="homebrew-field wide">
               <span>Blurb</span>
-              <textarea rows={4} maxLength={4000} value={draft.blurb ?? ""} placeholder="What it's about, for GMs deciding whether to run it." onChange={(e) => set({ blurb: e.target.value || undefined })} />
+              <textarea rows={4} maxLength={4000} value={draft.blurb ?? ""} placeholder={place ? "One or two lines for its card." : "What it's about, for GMs deciding whether to run it."} onChange={(e) => set({ blurb: e.target.value || undefined })} />
             </label>
-            <label className="homebrew-field">
+            {place ? null : <label className="homebrew-field">
               <span>Length</span>
               <select value={draft.length ?? ""} onChange={(e) => set({ length: (e.target.value || undefined) as ModuleLength | undefined })}>
                 <option value="">Not given</option>
                 {MODULE_LENGTHS.map((l) => <option key={l} value={l}>{MODULE_LENGTH_LABEL[l]}</option>)}
               </select>
-            </label>
+            </label>}
             <label className="homebrew-field">
               <span>AI content</span>
               <select value={draft.aiUse ?? ""} onChange={(e) => set({ aiUse: (e.target.value || undefined) as ModuleAiUse | undefined })}>
@@ -666,7 +694,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
             <p className="muted homebrew-field wide">
               {draft.aiUse === "none" && aiDrawn.length
                 ? `It has pictures drawn with AI (${aiDrawn.join(", ")}): it can't be saved as "Made without AI" while they're in it.`
-                : <>Shown on the module's card, with your note beside it; GMs can look for modules made without AI. Maps drawn with the AI map tool, and NPCs and homebrew made with AI, count as AI content. See the <a href="https://whisperspace.com/ai-policy" target="_blank" rel="noopener">AI use policy</a>.</>}
+                : <>Shown on its card, with your note beside it; GMs can look for {noun}s made without AI. Maps drawn with the AI map tool, and NPCs and homebrew made with AI, count as AI content. See the <a href="https://whisperspace.com/ai-policy" target="_blank" rel="noopener">AI use policy</a>.</>}
             </p>
             <label className="homebrew-field">
               <span>Mature content</span>
@@ -676,10 +704,10 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
               </select>
             </label>
             <p className="muted homebrew-field wide">
-              {MODULE_MATURE_HINT} Mature modules say so on their card and the first page of the export, and GMs can hide them when browsing.
+              {MODULE_MATURE_HINT} Mature {noun}s say so on their card and the first page of the export, and GMs can hide them when browsing.
             </p>
             {/* Tiers are the enemies' (NPC tiers 0–5): characters have none. */}
-            {(["tierMin", "tierMax", "playersMin", "playersMax"] as const).map((field) => (
+            {(place ? [] : (["tierMin", "tierMax", "playersMin", "playersMax"] as const)).map((field) => (
               <label key={field} className="homebrew-field">
                 <span>{{ tierMin: "Enemy tier from", tierMax: "Enemy tier to", playersMin: "Players from", playersMax: "Players to" }[field]}</span>
                 <input type="number" min={field.startsWith("tier") ? 0 : 1} max={field.startsWith("tier") ? 5 : 12} value={draft[field] ?? ""} onChange={(e) => set({ [field]: numberOrUndefined(e.target.value) })} />
@@ -691,7 +719,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
           </div>
         </Section>
 
-        <Section title="Tools" description="Optional parts, for the modules that want them.">
+        <Section title="Tools" description="Optional parts, for when you want them.">
           <ToolsEditor module={draft} set={set} />
         </Section>
 
@@ -702,7 +730,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
                 <li key={v.id}>
                   <strong>{v.label}</strong> <small className="muted">{new Date(v.createdAt).toLocaleDateString()}</small>{" "}
                   <button type="button" className="ghost small" onClick={() => setEditingVersion(v)}>Edit…</button>{" "}
-                  {versions.length > 1 ? <button type="button" className="ghost small danger" onClick={() => void withdraw(v)}>Withdraw…</button> : <small className="muted">The only version can't be withdrawn: publish a newer one first, or make the module private.</small>}
+                  {versions.length > 1 ? <button type="button" className="ghost small danger" onClick={() => void withdraw(v)}>Withdraw…</button> : <small className="muted">The only version can't be withdrawn: publish a newer one first, or make the {noun} private.</small>}
                   {v.changelog ? <p>{v.changelog}</p> : null}
                 </li>
               ))}
@@ -712,7 +740,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
           )}
           <p className="inline wrap">
             <button type="button" className="ghost danger" onClick={() => void unmake()}>Turn back into a plain list…</button>
-            <button type="button" className="ghost danger" onClick={() => void remove()}>Delete module…</button>
+            <button type="button" className="ghost danger" onClick={() => void remove()}>Delete {noun}…</button>
           </p>
         </Section>
       </div>
@@ -758,7 +786,7 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
         />
       ) : null}
       {importing ? <PdfImporter client={client} listId={list.id} file={importing} actions={importActions} onClose={() => setImporting(null)} /> : null}
-      <SaveBar count={changeCount} saving={saving} error={saveError} onSave={() => void save()} onDiscard={discard} leaveMessage="Discard your unsaved changes to this module?" />
+      <SaveBar count={changeCount} saving={saving} error={saveError} onSave={() => void save()} onDiscard={discard} leaveMessage={`Discard your unsaved changes to this ${noun}?`} />
       {publishing ? (
         <PublishDialog
           next={nextNumber}
@@ -857,7 +885,7 @@ function PublishDialog({ next, summary, skipped, unsaved, onClose, onPublish }: 
           <span>What changed (for followers)</span>
           <textarea rows={4} maxLength={4000} value={changelog} data-autofocus placeholder={next === 1 ? "First release." : "New handout for act 2, the boss hits harder."} onChange={(e) => setChangelog(e.target.value)} />
         </label>
-        <p className="muted wide">A snapshot of the module and everything in it that others can see, as it is now. Later edits don't change it.</p>
+        <p className="muted wide">A snapshot of it and everything in it that others can see, as it is now. Later edits don't change it.</p>
         {error ? <p className="error wide">{error}</p> : null}
         <div className="inline wide">
           <button type="submit" className="primary" disabled={busy}>{busy ? "Publishing…" : `Publish v${label.trim() || next}`}</button>

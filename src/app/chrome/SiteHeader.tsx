@@ -1,6 +1,6 @@
 import type { MouseEvent } from "react";
 import { Menu, type MenuItem } from "../../ui/Menu";
-import { BESTIARY_PATH, CAMPAIGNS_PATH, ENCOUNTERS_PATH, FEATS_PATH, GEAR_PATH, HANDOUTS_PATH, MODERATION_PATH, ADMIN_CHARACTERS_PATH, MODULES_PATH, PREGENS_PATH, TABLES_PATH } from "../paths";
+import { BESTIARY_PATH, CAMPAIGNS_PATH, ENCOUNTERS_PATH, FEATS_PATH, GEAR_PATH, HANDOUTS_PATH, MODERATION_PATH, ADMIN_CHARACTERS_PATH, MODULES_PATH, PLACES_PATH, PREGENS_PATH, TABLES_PATH } from "../paths";
 import type { AppPage } from "../constants";
 import type { BuilderApp } from "../useBuilderApp";
 import { plainClick } from "../../ui/AppLink";
@@ -34,6 +34,7 @@ export function SiteHeader({ app }: { app: BuilderApp }) {
   ];
   const after = [
     { id: "modules", label: "Modules", href: MODULES_PATH },
+    { id: "places", label: "Places", href: PLACES_PATH },
     { id: "campaigns", label: "Campaigns", href: CAMPAIGNS_PATH },
   ];
   /** The section lit up for a page. */
