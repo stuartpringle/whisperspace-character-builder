@@ -1,5 +1,6 @@
 import { createElement, useMemo } from "react";
 import { HANDOUT_TEXT_CSS, handoutFont, parseHandoutText, renderHandoutText } from "@whisperspace/sdk";
+import { LoreLink } from "../lore/LoreText";
 import "@fontsource/special-elite/latin-400.css";
 import "@fontsource/caveat/latin-400.css";
 import "@fontsource/caveat/latin-700.css";
@@ -23,7 +24,7 @@ export function HandoutText({ text, font }: { text: string; font?: string }) {
   const f = handoutFont(font);
   return (
     <div className="handout-text" style={{ fontFamily: f.family, fontSize: `${f.scale}em` }}>
-      {renderHandoutText(blocks, createElement as never)}
+      {renderHandoutText(blocks, createElement as never, (name, words, key) => createElement(LoreLink, { key, name, words }) as never)}
     </div>
   );
 }

@@ -6,7 +6,7 @@ import { useState } from "react";
 import { CAMPAIGN_LIMITS, type Campaign, type CampaignDowntimeAction, type PlatformClient } from "@whisperspace/sdk/platform-client";
 import { readCsrfCookie } from "../platform/characterApi";
 import { alertDialog, confirmDialog } from "../ui/dialogs";
-import { LoreText } from "./LoreText";
+import { LoreText } from "../lore/LoreText";
 
 const failText: Record<string, string> = {
   downtime_closed: "The GM has closed downtime.",

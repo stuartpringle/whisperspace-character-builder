@@ -5047,6 +5047,8 @@ label.inline-check { display: inline-flex; gap: 6px; align-items: center; text-t
 .campaign-lore dt { font-weight: 600; }
 .campaign-lore dd { margin: 2px 0 0; }
 .campaign-lore dd p { margin: 0; }
+.module-lore { margin-top: 12px; }
+.module-lore summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
 .campaign-credits { font-size: 1.25rem; min-width: 7ch; }
 .campaign-stash li { gap: 10px; }
 .campaign-party-history li { font-size: 0.9rem; }

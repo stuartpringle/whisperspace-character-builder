@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { MODULE_PICTURE_DISPLAY_LABEL, isModuleImage, moduleFileTitle, newModuleId, type ModuleBlock, type ModuleFile, type ModuleMemberRef, type ModulePictureDisplay, type ModuleSection } from "@whisperspace/sdk/platform-client";
 import { HandoutText } from "../catalog/HandoutText";
 import { FileLabel } from "./ModuleFiles";
+import { LoreText } from "../lore/LoreText";
 import { MoveButtons } from "../ui/MoveButtons";
 
 const BLOCK_LABEL: Record<ModuleBlock["type"], string> = { text: "Notes", readAloud: "Read aloud", clue: "Clue", member: "Content", file: "File" };
@@ -120,9 +121,9 @@ export function SectionBlocksView({ section, sections, paths, member, files, onO
         b.type === "readAloud" ? (
           <blockquote key={b.id} className="read-aloud" aria-label="Read aloud"><HandoutText text={b.text} /></blockquote>
         ) : b.type === "text" ? (
-          <p key={b.id} className="module-notes">{b.text}</p>
+          <LoreText key={b.id} text={b.text} className="module-notes" />
         ) : b.type === "clue" ? (
-          <div key={b.id} className="module-item"><span className="tag-chip">Clue</span> {b.text}{b.to ? <span className="muted"> → {titleOf(sections, b.to)}</span> : null}</div>
+          <div key={b.id} className="module-item"><span className="tag-chip">Clue</span> <LoreText text={b.text} as="span" className="" />{b.to ? <span className="muted"> → {titleOf(sections, b.to)}</span> : null}</div>
         ) : b.type === "file" ? (
           <div key={b.id} className="module-item"><FileRow file={files.find((f) => f.id === b.fileId)} onOpen={onOpenFile} /></div>
         ) : (

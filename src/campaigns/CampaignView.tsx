@@ -22,6 +22,7 @@ import {
   type CommunityNpcList,
   type NpcList,
   type PlatformClient,
+  findLore, missingLore,
 } from "@whisperspace/sdk/platform-client";
 import type { BuilderApp } from "../app/useBuilderApp";
 import { CAMPAIGNS_PATH, MODULES_PATH } from "../app/paths";
@@ -39,13 +40,13 @@ import { AppLink } from "../ui/AppLink";
 import { campaignToMarkdown } from "./campaignExport";
 import { downloadText, fileSlug } from "../model/csv";
 import { Menu } from "../ui/Menu";
-import { LoreProvider, LoreText, missingLore } from "./LoreText";
+import { LoreProvider, LoreText } from "../lore/LoreText";
 import { CampaignPartySection } from "./CampaignParty";
 import { CampaignDowntimeSection } from "./CampaignDowntime";
 import { CampaignJournalSection } from "./CampaignJournal";
 import { CampaignRecapsSection } from "./CampaignRecaps";
 import { MerchantsEditor, MerchantsView } from "./CampaignMerchants";
-import { LoreEditor, LoreView } from "./CampaignLore";
+import { LoreEditor, LoreView } from "../lore/LoreEditor";
 import { CampaignGms } from "./CampaignGms";
 import { partyCatalog } from "./partyCatalog";
 
@@ -201,13 +202,16 @@ export function CampaignView({ app, campaignId, onChanged, onGone }: { app: Buil
 
   const owner = campaign.isOwner ?? gm;
   const lore = gm ? draft.lore : campaign.state.lore ?? [];
+  // The modules' own lore: the campaign's entry of the same name comes first.
+  const moduleLore = (campaign.moduleLore ?? []).filter((m) => m.lore.length);
+  const allLore = [...lore, ...moduleLore.flatMap((m) => m.lore)];
   const missingNames = gm
-    ? missingLore([draft.description, draft.notes, ...draft.quests.map((q) => q.notes), ...draft.log.map((e) => e.text), ...draft.factions.map((f) => f.notes), ...draft.lore.map((l) => l.text), ...draft.merchants.map((m) => m.notes)], draft.lore)
+    ? missingLore([draft.description, draft.notes, ...draft.quests.map((q) => q.notes), ...draft.log.map((e) => e.text), ...draft.factions.map((f) => f.notes), ...draft.lore.map((l) => l.text), ...draft.merchants.map((m) => m.notes)], allLore)
     : [];
   const setParty = (party: CampaignState["party"]) => setCampaign((c) => (c ? { ...c, state: { ...c.state, party } } : c));
 
   return (
-    <LoreProvider lore={lore} gm={gm}>
+    <LoreProvider lore={allLore} author={gm} note={(l) => (gm && !l.shown ? "Players don't see this entry." : null)}>
       <PageHeader
         title={gm ? <input className="module-title-input" value={draft.name} maxLength={120} aria-label="Campaign name" onChange={(e) => set({ name: e.target.value })} /> : campaign.name}
         subtitle={
@@ -302,7 +306,26 @@ export function CampaignView({ app, campaignId, onChanged, onGone }: { app: Buil
       </Section>
 
       <Section title="Lore" description={gm ? "People, places, things and rumours. Ticked Shown: players see it. Link one from any text with [[Name]]." : undefined}>
-        {gm ? <LoreEditor lore={draft.lore} missing={missingNames} onChange={(lore) => set({ lore })} /> : <LoreView lore={lore} />}
+        {gm ? (
+          <LoreEditor
+            lore={draft.lore}
+            missing={missingNames}
+            onChange={(lore) => set({ lore })}
+            shown={{ label: "Shown", hint: "Players see it" }}
+            placeholder="What the crew knows (or what's true, if it isn't shown)"
+            where="any text here (quests, the log, factions, notes, journals)"
+          />
+        ) : lore.length || !moduleLore.length ? <LoreView lore={lore} /> : null}
+        {moduleLore.map((m) => (
+          <details key={m.listId} className="module-lore" open={!gm}>
+            <summary>From {m.name}</summary>
+            <LoreView
+              lore={m.lore}
+              mark={gm ? (l) => (l.shown ? "Players know it" : null) : undefined}
+              action={gm ? (l) => (findLore(draft.lore, l.name) ? null : <button type="button" className="ghost small" title="A copy of your own, to change or show to players" onClick={() => set({ lore: [...draft.lore, { id: newCampaignItemId(), name: l.name, ...(l.text ? { text: l.text } : {}), shown: false }] })}>Add to the campaign</button>) : undefined}
+            />
+          </details>
+        ))}
       </Section>
 
       {gm || (campaign.state.merchants ?? []).length ? (

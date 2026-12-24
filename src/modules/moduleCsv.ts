@@ -8,7 +8,7 @@
 // one of yours is rewritten in place (so its clues, map pins and campaign progress keep their ids),
 // new titles are added at the end, and no section is taken out. Entries it names that aren't in the
 // module yet are found like a contents CSV (the rules, your NPCs and homebrew) and added.
-// Clocks, details and the look aren't in it.
+// Clocks, lore, details and the look aren't in it.
 import {
   MODULE_SECTIONS_MAX,
   moduleMemberKey,

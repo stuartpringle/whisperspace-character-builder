@@ -8,6 +8,8 @@ import { Modal } from "../ui/Modal";
 import { readCsrfCookie } from "../platform/characterApi";
 import { memberKey, moduleFacts, useModuleMembers } from "./moduleMembers";
 import { useOfficialEntries } from "../catalog/officialEntries";
+import { LoreProvider } from "../lore/LoreText";
+import { LoreView } from "../lore/LoreEditor";
 import { SectionLeadsView, StoryView, WaysIn } from "./ModuleStory";
 import { SectionBlocksView } from "./SectionBlocks";
 import { SectionOnMaps } from "./MapKey";
@@ -89,8 +91,9 @@ export function ModuleView({ app, listId, onChanged, preview = false }: { app: B
     setChanges(result.data);
   };
 
+  const lore = module?.lore ?? [];
   return (
-    <>
+    <LoreProvider lore={lore} author={false} note={(l) => (l.shown ? "Players know this from the start." : null)}>
       <PageHeader
         title={list.name}
         subtitle={[list.author ? `By ${list.author}` : null, module ? moduleFacts(module) : null, list.version ? `Version ${list.version.label}` : null, `${list.followers} following`].filter(Boolean).join(" · ")}
@@ -169,6 +172,12 @@ export function ModuleView({ app, listId, onChanged, preview = false }: { app: B
         </Section>
       ))}
 
+      {lore.length ? (
+        <Section title="Lore">
+          <LoreView lore={lore} mark={(l) => (l.shown ? "Players know it" : null)} />
+        </Section>
+      ) : null}
+
       {versions.length ? (
         <Section title="Versions">
           <ul className="module-versions">
@@ -198,7 +207,7 @@ export function ModuleView({ app, listId, onChanged, preview = false }: { app: B
         />
       ) : null}
       {running ? <RunInCampaignDialog app={app} listId={listId} name={list.name} onClose={() => setRunning(false)} /> : null}
-    </>
+    </LoreProvider>
   );
 }
 

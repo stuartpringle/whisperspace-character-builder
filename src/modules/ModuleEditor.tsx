@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import { MODULE_AI_NOTE_MAX, MODULE_AI_USE_LABEL, MODULE_MATURE_HINT, MODULE_MATURE_LABEL, MODULE_LENGTHS, MODULE_LENGTH_LABEL, MODULE_SECTIONS_MAX, blockText, moduleFlow, moduleHasTool, withoutModuleFile, withoutSectionPins, sectionMembers, withSectionMembers, withoutSectionMember, type HomebrewEntry, type HomebrewKind, type ModuleBlock, type ModuleDetails, type ModuleFile, type ModuleAiUse, type ModuleLength, type ModuleSection, type ModuleVersion, type NpcList, type UnpublishedModuleChanges } from "@whisperspace/sdk/platform-client";
+import { MODULE_AI_NOTE_MAX, MODULE_AI_USE_LABEL, MODULE_MATURE_HINT, MODULE_MATURE_LABEL, MODULE_LENGTHS, MODULE_LENGTH_LABEL, MODULE_SECTIONS_MAX, blockText, missingLore, moduleFlow, moduleHasTool, moduleTexts, withoutModuleFile, withoutSectionPins, sectionMembers, withSectionMembers, withoutSectionMember, type HomebrewEntry, type HomebrewKind, type ModuleBlock, type ModuleDetails, type ModuleFile, type ModuleAiUse, type ModuleLength, type ModuleSection, type ModuleVersion, type NpcList, type UnpublishedModuleChanges } from "@whisperspace/sdk/platform-client";
 import type { BuilderApp } from "../app/useBuilderApp";
 import { BESTIARY_PATH, MODULES_PATH } from "../app/paths";
 import { PageHeader } from "../ui/PageHeader";
@@ -20,6 +20,7 @@ import { useCatalogData } from "../catalog/useCatalogData";
 import { entryMember, fromHomebrew, memberEntry, memberKey, useModuleMembers, type ModuleMember } from "./moduleMembers";
 import { AddContentDialog } from "./AddContentDialog";
 import { FlowWarnings, TemplateLeftovers, SectionLeadsEditor, StoryEditor, ToolsEditor, WaysIn, newModuleId } from "./ModuleStory";
+import { LoreEditor } from "../lore/LoreEditor";
 import { SectionBlocksEditor } from "./SectionBlocks";
 import { ModuleFilesEditor, useOpenModuleFile } from "./ModuleFiles";
 import { PdfImporter, type PdfImportActions } from "./PdfImporter";
@@ -544,6 +545,17 @@ export function ModuleEditor({ app, list, onChanged }: { app: BuilderApp; list: 
       <div role="tabpanel" hidden={tab !== "write"}>
         <Section title="Story" description={`For the GM: what's going on and ways to draw the players in${moduleHasTool(draft, "clocks") ? ", and clocks counting down to trouble" : ""}.`}>
           <StoryEditor module={draft} set={set} handouts={shownMembers.filter((m) => m.kind === "handout")} />
+        </Section>
+
+        <Section title="Lore" description="People, places, things and rumours: write each once and link to it from anywhere in the module. A campaign that runs the module has them too.">
+          <LoreEditor
+            lore={draft.lore ?? []}
+            missing={missingLore(moduleTexts(draft), draft.lore ?? [])}
+            onChange={(lore) => set({ lore: lore.length ? lore : undefined })}
+            shown={{ label: "Players know it", hint: "Players may read it from the start of a campaign that runs this module" }}
+            placeholder="Who or what it is. For the GM, unless players know it."
+            where="the story, sections, clues, clocks and other lore"
+          />
         </Section>
 
         <Section

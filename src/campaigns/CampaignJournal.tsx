@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { CAMPAIGN_LIMITS, type Campaign, type CampaignJournalEntry, type PlatformClient } from "@whisperspace/sdk/platform-client";
 import { readCsrfCookie } from "../platform/characterApi";
 import { alertDialog, confirmDialog } from "../ui/dialogs";
-import { LoreText } from "./LoreText";
+import { LoreText } from "../lore/LoreText";
 
 type Draft = { title: string; text: string; shared: boolean };
 

@@ -19,6 +19,7 @@ import {
   type ModuleSection,
   type SectionLinks,
 } from "@whisperspace/sdk/platform-client";
+import { LoreText } from "../lore/LoreText";
 import type { ModuleMember } from "./moduleMembers";
 
 export { newModuleId };
@@ -181,8 +182,8 @@ export function StoryView({ module, handoutLink }: { module: ModuleDetails; hand
   if (!module.synopsis && !module.background && !hooks.length && !clocks.length) return null;
   return (
     <div className="module-story">
-      {module.synopsis ? <><h3>Synopsis</h3><p className="module-notes">{module.synopsis}</p></> : null}
-      {module.background ? <><h3>Background</h3><p className="module-notes">{module.background}</p></> : null}
+      {module.synopsis ? <><h3>Synopsis</h3><LoreText text={module.synopsis} className="module-notes" /></> : null}
+      {module.background ? <><h3>Background</h3><LoreText text={module.background} className="module-notes" /></> : null}
       {hooks.length ? (
         <>
           <h3>Hooks</h3>
@@ -191,7 +192,7 @@ export function StoryView({ module, handoutLink }: { module: ModuleDetails; hand
               const handout = h.handoutId ? handoutLink(h.handoutId) : null;
               return (
                 <li key={h.id}>
-                  {h.text}
+                  <LoreText text={h.text} as="span" className="" />
                   {handout ? <> <span className="tag-chip">Handout</span> {handout.href ? <a href={handout.href}>{handout.name}</a> : handout.name}</> : null}
                 </li>
               );
@@ -206,7 +207,7 @@ export function StoryView({ module, handoutLink }: { module: ModuleDetails; hand
             {clocks.map((c) => (
               <li key={c.id}>
                 <strong>{c.name}</strong> <span className="muted">({c.size} segments{c.everyRounds ? `, ticks every ${c.everyRounds} round${c.everyRounds === 1 ? "" : "s"}` : ""})</span>
-                {c.whenFull ? <> When it fills: {c.whenFull}</> : null}
+                {c.whenFull ? <> When it fills: <LoreText text={c.whenFull} as="span" className="" /></> : null}
               </li>
             ))}
           </ul>

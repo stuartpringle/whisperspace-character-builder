@@ -23,7 +23,7 @@ import {
   type ShopSettings,
 } from "@whisperspace/sdk/platform-client";
 import { MoveButtons, moveItem } from "../ui/MoveButtons";
-import { LoreText } from "./LoreText";
+import { LoreText } from "../lore/LoreText";
 import { shopCatalog, type PartyCatalogEntry } from "./partyCatalog";
 
 export function MerchantsEditor({ merchants, catalog, onChange }: { merchants: CampaignMerchant[]; catalog: PartyCatalogEntry[]; onChange: (m: CampaignMerchant[]) => void }) {
