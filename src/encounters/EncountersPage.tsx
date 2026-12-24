@@ -1,3 +1,4 @@
+import { LoreText } from "../lore/LoreText";
 import type { BuilderApp } from "../app/useBuilderApp";
 import { ENCOUNTERS_PATH } from "../app/paths";
 import { CatalogPage, type CatalogConfig } from "../catalog/CatalogPage";
@@ -34,7 +35,7 @@ const ENCOUNTER_KIND: CatalogKind = {
         // NPC itself isn't yours or shared).
         body: (
           <>
-            {e.description ? <p className="catalog-detail-text">{e.description}</p> : null}
+            {e.description ? <LoreText text={e.description} className="catalog-detail-text" /> : null}
             <div className="encounter-npcs">
               {e.groups.map((g, i) => (
                 <details key={`${g.npc.id}-${i}`} className="encounter-npc">

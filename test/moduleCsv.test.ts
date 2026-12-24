@@ -56,3 +56,17 @@ test("new sections, entries found by name, leads by title, problems by row", () 
   assert.match(result.problems[1], /no section called "Nowhere"/);
   assert.equal(result.module.sections[1].leads?.[0].to, "s1", "The Vault, not in the file, is left alone");
 });
+
+test("lore: round-trips; rows match by id or name, new ones are added, none are taken out", () => {
+  const lore = [{ id: "l1", name: "Marn", text: "Owes Vex.", shown: false }, { id: "l2", name: "The Ring", text: "A station.", shown: true }, { id: "l3", name: "Vex", shown: false }];
+  const withLore: ModuleDetails = { ...module, lore };
+  const same = csvToModule(moduleToCsv(withLore, members), withLore, members, known);
+  assert.deepEqual([same.module.lore, same.lore, same.problems], [lore, 0, []]);
+  const csv = ["Section,Part,Name,Text,Id", ",Known lore,marn,Everyone knows him.,", ",Lore,The Old Ring,A wreck.,l2", ",Lore,Oda,The dockmaster.,", ",Lore,,No name.,", ",Lore,Oda,Again.,"].join("\n");
+  const next = csvToModule(csv, withLore, members, known);
+  assert.deepEqual(next.module.lore?.map((l) => [l.name, l.text, l.shown]), [["marn", "Everyone knows him.", true], ["The Old Ring", "A wreck.", false], ["Vex", undefined, false], ["Oda", "The dockmaster.", false]]);
+  assert.deepEqual(next.module.lore?.slice(0, 3).map((l) => l.id), ["l1", "l2", "l3"]);
+  assert.equal(next.lore, 3);
+  assert.deepEqual(next.problems.length, 2);
+  assert.equal(csvToModule("Section,Part,Text\n,Synopsis,Hi.", withLore, members, known).module.lore, lore, "a file without lore leaves it");
+});

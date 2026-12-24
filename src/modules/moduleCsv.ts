@@ -1,18 +1,23 @@
 // CSV of a module's writing, to draft or rework it in a spreadsheet: one row per part, with columns
-// "Section", "Part", "Text", "Leads to" and "Id".
-//   - Rows without a Section: the Synopsis, the Background and each Hook.
+// "Section", "Part", "Name", "Text", "Leads to" and "Id".
+//   - Rows without a Section: the Synopsis, the Background, each Hook, and each lore entry: "Lore" (for the
+//     GM) or "Known lore" (players may read it), with its Name and Text.
 //   - A section's rows, in order: "Section" (the section itself), then "Notes", "Read aloud",
 //     "Clue" (Leads to: the section it points at), "Lead" (Text: "if …", Leads to: the section),
 //     NPC / Homebrew / Rules (Text: the entry's name, Id: its id), "File" (Text: its title, Id: its id).
 // Reading it back changes the draft only (the save bar saves it): a section with the same title as
 // one of yours is rewritten in place (so its clues, map pins and campaign progress keep their ids),
-// new titles are added at the end, and no section is taken out. Entries it names that aren't in the
+// new titles are added at the end, and no section is taken out. Lore goes the same way, by Id or Name. Entries it names that aren't in the
 // module yet are found like a contents CSV (the rules, your NPCs and homebrew) and added.
-// Clocks, lore, details and the look aren't in it.
+// Clocks, details and the look aren't in it.
 import {
+  LORE_MAX,
+  LORE_NAME_MAX,
+  LORE_TEXT_MAX,
   MODULE_SECTIONS_MAX,
   moduleMemberKey,
   newModuleId,
+  type LoreEntry,
   type ModuleBlock,
   type ModuleDetails,
   type ModuleFile,
@@ -23,8 +28,8 @@ import {
 import { parseCsv, toCsv } from "../model/csv";
 import { contentsLookup, contentsTypeLabel, type ContentsEntry } from "../bestiary/contentsCsv";
 
-const COL = { section: "Section", part: "Part", text: "Text", to: "Leads to", id: "Id" } as const;
-const PART = { synopsis: "Synopsis", background: "Background", hook: "Hook", section: "Section", text: "Notes", readAloud: "Read aloud", clue: "Clue", lead: "Lead", file: "File", shop: "Shop" } as const;
+const COL = { section: "Section", part: "Part", name: "Name", text: "Text", to: "Leads to", id: "Id" } as const;
+const PART = { synopsis: "Synopsis", background: "Background", hook: "Hook", section: "Section", text: "Notes", readAloud: "Read aloud", clue: "Clue", lead: "Lead", file: "File", shop: "Shop", lore: "Lore", knownLore: "Known lore" } as const;
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 
 /** Does this header row look like a module CSV (Section and Part)? */
@@ -40,7 +45,7 @@ export function moduleToCsv(module: ModuleDetails, members: ContentsEntry[]): st
   const name = new Map(members.map((m) => [moduleMemberKey(m), m.name] as const));
   const files = new Map((module.files ?? []).map((f) => [f.id, f] as const));
   const title = new Map(module.sections.map((s) => [s.id, s.title] as const));
-  const rows: string[][] = [[COL.section, COL.part, COL.text, COL.to, COL.id]];
+  const rows: string[][] = [];
   if (module.synopsis) rows.push(["", PART.synopsis, module.synopsis, "", ""]);
   if (module.background) rows.push(["", PART.background, module.background, "", ""]);
   for (const hook of module.hooks ?? []) rows.push(["", PART.hook, hook.text, "", ""]);
@@ -58,11 +63,15 @@ export function moduleToCsv(module: ModuleDetails, members: ContentsEntry[]): st
     }
     for (const lead of s.leads ?? []) rows.push([s.title, PART.lead, lead.if ?? "", title.get(lead.to) ?? "", ""]);
   }
-  return toCsv(rows);
+  // The Name column is the lore's alone.
+  const lore = (module.lore ?? []).map((l) => ["", l.shown ? PART.knownLore : PART.lore, l.name, l.text ?? "", "", l.id]);
+  return toCsv([[COL.section, COL.part, COL.name, COL.text, COL.to, COL.id], ...rows.map(([section, part, ...rest]) => [section, part, "", ...rest]), ...lore]);
 }
 
 export type ModuleCsvImport = {
   module: ModuleDetails;
+  /** Lore entries it added or changed. */
+  lore: number;
   /** Entries its sections use that the module didn't hold yet (add them with the draft). */
   newMembers: ContentsEntry[];
   added: number;
@@ -81,13 +90,13 @@ export function csvToModule(text: string, module: ModuleDetails, members: Conten
   try {
     table = parseCsv(text);
   } catch (err) {
-    return { module, newMembers: [], added: 0, rewritten: 0, problems: [String((err as Error).message)] };
+    return { module, newMembers: [], added: 0, rewritten: 0, lore: 0, problems: [String((err as Error).message)] };
   }
   return tableToModule(table, module, members, known);
 }
 
 export function tableToModule(table: string[][], module: ModuleDetails, members: ContentsEntry[], known: ContentsEntry[]): ModuleCsvImport {
-  const nothing = (problem: string): ModuleCsvImport => ({ module, newMembers: [], added: 0, rewritten: 0, problems: [problem] });
+  const nothing = (problem: string): ModuleCsvImport => ({ module, newMembers: [], added: 0, rewritten: 0, lore: 0, problems: [problem] });
   const [head, ...body] = table;
   if (!head) return nothing("The file is empty.");
   if (!isModuleCsvHeader(head)) return nothing('No "Section" and "Part" columns: export the module as CSV to see the columns it uses.');
@@ -105,6 +114,8 @@ export function tableToModule(table: string[][], module: ModuleDetails, members:
   let synopsis: string | undefined;
   let background: string | undefined;
   const hooks: string[] = [];
+  const lore = (module.lore ?? []).map((l) => ({ ...l }));
+  const loreRows = new Set<LoreEntry>();
   const sections = new Map<string, PendingSection>();
 
   body.forEach((cells, i) => {
@@ -124,7 +135,20 @@ export function tableToModule(table: string[][], module: ModuleDetails, members:
       else if (part === norm(PART.background)) background = text;
       else if (part === norm(PART.hook)) {
         if (text) hooks.push(text);
-      } else if (partRaw || text) fail(`"${partRaw || text}" needs a Section (only Synopsis, Background and Hook rows go without one).`);
+      } else if (part === norm(PART.lore) || part === norm(PART.knownLore)) {
+        const name = cell(COL.name).slice(0, LORE_NAME_MAX);
+        if (!name) return fail("Lore needs a Name.");
+        const next = { name, shown: part === norm(PART.knownLore), ...(text ? { text: text.slice(0, LORE_TEXT_MAX) } : {}) };
+        if (text.length > LORE_TEXT_MAX) fail(`"${name}" is cut to ${LORE_TEXT_MAX} characters.`);
+        const id = cell(COL.id);
+        const old = lore.find((l) => id && l.id === id) ?? lore.find((l) => norm(l.name) === norm(name));
+        if (old && loreRows.has(old)) return fail(`"${name}" is there twice: the first one counts.`);
+        if (!old && lore.length >= LORE_MAX) return fail(`"${name}" isn't added: a module holds up to ${LORE_MAX} lore entries.`);
+        const entry: LoreEntry = { id: old?.id ?? newModuleId(), ...next };
+        if (old) lore[lore.indexOf(old)] = entry;
+        else lore.push(entry);
+        loreRows.add(entry);
+      } else if (partRaw || text) fail(`"${partRaw || text}" needs a Section (only Synopsis, Background, Hook and Lore rows go without one).`);
       return;
     }
     let section = sections.get(norm(sectionTitle));
@@ -234,9 +258,12 @@ export function tableToModule(table: string[][], module: ModuleDetails, members:
   const next: ModuleDetails = { ...module, sections: out, ...(tools ? { tools } : {}) };
   if (synopsis !== undefined) next.synopsis = synopsis || undefined;
   if (background !== undefined) next.background = background || undefined;
+  if (loreRows.size) next.lore = lore;
   if (hooks.length) next.hooks = keepHooks(module.hooks ?? [], hooks);
+  const before = new Map((module.lore ?? []).map((l) => [l.id, l] as const));
+  const changedLore = [...loreRows].filter((l) => { const b = before.get(l.id); return !b || b.name !== l.name || (b.text ?? "") !== (l.text ?? "") || b.shown !== l.shown; }).length;
   for (const key of ["synopsis", "background"] as const) if (next[key] === undefined) delete next[key];
-  return { module: next, newMembers: [...newMembers.values()], added, rewritten, problems };
+  return { module: next, newMembers: [...newMembers.values()], added, rewritten, lore: changedLore, problems };
 }
 
 /** The new blocks, each taking the id of an old block that's the same (so clue progress and links keep working). */

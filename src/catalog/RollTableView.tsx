@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { rollRollTable, rollTableDie, rollTableRanges, type RollTable, type RollTableResult } from "@whisperspace/sdk";
+import { LoreText } from "../lore/LoreText";
 
 /** A roll table as printed (die ranges or chances, then results), with a Roll button to try it. */
 export function RollTableView({ table }: { table: RollTable }) {
@@ -8,7 +9,7 @@ export function RollTableView({ table }: { table: RollTable }) {
   const die = rollTableDie(table);
   return (
     <div className="roll-table-view">
-      {table.description ? <p className="muted">{table.description}</p> : null}
+      {table.description ? <LoreText text={table.description} className="muted" /> : null}
       <table className="loot-rows-table roll-rows-table">
         <thead>
           <tr>
@@ -20,7 +21,7 @@ export function RollTableView({ table }: { table: RollTable }) {
           {table.rows.map((row, i) => (
             <tr key={i} className={result?.index === i ? "rolled" : undefined}>
               <td className="muted roll-range">{ranges[i]}</td>
-              <td>{row.text}</td>
+              <td><LoreText text={row.text} as="span" className="" /></td>
             </tr>
           ))}
         </tbody>
@@ -30,7 +31,7 @@ export function RollTableView({ table }: { table: RollTable }) {
         {result ? (
           <p className="roll-result" aria-live="polite">
             {result.face !== null ? <strong>{result.face}: </strong> : null}
-            {result.row.text}
+            <LoreText text={result.row.text} as="span" className="" />
           </p>
         ) : null}
       </div>

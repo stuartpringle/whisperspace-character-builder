@@ -231,6 +231,7 @@ export function ModuleEditor({ app, list, places = [], onChanged }: { app: Build
         result.added && `${result.added} new section${result.added === 1 ? "" : "s"}`,
         result.rewritten && `${result.rewritten} rewritten (same title as yours)`,
         result.newMembers.length && `${result.newMembers.length} more entr${result.newMembers.length === 1 ? "y" : "ies"} put in the ${noun}`,
+        result.lore && `${result.lore} lore entr${result.lore === 1 ? "y" : "ies"} added or changed`,
         storyChanged && "the story (synopsis, background, hooks) as in the file",
       ].filter(Boolean);
       if (!parts.length) return alertDialog({ title: "Nothing to change", message: <><p>The file changes nothing here.</p><CsvProblemList items={result.problems} /></> });
@@ -238,7 +239,7 @@ export function ModuleEditor({ app, list, places = [], onChanged }: { app: Build
         title: `Read ${file.name} into the ${noun}?`,
         message: (
           <>
-            <p>{parts.join(", ")}. Sections it doesn't name are left as they are. Nothing is saved until you save your changes.{result.problems.length ? " These rows are skipped:" : ""}</p>
+            <p>{parts.join(", ")}. Sections and lore it doesn't name are left as they are. Nothing is saved until you save your changes.{result.problems.length ? " These rows are skipped:" : ""}</p>
             <CsvProblemList items={result.problems} />
           </>
         ),
