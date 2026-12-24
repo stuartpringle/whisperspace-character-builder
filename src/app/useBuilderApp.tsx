@@ -29,6 +29,7 @@ import { mergeHomebrew, mergeHomebrewFeats } from "../model/homebrew";
 import { useHomebrew } from "./useHomebrew";
 import { activeArmour as findActiveArmour, armourList } from "../model/armour";
 import { STEPS, STEP_KEY, STEP_PARAM, isBuilderStep, initialBuilderStep, CHARACTER_LIMIT, type AppPage, type EditorAction } from "./constants";
+import { PREF_AUTO_UPDATE, updatesThemselves } from "@whisperspace/sdk/platform-client";
 import { PREF_LANDING, PREF_VISIBILITY, accountPreference, saveAccountPreferences } from "./accountPreferences";
 
 /**
@@ -175,6 +176,10 @@ export function useBuilderApp() {
   const [settingsLandingPage, setSettingsLandingPage] = useState<"builder" | "characters">(
     () => ((localStorage.getItem("ws_pref_landing") as "builder" | "characters") || "characters")
   );
+  // Followed modules and places update themselves: the account's alone (no copy on the device).
+  const savedAutoUpdate = updatesThemselves(user?.preferences);
+  const [settingsAutoUpdate, setSettingsAutoUpdate] = useState(savedAutoUpdate);
+  useEffect(() => setSettingsAutoUpdate(savedAutoUpdate), [savedAutoUpdate, user?.id]);
   // The preferences as last saved (Settings counts its unsaved changes against these).
   const [savedPrefs, setSavedPrefs] = useState(() => ({ visibility: settingsVisibilityDefault, landing: settingsLandingPage }));
   const [settingsSaving, setSettingsSaving] = useState(false);
@@ -1094,20 +1099,24 @@ export function useBuilderApp() {
     setSaveVisibility(visibility);
     setSavedPrefs({ visibility, landing });
   };
-  const settingsChangeCount = Number(settingsVisibilityDefault !== savedPrefs.visibility) + Number(settingsLandingPage !== savedPrefs.landing);
+  const settingsChangeCount = Number(settingsVisibilityDefault !== savedPrefs.visibility) + Number(settingsLandingPage !== savedPrefs.landing) + Number(settingsAutoUpdate !== savedAutoUpdate);
   const discardSettings = () => {
     setSettingsVisibilityDefault(savedPrefs.visibility);
     setSettingsLandingPage(savedPrefs.landing);
+    setSettingsAutoUpdate(savedAutoUpdate);
     setSettingsError(null);
   };
   const saveSettings = async () => {
     setSettingsSaving(true);
     setSettingsError(null);
-    const error = user ? await saveAccountPreferences({ [PREF_VISIBILITY]: settingsVisibilityDefault, [PREF_LANDING]: settingsLandingPage }) : null;
+    // On is the default: only "off" is kept.
+    const changes = { [PREF_VISIBILITY]: settingsVisibilityDefault, [PREF_LANDING]: settingsLandingPage, [PREF_AUTO_UPDATE]: settingsAutoUpdate ? null : false };
+    const error = user ? await saveAccountPreferences(changes) : null;
     setSettingsSaving(false);
     // Not saved to the account: they stay unsaved, with the save bar saying why (Save tries again).
     if (error) return setSettingsError(error);
     applyPrefs(settingsVisibilityDefault, settingsLandingPage);
+    setUser((u) => (u ? { ...u, preferences: { ...u.preferences, ...changes } } : u));
   };
   // Signing in brings the account's preferences.
   useEffect(() => {
@@ -1594,6 +1603,8 @@ export function useBuilderApp() {
     settingsVisibilityDefault,
     setSettingsVisibilityDefault,
     settingsLandingPage,
+    settingsAutoUpdate,
+    setSettingsAutoUpdate,
     setSettingsLandingPage,
     settingsChangeCount,
     settingsSaving,

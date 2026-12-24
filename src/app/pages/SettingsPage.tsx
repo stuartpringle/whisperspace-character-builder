@@ -9,7 +9,7 @@ import { SaveBar } from "../../ui/SaveBar";
 
 import type { BuilderApp } from "../useBuilderApp";
 
-/** Account settings: default visibility and landing page, and connections to other apps. */
+/** Account settings: default visibility, landing page and automatic updates, and connections to other apps. */
 export function SettingsPage({ app }: { app: BuilderApp }) {
   const {
     user,
@@ -18,6 +18,8 @@ export function SettingsPage({ app }: { app: BuilderApp }) {
     setSettingsVisibilityDefault,
     settingsLandingPage,
     setSettingsLandingPage,
+    settingsAutoUpdate,
+    setSettingsAutoUpdate,
     settingsChangeCount,
     settingsSaving,
     settingsError,
@@ -95,6 +97,17 @@ export function SettingsPage({ app }: { app: BuilderApp }) {
             >
               <option value="builder">The builder</option>
               <option value="characters">My Characters</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="settings-updates">Modules and places you follow</label>
+            <select
+              id="settings-updates"
+              value={settingsAutoUpdate ? "auto" : "manual"}
+              onChange={(e) => setSettingsAutoUpdate(e.target.value === "auto")}
+            >
+              <option value="auto">Update by themselves</option>
+              <option value="manual">Wait for me to update them</option>
             </select>
           </div>
         </div>

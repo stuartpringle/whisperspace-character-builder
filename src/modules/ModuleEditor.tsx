@@ -748,7 +748,7 @@ export function ModuleEditor({ app, list, places = [], onChanged }: { app: Build
           <ToolsEditor module={draft} set={set} />
         </Section>
 
-        <Section title="Versions" description="Followers stay on the version they picked and are told when a new one is out, with what changed.">
+        <Section title="Versions" description="Followers get each new one with what you say changed, unless they chose to stay on the one they have.">
           {versions.length ? (
             <ul className="module-versions">
               {versions.map((v) => (

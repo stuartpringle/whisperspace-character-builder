@@ -4123,6 +4123,22 @@ button.gear-catalog-name:hover {
   font-size: 0.9em;
 }
 
+.module-card .module-updated {
+  font-weight: 600;
+}
+
+.module-update {
+  margin-top: 16px;
+}
+.module-versions .tag-chip,
+.module-versions button {
+  margin-left: 6px;
+}
+.module-update p,
+.module-update ul {
+  margin: 0 0 8px;
+}
+
 .module-new {
   margin-top: 12px;
 }
@@ -4317,6 +4333,9 @@ button.gear-catalog-name:hover {
   border-radius: 10px;
   border: 1px solid rgba(120, 170, 255, 0.35);
   background: rgba(60, 110, 220, 0.12);
+}
+p.notice.module-update {
+  margin-bottom: 0;
 }
 
 /* Play in Owlbear (/owlbear) and Connect Owlbear (/connect). */

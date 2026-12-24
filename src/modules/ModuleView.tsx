@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { isModuleList, isPlaceList, moduleFlow, moduleHasTool, sectionMembers, settingLore, type CommunityNpcList, type ModuleChanges, type ModuleVersion } from "@whisperspace/sdk/platform-client";
+import { isModuleList, isPlaceList, moduleFlow, moduleHasTool, newerVersion, sectionMembers, settingLore, updatesThemselves, versionNotes, type CommunityNpcList, type ModuleChanges, type ModuleVersion } from "@whisperspace/sdk/platform-client";
 import type { BuilderApp } from "../app/useBuilderApp";
 import { PageHeader } from "../ui/PageHeader";
 import { MODULES_PATH, PLACES_PATH } from "../app/paths";
@@ -37,7 +37,7 @@ export function ModuleView({ app, listId, onChanged, preview = false }: { app: B
   const [versions, setVersions] = useState<ModuleVersion[]>([]);
   const officialEntries = useOfficialEntries(app);
   const { members, reload: reloadMembers } = useModuleMembers(client, list && !list.gmHidden ? listId : null, list?.official, officialEntries);
-  const [changes, setChanges] = useState<ModuleChanges | null>(null);
+  const [changes, setChanges] = useState<{ from: ModuleVersion; to: ModuleVersion; changes: ModuleChanges } | null>(null);
   const [busy, setBusy] = useState(false);
   const [running, setRunning] = useState(false);
   const [copied, flashCopied] = useFlash();
@@ -97,18 +97,30 @@ export function ModuleView({ app, listId, onChanged, preview = false }: { app: B
   /** A place's GM content is on the page (a module's always is). */
   const gmShown = !list.gmHidden;
   const reportTarget = { client, type: "list" as const, id: listId, name: list.name };
-  const behind = list.following && list.version && list.latestVersion && list.version.id !== list.latestVersion.id;
+  const newer = list.following ? newerVersion(list) : null;
+  const updated = list.updated ?? [];
+  const automatic = updatesThemselves(user?.preferences);
 
-  const follow = async (versionId?: string) => {
+  const follow = async (versionId?: string, stay?: boolean) => {
     if (!user) return setAuthDialogOpen(true);
     setBusy(true);
-    const result = await client.followList(listId, readCsrfCookie(), versionId);
+    const result = await client.followList(listId, readCsrfCookie(), versionId, stay);
     setBusy(false);
     if (!result.ok) return void alertDialog({ title: "Couldn't follow it", message: result.message ?? "Something went wrong. Try again in a moment." });
     if (isPlace) await load();
     else setList(result.data.list);
     setChanges(null);
     await reloadMembers();
+    await onChanged();
+  };
+  /** They've read what's new, up to the version on the page. */
+  const markRead = async () => {
+    setBusy(true);
+    const result = await client.markListSeen(listId, readCsrfCookie(), list.version?.id);
+    setBusy(false);
+    if (!result.ok) return void alertDialog({ title: "Couldn't save that", message: result.message ?? "Something went wrong. Try again in a moment." });
+    setList({ ...list, updated: undefined, updatedFrom: undefined });
+    setChanges(null);
     await onChanged();
   };
   const unfollow = async () => {
@@ -118,11 +130,10 @@ export function ModuleView({ app, listId, onChanged, preview = false }: { app: B
     else setList(result.data.list);
     await onChanged();
   };
-  const showChanges = async () => {
-    if (!list.version) return;
-    const result = await client.getModuleChanges(listId, list.version.id);
+  const showChanges = async (from: ModuleVersion, to: ModuleVersion) => {
+    const result = await client.getModuleChanges(listId, from.id, to.id);
     if (!result.ok) return void alertDialog({ title: "Couldn't load the changes", message: "Try again in a moment." });
-    setChanges(result.data);
+    setChanges({ from, to, changes: result.data });
   };
 
   const lore = module?.lore ?? [];
@@ -168,10 +179,20 @@ export function ModuleView({ app, listId, onChanged, preview = false }: { app: B
           <AppLink href={`${base}/${encodeURIComponent(listId)}`} navigate={navigate}>Back to editing</AppLink>
         </p>
       ) : null}
-      {behind ? (
+      {updated.length ? (
+        <div className="notice module-update" role="status">
+          <p>Updated to version {updated[0]!.label} since you last looked.</p>
+          <ul>{versionNotes(updated).slice(0, 6).map((n) => <li key={n}>{n}</li>)}</ul>
+          <div className="inline wrap">
+            <button type="button" disabled={busy} onClick={() => void markRead()}>Got it</button>
+            {list.updatedFrom ? <button type="button" className="ghost" onClick={() => void showChanges(list.updatedFrom!, updated[0]!)}>See what changed</button> : null}
+          </div>
+        </div>
+      ) : null}
+      {newer ? (
         <p className="notice module-update">
-          Version {list.latestVersion!.label} is out (you're on {list.version!.label}).{" "}
-          <button type="button" className="link-button" onClick={() => void showChanges()}>What changed?</button>
+          Version {newer.label} is out ({list.stay ? "you're staying on" : "you're on"} {list.version!.label}).{" "}
+          <button type="button" className="link-button" onClick={() => void showChanges(list.version!, newer)}>What changed?</button>
         </p>
       ) : null}
       {module?.cover ? <img className="module-cover" src={module.cover} alt="" /> : null}
@@ -183,7 +204,7 @@ export function ModuleView({ app, listId, onChanged, preview = false }: { app: B
         </p>
       ) : null}
       {place?.about ? <LoreText text={place.about} className="module-notes" /> : null}
-      {!isPlace && !preview && !list.following && list.visibility === "public" ? <p className="muted">Open anything below to look it over. Follow it to use its NPCs, encounters, handouts and loot in the builder and in Owlbear. You stay on the version you follow until you choose to update.</p> : null}
+      {!isPlace && !preview && !list.following && list.visibility === "public" ? <p className="muted">Open anything below to look it over. Follow it to use its NPCs, encounters, handouts and loot in the builder and in Owlbear. {automatic ? "New versions reach you by themselves, with a note on what changed." : "You stay on the version you follow until you update it."}</p> : null}
 
       {module ? (
         <StoryView
@@ -244,11 +265,20 @@ export function ModuleView({ app, listId, onChanged, preview = false }: { app: B
 
       {versions.length ? (
         <Section title="Versions">
+          {list.following ? (
+            <p className="muted">
+              {list.stay
+                ? <>You're staying on version {list.version?.label}. <button type="button" className="link-button" disabled={busy} onClick={() => void follow()}>Keep it up to date instead</button></>
+                : automatic
+                  ? <>New versions reach you by themselves. Pick an older one to stay on it{list.version ? <>, or <button type="button" className="link-button" disabled={busy} onClick={() => void follow(list.version!.id, true)}>stay on this one</button></> : null}.</>
+                  : <>You stay on your version until you update it (<AppLink href="/settings" navigate={navigate}>Settings</AppLink>).</>}
+            </p>
+          ) : null}
           <ul className="module-versions">
             {versions.map((v) => (
               <li key={v.id}>
                 <strong>{v.label}</strong> <small className="muted">{new Date(v.createdAt).toLocaleDateString()}</small>
-                {list.version?.id === v.id ? <span className="tag-chip">{list.following ? "You're on this one" : "Showing"}</span> : list.following ? (
+                {list.version?.id === v.id ? <span className="tag-chip">{list.following ? (list.stay ? "You're staying on this one" : "You're on this one") : "Showing"}</span> : list.following ? (
                   <button type="button" className="ghost" disabled={busy} onClick={() => void follow(v.id)}>Use this version</button>
                 ) : null}
                 {v.changelog ? <p>{v.changelog}</p> : null}
@@ -258,15 +288,17 @@ export function ModuleView({ app, listId, onChanged, preview = false }: { app: B
         </Section>
       ) : null}
 
-      {changes && list.latestVersion ? (
+      {changes ? (
         <ChangesDialog
-          changes={changes}
-          from={list.version!.label}
-          to={list.latestVersion.label}
-          changelog={versions.filter((v) => v.number > (list.version?.number ?? 0)).map((v) => `${v.label}: ${v.changelog ?? "(no notes)"}`)}
+          changes={changes.changes}
+          from={changes.from.label}
+          to={changes.to.label}
+          changelog={versionNotes(versions.filter((v) => v.number > changes.from.number && v.number <= changes.to.number))}
           mine={[...homebrew.items.filter((i) => i.owned && i.sourceId).map((i) => ({ name: i.name, sourceId: i.sourceId! })), ...myNpcCopies]}
           busy={busy}
-          onUpdate={() => void follow(list.latestVersion!.id)}
+          // Already on the new one: read, or go back. Otherwise: update, or stay.
+          yes={changes.to.id === list.version?.id ? { label: "Got it", run: markRead } : { label: `Update to ${changes.to.label}`, run: () => follow() }}
+          no={changes.to.id === list.version?.id ? { label: `Go back to ${changes.from.label} and stay on it`, run: () => follow(changes.from.id) } : { label: `Stay on ${changes.from.label}`, run: () => setChanges(null) }}
           onClose={() => setChanges(null)}
         />
       ) : null}
@@ -282,7 +314,8 @@ function ChangesDialog(props: {
   changelog: string[];
   mine: Array<{ name: string; sourceId: string }>;
   busy: boolean;
-  onUpdate: () => void;
+  yes: { label: string; run: () => void };
+  no: { label: string; run: () => void };
   onClose: () => void;
 }) {
   const { changes } = props;
@@ -309,8 +342,8 @@ function ChangesDialog(props: {
           </p>
         ) : null}
         <div className="inline">
-          <button type="button" disabled={props.busy} onClick={props.onUpdate}>Update to {props.to}</button>
-          <button type="button" className="ghost" onClick={props.onClose}>Stay on {props.from}</button>
+          <button type="button" disabled={props.busy} onClick={props.yes.run}>{props.yes.label}</button>
+          <button type="button" className="ghost" disabled={props.busy} onClick={props.no.run}>{props.no.label}</button>
         </div>
       </div>
     </Modal>
