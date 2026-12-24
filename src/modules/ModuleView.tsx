@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { isModuleList, isPlaceList, moduleFlow, moduleHasTool, sectionMembers, type CommunityNpcList, type ModuleChanges, type ModuleVersion } from "@whisperspace/sdk/platform-client";
+import { isModuleList, isPlaceList, moduleFlow, moduleHasTool, sectionMembers, settingLore, type CommunityNpcList, type ModuleChanges, type ModuleVersion } from "@whisperspace/sdk/platform-client";
 import type { BuilderApp } from "../app/useBuilderApp";
 import { PageHeader } from "../ui/PageHeader";
 import { MODULES_PATH, PLACES_PATH } from "../app/paths";
 import { Redirect } from "../ui/Redirect";
 import { MerchantsView } from "../campaigns/CampaignMerchants";
-import { PlacePath, PlacesInside, PlayerMaps, usePlaceSurroundings, useShowGm } from "../places/PlaceParts";
+import { PlacePath, PlacesInside, PlayerMaps, usePlaceSurroundings } from "../places/PlaceParts";
+import { useShowGm } from "../ui/showGm";
 import { modulePath } from "./ModuleCard";
 import { Section } from "../ui/Section";
 import { Modal } from "../ui/Modal";
 import { readCsrfCookie } from "../platform/characterApi";
-import { memberKey, moduleFacts, useModuleMembers } from "./moduleMembers";
+import { memberKey, moduleFacts, useModuleMembers, type ModuleMember } from "./moduleMembers";
+import { membersByKey, useOuterLore, useSetting, useSettingSources } from "../places/useSetting";
 import { useOfficialEntries } from "../catalog/officialEntries";
 import { LoreProvider, LoreText } from "../lore/LoreText";
 import { LoreView } from "../lore/LoreEditor";
@@ -69,7 +71,15 @@ export function ModuleView({ app, listId, onChanged, preview = false }: { app: B
   }, [client, listId, gm]);
   useEffect(() => void load(), [load]);
 
-  const byKey = useMemo(() => new Map(members.map((m) => [memberKey(m), m])), [members]);
+  // Where it's set: the places it uses, and what those are inside.
+  const { setting } = useSetting(client, list?.module?.places);
+  const sources = useSettingSources(setting, officialEntries);
+  const byKey = useMemo(() => membersByKey(members, sources), [members, sources]);
+  const memberHref = (m: ModuleMember) => (m.href ? `${m.href}?list=${encodeURIComponent(m.place?.id ?? listId)}` : null);
+  const memberName = (m: ModuleMember) => {
+    const href = memberHref(m);
+    return <><span className="tag-chip">{m.kindLabel}</span> {href ? <a href={href}>{m.name}</a> : m.name}{m.place ? <small className="muted"> in {m.place.name}</small> : null}</>;
+  };
   const flow = useMemo(() => moduleFlow({ sections: list?.module?.sections ?? [] }), [list?.module?.sections]);
   const paths = !!list?.module && moduleHasTool(list.module, "paths");
   const openFile = useOpenModuleFile(client, listId);
@@ -77,6 +87,7 @@ export function ModuleView({ app, listId, onChanged, preview = false }: { app: B
   const noun = isPlace ? "place" : "module";
   const base = isPlace ? PLACES_PATH : MODULES_PATH;
   const around = usePlaceSurroundings(client, listId, isPlace);
+  const outerLore = useOuterLore(client, listId, gm, isPlace);
   if (missing !== null) return <Unavailable status={missing} gone={`This ${noun} doesn't exist or isn't shared.`} failed={`Couldn't load the ${noun}.`} back={{ href: base, label: isPlace ? "Places" : "Modules" }} navigate={navigate} onRetry={() => void load()} />;
   if (!list) return <p className="muted page-loading">Loading…</p>;
   // Places and modules have pages of their own (an old link, a report's).
@@ -118,11 +129,11 @@ export function ModuleView({ app, listId, onChanged, preview = false }: { app: B
   const inSections = new Set((module?.sections ?? []).flatMap((sec) => sectionMembers(sec).map(memberKey)));
   const unplaced = members.filter((m) => !inSections.has(memberKey(m)));
   return (
-    <LoreProvider lore={lore} author={false} note={(l) => (l.shown ? (gmShown ? (isPlace ? "Players may read this." : "Players know this from the start.") : null) : null)}>
+    <LoreProvider lore={[...lore, ...settingLore(setting.places), ...outerLore]} author={false} note={(l) => (l.shown ? (gmShown ? (isPlace ? "Players may read this." : "Players know this from the start.") : null) : null)}>
       {around ? <PlacePath path={around.path} navigate={navigate} /> : null}
       <PageHeader
         title={list.name}
-        subtitle={[list.author ? `By ${list.author}` : null, module ? moduleFacts(module) : null, list.version ? `Version ${list.version.label}` : null, `${list.followers} following`].filter(Boolean).join(" · ")}
+        subtitle={[list.author ? `By ${list.author}` : null, module ? moduleFacts({ ...module, places: undefined }) : null, list.version ? `Version ${list.version.label}` : null, `${list.followers} following`].filter(Boolean).join(" · ")}
         actions={
           <>
             {copied ? <span className="muted" role="status">Link copied</span> : null}
@@ -166,6 +177,11 @@ export function ModuleView({ app, listId, onChanged, preview = false }: { app: B
       {module?.cover ? <img className="module-cover" src={module.cover} alt="" /> : null}
       {list.hidden ? <p className="npc-error" role="note">{hiddenNote(list.owned)}</p> : null}
       {module?.blurb ? <p className="module-blurb">{module.blurb}</p> : list.description ? <p className="module-blurb">{list.description}</p> : null}
+      {module?.places?.length ? (
+        <p>
+          Set in {module.places.map((p, i) => <span key={p.id}>{i ? ", " : ""}<AppLink href={`${PLACES_PATH}/${encodeURIComponent(p.id)}`} navigate={navigate}>{p.name}</AppLink></span>)}.
+        </p>
+      ) : null}
       {place?.about ? <LoreText text={place.about} className="module-notes" /> : null}
       {!isPlace && !preview && !list.following && list.visibility === "public" ? <p className="muted">Open anything below to look it over. Follow it to use its NPCs, encounters, handouts and loot in the builder and in Owlbear. You stay on the version you follow until you choose to update.</p> : null}
 
@@ -174,7 +190,7 @@ export function ModuleView({ app, listId, onChanged, preview = false }: { app: B
           module={module}
           handoutLink={(id) => {
             const m = byKey.get(memberKey({ type: "homebrew", id }));
-            return m ? { name: m.name, href: m.href ? `${m.href}?list=${encodeURIComponent(listId)}` : null } : null;
+            return m ? { name: m.name, href: memberHref(m) } : null;
           }}
         />
       ) : null}
@@ -199,11 +215,11 @@ export function ModuleView({ app, listId, onChanged, preview = false }: { app: B
             section={section}
             sections={module?.sections ?? []}
             paths={paths}
-            files={module?.files ?? []}
-            onOpenFile={(f) => void openFile(f)}
+            source={{ module: module ?? {}, setting: setting.places }}
+            onOpenFile={(f, from) => void openFile(f, from)}
             member={(ref) => {
               const m = byKey.get(memberKey(ref));
-              return m ? <><span className="tag-chip">{m.kindLabel}</span> {m.href ? <a href={`${m.href}?list=${encodeURIComponent(listId)}`}>{m.name}</a> : m.name}</> : null;
+              return m ? memberName(m) : null;
             }}
           />
           {paths ? <SectionLeadsView section={section} sections={module?.sections ?? []} /> : null}
@@ -214,7 +230,7 @@ export function ModuleView({ app, listId, onChanged, preview = false }: { app: B
         <Section title="Who and what's here">
           <ul className="module-items">
             {unplaced.map((m) => (
-              <li key={memberKey(m)} className="module-item"><span className="tag-chip">{m.kindLabel}</span> {m.href ? <a href={`${m.href}?list=${encodeURIComponent(listId)}`}>{m.name}</a> : m.name}</li>
+              <li key={memberKey(m)} className="module-item">{memberName(m)}</li>
             ))}
           </ul>
         </Section>

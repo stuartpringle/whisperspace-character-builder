@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import { MODULE_AI_NOTE_MAX, MODULE_AI_USE_LABEL, MODULE_MATURE_HINT, MODULE_MATURE_LABEL, MODULE_LENGTHS, MODULE_LENGTH_LABEL, MODULE_SECTIONS_MAX, blockText, missingLore, moduleFlow, moduleHasTool, moduleTexts, withoutModuleFile, withoutSectionPins, sectionMembers, withSectionMembers, withoutSectionMember, type HomebrewEntry, type HomebrewKind, type ModuleBlock, type ModuleDetails, type ModuleFile, type ModuleAiUse, type ModuleLength, type ModuleSection, type ModuleVersion, type CommunityNpcList, type NpcList, type PlaceDetails, type UnpublishedModuleChanges } from "@whisperspace/sdk/platform-client";
+import { MODULE_AI_NOTE_MAX, MODULE_AI_USE_LABEL, MODULE_MATURE_HINT, MODULE_MATURE_LABEL, MODULE_LENGTHS, MODULE_LENGTH_LABEL, MODULE_SECTIONS_MAX, blockText, missingLore, moduleFlow, moduleHasTool, moduleTexts, withoutModuleFile, withoutSectionPins, sectionMembers, withSectionMembers, withoutSectionMember, type HomebrewEntry, type HomebrewKind, type ModuleBlock, type ModuleDetails, type ModuleFile, type ModuleAiUse, type ModuleLength, type ModuleSection, type ModuleVersion, settingLore, withoutPlace, type ModulePlaceRef, type CommunityNpcList, type NpcList, type PlaceDetails, type UnpublishedModuleChanges } from "@whisperspace/sdk/platform-client";
 import type { BuilderApp } from "../app/useBuilderApp";
 import { BESTIARY_PATH, MODULES_PATH, PLACES_PATH } from "../app/paths";
 import { MerchantsEditor } from "../campaigns/CampaignMerchants";
 import { partyCatalog } from "../campaigns/partyCatalog";
-import { PlaceFields } from "../places/PlaceParts";
+import { PlaceFields, PlacesUsed } from "../places/PlaceParts";
+import { membersByKey, useOuterLore, useSetting, useSettingSources } from "../places/useSetting";
 import { PageHeader } from "../ui/PageHeader";
 import { Section } from "../ui/Section";
 import { ModuleStylePanel } from "./print/StylePanel";
@@ -73,6 +74,11 @@ export function ModuleEditor({ app, list, places = [], onChanged }: { app: Build
   const Noun = place ? "Place" : "Module";
   const base = place ? PLACES_PATH : MODULES_PATH;
   const setPlace = (patch: Partial<PlaceDetails>) => setDraft((d) => (d.place ? { ...d, place: { ...d.place, ...patch } } : d));
+  // Where it's set: the places it uses, what they hold and what they're inside (a place: what it's inside).
+  const { setting } = useSetting(client, draft.places);
+  const sources = useSettingSources(setting, officialEntries);
+  const outerLore = useOuterLore(client, list.id, true, !!place);
+  const farLore = useMemo(() => [...settingLore(setting.places), ...outerLore], [setting, outerLore]);
   const catalog = useMemo(() => partyCatalog(app.shopGearData, homebrew.items), [app.shopGearData, homebrew.items]);
   const [copied, flashCopied] = useFlash();
   const [running, setRunning] = useState(false);
@@ -139,7 +145,7 @@ export function ModuleEditor({ app, list, places = [], onChanged }: { app: Build
         const saved = module.place ? { ...module, place: { ...module.place, parentName: result.data.list.module?.place?.parentName } } : module;
         setSavedModule(saved);
         setDraft((d) => (d === module ? saved : d));
-      } else if (result.error === "invalid_place") problem = result.message ?? "It can't be inside that place.";
+      } else if (result.error === "invalid_place") problem = result.message ?? (place ? "It can't be inside that place." : "One of its places can't be used.");
       else problem = result.error === "module_too_large" ? `This ${noun} is too large to save.` : result.error === "ai_content" ? `${result.message ?? "It has content made with AI"} Change "AI content" under Details, or take that out.` : result.message ? `Couldn't save the module: ${result.message}` : "Couldn't save the module.";
     }
     if (!problem && name.trim() && name.trim() !== list.name) {
@@ -188,14 +194,14 @@ export function ModuleEditor({ app, list, places = [], onChanged }: { app: Build
   };
 
   // ---- members ---------------------------------------------------------------------------------
-  const byKey = useMemo(() => new Map(shownMembers.map((m) => [memberKey(m), m])), [shownMembers]);
+  const byKey = useMemo(() => membersByKey(shownMembers, sources), [shownMembers, sources]);
   const placed = new Set(draft.sections.flatMap((s) => sectionMembers(s).map(memberKey)));
   const unplaced = shownMembers.filter((m) => !placed.has(memberKey(m)));
   const privateMembers = shownMembers.filter((m) => !m.shared);
   const sectionOf = (key: string) => draft.sections.find((s) => sectionMembers(s).some((it) => memberKey(it) === key))?.title ?? null;
 
   // ---- CSV: the writing (moduleCsv.ts) and what's in it (contentsCsv.ts), into the draft ----
-  const exportWritingCsv = () => downloadText(csvFilename(`${name || list.name} module`), moduleToCsv(draftRef.current, shownMembers.map(memberEntry)));
+  const exportWritingCsv = () => downloadText(csvFilename(`${name || list.name} module`), moduleToCsv(draftRef.current, [...byKey.values()].map(memberEntry)));
   const exportContentsCsv = () => downloadText(csvFilename(`${name || list.name} contents`), contentsToCsv(shownMembers.map(memberEntry)));
   /** Puts entries a CSV named into the module (waiting for Save, like Add content). */
   const addPending = (added: ModuleMember[]) => {
@@ -265,16 +271,18 @@ export function ModuleEditor({ app, list, places = [], onChanged }: { app: Build
     if (copy) void navigate(`${base}/${encodeURIComponent(copy.id)}`);
   };
 
-  const makePublic = async () => {
+  const shareMembers = async (visibility: "module" | "public") => {
     const ok = await confirmDialog({
-      title: `Make ${privateMembers.length === 1 ? "it" : `these ${privateMembers.length}`} public?`,
+      title: visibility === "public" ? `Make ${privateMembers.length === 1 ? "it" : `these ${privateMembers.length}`} public?` : `Share ${privateMembers.length === 1 ? "it" : `these ${privateMembers.length}`} in your modules only?`,
       message: (
         <>
-          {names(privateMembers, 6)} will be shared in the community (credited to your display name), so published versions include {privateMembers.length === 1 ? "it" : "them"}.
+          {visibility === "public"
+            ? <>{names(privateMembers, 6)} will be shared in the community (credited to your display name), so published versions include {privateMembers.length === 1 ? "it" : "them"}.</>
+            : <>{names(privateMembers, 6)} won't be in the community. GMs who have a shared module or place of yours that {privateMembers.length === 1 ? "it's" : "they're"} in get {privateMembers.length === 1 ? "it" : "them"} there, credited to your display name; anyone else following it is asked first, as it may be a spoiler.</>}
           <GuidelinesNote />
         </>
       ),
-      confirmLabel: "Make public",
+      confirmLabel: visibility === "public" ? "Make public" : "Share in modules only",
     });
     if (!ok) return;
     const failed: string[] = [];
@@ -283,12 +291,12 @@ export function ModuleEditor({ app, list, places = [], onChanged }: { app: Build
         if (m.type === "npc") {
           const got = await client.getNpc(m.id);
           if (!got.ok) return got;
-          return client.updateNpc(m.id, got.data.record, { csrfToken: readCsrfCookie(), visibility: "public", ifUnmodifiedSince: got.data.record.updatedAt });
+          return client.updateNpc(m.id, got.data.record, { csrfToken: readCsrfCookie(), visibility, ifUnmodifiedSince: got.data.record.updatedAt });
         }
         const got = await client.getHomebrew(m.id);
         if (!got.ok) return got;
         const { kind, entry, description } = got.data.item;
-        return client.updateHomebrew(m.id, { kind, entry, description: description ?? null, visibility: "public" }, readCsrfCookie());
+        return client.updateHomebrew(m.id, { kind, entry, description: description ?? null, visibility }, readCsrfCookie());
       }, "Shared content is credited to your display name.");
       if (!result.ok) failed.push(m.name);
     }
@@ -296,7 +304,7 @@ export function ModuleEditor({ app, list, places = [], onChanged }: { app: Build
     setPendingAdd((prev) => prev.map((m) => (privateMembers.some((p) => memberKey(p) === memberKey(m)) && !failed.includes(m.name) ? { ...m, shared: true } : m)));
     void homebrew.reload();
     void refreshChanges();
-    if (failed.length) await alertDialog({ title: "Some couldn't be made public", message: names(failed.map((n) => ({ name: n })), 6) });
+    if (failed.length) await alertDialog({ title: "Some couldn't be shared", message: names(failed.map((n) => ({ name: n })), 6) });
   };
 
   const removeFromModule = (m: ModuleMember) => {
@@ -309,11 +317,13 @@ export function ModuleEditor({ app, list, places = [], onChanged }: { app: Build
   // ---- adding: existing content, or new in place ----------------------------------------------
   const [adding, setAdding] = useState<number | null>(null);
   const [creating, setCreating] = useState<{ kind: HomebrewKind; section: number; entry?: Partial<HomebrewEntry> } | null>(null);
-  const addItems = (section: number, added: ModuleMember[]) => {
+  const addItems = (section: number, picked: ModuleMember[]) => {
+    // What a place has stays the place's: the section names it, the module's own list doesn't grow.
+    const added = picked.filter((m) => !m.place);
     const keys = new Set(added.map(memberKey));
     setPendingRemove((prev) => new Set([...prev].filter((k) => !keys.has(k))));
     setPendingAdd((prev) => [...prev.filter((m) => !keys.has(memberKey(m))), ...added]);
-    setDraft((d) => ({ ...d, sections: d.sections.map((s, j) => (j === section ? withSectionMembers(s, added) : s)) }));
+    setDraft((d) => ({ ...d, sections: d.sections.map((s, j) => (j === section ? withSectionMembers(s, picked.map(({ type, id, place: from }) => ({ type, id, ...(from ? { place: from.id } : {}) }))) : s)) }));
     setAdding(null);
   };
   const create = async (section: number, kind: "npc" | HomebrewKind) => {
@@ -390,13 +400,14 @@ export function ModuleEditor({ app, list, places = [], onChanged }: { app: Build
       setDragItem(null);
       setDropOn(null);
       if (from === to) return;
-      const item = byKey.get(key) ?? (from >= 0 ? sectionMembers(draftRef.current.sections[from]).find((it) => memberKey(it) === key) : undefined);
-      if (!item) return;
+      const block = from >= 0 ? draftRef.current.sections[from].blocks.find((b) => b.type === "member" && memberKey(b.member) === key) : undefined;
+      const item = block?.type === "member" ? { ...block.member, place: block.place } : byKey.get(key);
+      if (!item || (item.place && to < 0)) return;
       setDraft((d) => ({
         ...d,
         sections: d.sections.map((s, j) => {
           const without = j === from ? withoutSectionMember(s, key) : s;
-          return j === to ? withSectionMembers(without, [{ type: item.type, id: item.id }]) : without;
+          return j === to ? withSectionMembers(without, [{ type: item.type, id: item.id, ...(typeof item.place === "string" ? { place: item.place } : {}) }]) : without;
         }),
       }));
     },
@@ -420,6 +431,11 @@ export function ModuleEditor({ app, list, places = [], onChanged }: { app: Build
           blocks: x.blocks.some((b) => b.type === "clue" && b.to === s.id) ? x.blocks.map((b) => (b.type === "clue" && b.to === s.id ? { id: b.id, type: "clue" as const, text: b.text } : b)) : x.blocks,
         })),
     }));
+  };
+  const dropPlace = async (p: ModulePlaceRef) => {
+    const used = draft.sections.reduce((n, s) => n + s.blocks.filter((b) => "place" in b && b.place === p.id).length, 0);
+    if (used && !(await confirmDialog({ title: `Take ${p.name} out?`, message: `${used === 1 ? "The one thing" : `The ${used} things`} your sections use from it ${used === 1 ? "goes" : "go"} too. ${p.name} itself stays as it is.`, confirmLabel: "Take it out", danger: true }))) return;
+    setDraft((d) => withoutPlace(d, p.id));
   };
   const [editingVersion, setEditingVersion] = useState<ModuleVersion | null>(null);
   const withdraw = async (v: ModuleVersion) => {
@@ -459,6 +475,7 @@ export function ModuleEditor({ app, list, places = [], onChanged }: { app: Build
     m ? (
       <>
         <span className="tag-chip">{m.kindLabel}</span> {m.href ? <a href={m.href}>{m.name}</a> : m.name}
+        {m.place ? <small className="muted"> in {m.place.name}</small> : null}
         {!m.shared ? <small className="balance-flag"> private</small> : null}
       </>
     ) : (
@@ -550,7 +567,9 @@ export function ModuleEditor({ app, list, places = [], onChanged }: { app: Build
         {privateMembers.length ? (
           <p>
             <small className="balance-flag">{privateMembers.length} private</small> {names(privateMembers)} {privateMembers.length === 1 ? "is" : "are"} left out of published versions.{" "}
-            <button type="button" className="link-button" onClick={() => void makePublic()}>Make {privateMembers.length === 1 ? "it" : "them"} public</button>
+            <button type="button" className="link-button" title="Kept out of the community: only GMs with your modules and places have them" onClick={() => void shareMembers("module")}>Share in modules only</button>
+            {" or "}
+            <button type="button" className="link-button" onClick={() => void shareMembers("public")}>make {privateMembers.length === 1 ? "it" : "them"} public</button>
           </p>
         ) : null}
       </div>
@@ -571,13 +590,19 @@ export function ModuleEditor({ app, list, places = [], onChanged }: { app: Build
         <Section title="Lore" description={`People, places, things and rumours: write each once and link to it from anywhere in the ${noun}.${place ? "" : " A campaign that runs the module has them too."}`}>
           <LoreEditor
             lore={draft.lore ?? []}
-            missing={missingLore(moduleTexts(draft), draft.lore ?? [])}
+            missing={missingLore(moduleTexts(draft), [...(draft.lore ?? []), ...farLore])}
             onChange={(lore) => set({ lore: lore.length ? lore : undefined })}
             shown={place ? { label: "Players may read it", hint: "Shown on the place's page to anyone" } : { label: "Players know it", hint: "Players may read it from the start of a campaign that runs this module" }}
             placeholder="Who or what it is. For the GM, unless players know it."
             where={place ? "any text here" : "the story, sections, clues, clocks and other lore"}
           />
         </Section>
+
+        {place ? null : (
+          <Section title="Places" description="Where it's set. Its sections can use their NPCs, maps, shops and tables, and links find their lore. Nothing is copied: they stay their author's.">
+            <PlacesUsed used={draft.places ?? []} choices={places} onAdd={(p) => set({ places: [...(draft.places ?? []), p] })} onRemove={(p) => void dropPlace(p)} navigate={navigate} />
+          </Section>
+        )}
 
         {place ? (
           <Section title="Merchants" description="Shops here. Ticked Shown: anyone may read the name, notes and prices.">
@@ -613,8 +638,8 @@ export function ModuleEditor({ app, list, places = [], onChanged }: { app: Build
                 onChange={(blocks) => setSection(i, { blocks })}
                 member={(ref) => memberLine(byKey.get(memberKey(ref)), memberKey(ref), i)}
                 onAddContent={() => setAdding(i)}
-                files={files}
-                onOpenFile={(f) => void openFile(f)}
+                source={{ module: draft, setting: setting.places }}
+                onOpenFile={(f, from) => void openFile(f, from)}
               />
               {paths ? <SectionLeadsEditor section={section} sections={draft.sections} onChange={(patch) => setSection(i, patch)} /> : null}
             </div>
@@ -766,6 +791,7 @@ export function ModuleEditor({ app, list, places = [], onChanged }: { app: Build
           officialEntries={officialEntries}
           sectionTitle={draft.sections[adding].title}
           inSection={new Set(sectionMembers(draft.sections[adding]).map(memberKey))}
+          places={sources}
           sectionOf={sectionOf}
           onAdd={(added) => addItems(adding, added)}
           onCreate={(kind) => void create(adding, kind)}

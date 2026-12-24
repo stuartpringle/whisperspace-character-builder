@@ -5,6 +5,7 @@ import { withMyVersions } from "@whisperspace/sdk";
 import { Modal } from "../ui/Modal";
 import { fromHomebrew, fromNpc, fromOfficial, memberKey, type ModuleMember } from "./moduleMembers";
 import type { OfficialEntry } from "../catalog/officialEntries";
+import type { SettingSource } from "../places/useSetting";
 
 /** What a module section can have made for it in place (NPCs open the Bestiary's editor). */
 export const MODULE_NEW_KINDS: Array<{ kind: "npc" | HomebrewKind; label: string }> = [
@@ -16,7 +17,7 @@ export const MODULE_NEW_KINDS: Array<{ kind: "npc" | HomebrewKind; label: string
   { kind: "pregen", label: "Pregen" },
 ];
 
-type Filter = "all" | "npc" | "encounter" | "handout" | "loottable" | "rolltable" | "pregen" | "other";
+type Filter = `place:${string}` | "all" | "npc" | "encounter" | "handout" | "loottable" | "rolltable" | "pregen" | "other";
 const FILTERS: Array<{ id: Filter; label: string }> = [
   { id: "all", label: "All" },
   { id: "npc", label: "NPCs" },
@@ -42,6 +43,7 @@ export function AddContentDialog({
   sectionTitle,
   inSection,
   sectionOf,
+  places = [],
   onAdd,
   onCreate,
   onClose,
@@ -55,6 +57,8 @@ export function AddContentDialog({
   inSection: Set<string>;
   /** Which other section a member key is in, if any. */
   sectionOf: (key: string) => string | null;
+  /** The places the module uses: what they have can be added too. */
+  places?: SettingSource[];
   onAdd: (members: ModuleMember[]) => void;
   onCreate: (kind: "npc" | HomebrewKind) => void;
   onClose: () => void;
@@ -99,11 +103,14 @@ export function AddContentDialog({
       member: fromOfficial(e.key, officialEntries!),
       detail: `${HOMEBREW_KIND_LABEL[e.kind] ?? e.kind} · core rules`,
     }));
-    return [...fromNpcs, ...homebrewChoices, ...officialChoices].sort((a, b) => a.name.localeCompare(b.name));
-  }, [npcs, homebrew, officialEntries]);
+    // From a place, before the same thing from elsewhere: it then stays with the place.
+    const fromPlaces = places.flatMap((p) => p.members.filter((m) => m.type !== "official").map<Choice>((m) => ({ type: m.type, id: m.id, name: m.name, filter: m.type === "npc" ? "npc" : MAIN_KINDS.has(m.kind ?? "") ? (m.kind as Filter) : "other", member: m, detail: `${m.kindLabel} · in ${p.name}` })));
+    const held = new Set(fromPlaces.map(memberKey));
+    return [...fromPlaces, ...[...fromNpcs, ...homebrewChoices, ...officialChoices].filter((c) => !held.has(memberKey(c)))].sort((a, b) => a.name.localeCompare(b.name));
+  }, [npcs, homebrew, officialEntries, places]);
 
   const q = query.trim().toLowerCase();
-  const shown = choices.filter((c) => (filter === "all" || c.filter === filter) && (!q || c.name.toLowerCase().includes(q) || c.detail.toLowerCase().includes(q)));
+  const shown = choices.filter((c) => (filter === "all" || c.filter === filter || filter === `place:${c.member.place?.id}`) && (!q || c.name.toLowerCase().includes(q) || c.detail.toLowerCase().includes(q)));
   const toggle = (key: string) =>
     setPicked((prev) => {
       const next = new Set(prev);
@@ -125,7 +132,7 @@ export function AddContentDialog({
       <div className="add-content-filters">
         <input type="search" value={query} placeholder="Find NPCs, homebrew and rules entries…" aria-label="Find NPCs, homebrew and rules entries" data-autofocus onChange={(e) => setQuery(e.target.value)} />
         <div className="inline wrap catalog-source-chips" role="group" aria-label="Show">
-          {FILTERS.map((f) => (
+          {[...FILTERS, ...places.map((p) => ({ id: `place:${p.id}` as const, label: p.name }))].map((f) => (
             <button key={f.id} type="button" className={`ghost${filter === f.id ? " active" : ""}`} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>{f.label}</button>
           ))}
         </div>

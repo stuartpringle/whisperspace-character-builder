@@ -1,3 +1,4 @@
+import { CONTENT_VISIBILITY_LABEL } from "@whisperspace/sdk/platform-client";
 import { copyName } from "../ui/copyName";
 import { deleteNpcListConfirmed, shareNpcList, duplicateNpcList } from "./shareList";
 import { addToModuleSection } from "../modules/moduleMembers";
@@ -61,6 +62,7 @@ type Props = {
 
 import { BESTIARY_PATH, MODULES_PATH } from "../app/paths";
 import { copyLink } from "../ui/copyLink";
+import { useShowGm } from "../ui/showGm";
 import { useFlash } from "../ui/useFlash";
 import { AiLabel } from "../ui/AiUse";
 
@@ -88,7 +90,6 @@ const SCOPES: Array<{ id: NpcListScope; label: string; title: string; about: str
   { id: "all", label: "Everything", title: "Every NPC", about: "Including other people's private NPCs (admin only).", needsAdmin: true },
 ];
 
-const VISIBILITY_BADGE: Record<string, string> = { official: "Official", public: "Public", private: "Private" };
 
 /** /bestiary/new?module=<list id>&section=<section id>: a module's "+ New NPC" (goes back there when done). */
 const moduleTarget = () => {
@@ -248,6 +249,9 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
   // ---- list -----------------------------------------------------------------
   const [scope, setScope] = useState<NpcListScope>("default");
   const [items, setItems] = useState<NpcSummary[]>([]);
+  const [showGm, setShowGm] = useShowGm();
+  /** NPCs of someone else's module kept back until GM content is asked for. */
+  const [gmHidden, setGmHidden] = useState(0);
   const [listError, setListError] = useState("");
   const [loading, setLoading] = useState(false);
   const [typeFilter, setTypeFilter] = useState<NpcType | "all">("all");
@@ -262,12 +266,13 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
   const refreshList = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true);
     const [result, mine] = await Promise.all([
-      client.listNpcs(effectiveScope, activeListId ? { list: activeListId } : undefined),
+      client.listNpcs(effectiveScope, activeListId ? { list: activeListId, gm: showGm } : undefined),
       // Someone else's list: your own copies of its NPCs stand in for them ("my version").
       viewedList && user ? client.listNpcs("mine") : null,
     ]);
     setLoading(false);
     if (result.ok) {
+      setGmHidden(result.data.gmHidden ?? 0);
       setItems(mine?.ok ? withMyNpcVersions(result.data.items, mine.data.items) : result.data.items);
       setListError("");
     } else if (result.error === "list_not_found") {
@@ -279,7 +284,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
       setListError(describeNpcError(result));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, effectiveScope, activeListId, viewedList, user?.id]);
+  }, [client, effectiveScope, activeListId, viewedList, user?.id, showGm]);
 
   useEffect(() => {
     if (route.kind === "list") void refreshList();
@@ -658,7 +663,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
           {current && (
             <div className="npc-view-actions">
               {npcCopied ? <span className="muted" role="status">Link copied</span> : null}
-              <span className="tag-chip">{current.meta.visibility === "public" && !current.meta.owned ? "Community" : VISIBILITY_BADGE[current.meta.visibility]}</span>
+              <span className="tag-chip">{!current.meta.owned && current.meta.visibility === "public" ? "Community" : !current.meta.owned && current.meta.visibility === "module" ? "For GMs" : CONTENT_VISIBILITY_LABEL[current.meta.visibility]}</span>
               {current.meta.author && !current.meta.owned ? <span className="muted">by {current.meta.author}</span> : null}
               {current.meta.editable ? (
                 <button type="button" className="primary" onClick={() => go(`${BESTIARY_PATH}/${encodeURIComponent(current.record.id)}/edit`)}>
@@ -678,12 +683,12 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
                   user && { label: "Lists…", hint: "Add it to or remove it from your lists", onSelect: () => setPickerOpen(true) },
                   current.meta.editable && !current.meta.owned && user && { label: "Make my version", hint: "A copy in your NPCs to change", onSelect: () => void copyNpc(current.record.id) },
                   current.meta.visibility !== "private" || current.meta.owned
-                    ? { label: "Copy link", hint: current.meta.visibility === "private" ? "Private: only you can open it" : undefined, onSelect: () => void copyLink(`${window.location.origin}${BESTIARY_PATH}/${encodeURIComponent(current.record.id)}`, "Link to this NPC").then((ok) => ok && flashNpcCopied()) }
+                    ? { label: "Copy link", hint: current.meta.visibility === "private" ? "Private: only you can open it" : current.meta.visibility === "module" ? "Opens for GMs with a module or place it's in" : undefined, onSelect: () => void copyLink(`${window.location.origin}${BESTIARY_PATH}/${encodeURIComponent(current.record.id)}`, "Link to this NPC").then((ok) => ok && flashNpcCopied()) }
                     : null,
                   current.meta.owned && { label: "Duplicate", hint: "A private copy to change", onSelect: () => void duplicateNpc(current) },
                   { label: "Copy as text", hint: "The stat block in the rulebook's layout", onSelect: () => setQuick("text") },
                   current.meta.editable && { label: "Delete", danger: true, onSelect: () => void deleteNpc(current) },
-                  ...moderationItems(current.meta.visibility === "public" && !current.meta.owned ? { client, type: "npc", id: current.record.id, name: current.record.name || "this NPC" } : null, user, () => void go(BESTIARY_PATH), onRequestLogin),
+                  ...moderationItems((current.meta.visibility === "public" || current.meta.visibility === "module") && !current.meta.owned ? { client, type: "npc", id: current.record.id, name: current.record.name || "this NPC" } : null, user, () => void go(BESTIARY_PATH), onRequestLogin),
                 ]}
               />
             </div>
@@ -873,7 +878,7 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
                   {activeList.hidden ? <p className="npc-error" role="note">{hiddenNote(true)}</p> : null}
                   {activeList.visibility === "public" && activeList.hiddenCount ? (
                     <p className="muted list-hidden-note">
-                      {activeList.hiddenCount} of the {activeList.hiddenCount === 1 ? "entry" : "entries"} here {activeList.hiddenCount === 1 ? "is" : "are"} private, so only you see{" "}
+                      {activeList.hiddenCount} of the {activeList.hiddenCount === 1 ? "entry" : "entries"} here {activeList.hiddenCount === 1 ? "isn't" : "aren't"} shared, so only you see{" "}
                       {activeList.hiddenCount === 1 ? "it" : "them"}. Share an NPC or homebrew entry to show it here too.
                     </p>
                   ) : null}
@@ -883,6 +888,16 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
                   <p className="muted">{listByline(otherList)}</p>
                   {otherList.description ? <p className="muted">{otherList.description}</p> : null}
                   {otherList.hidden ? <p className="npc-error" role="note">{hiddenNote(otherList.owned)}</p> : null}
+                  {gmHidden ? (
+                    <p className="muted list-hidden-note">
+                      {gmHidden === 1 ? "1 NPC here is" : `${gmHidden} NPCs here are`} for GMs: a spoiler if you're playing it.{" "}
+                      <button type="button" className="link-button" onClick={() => setShowGm(true)}>Show GM content</button>
+                    </p>
+                  ) : showGm && items.some((n) => n.visibility === "module" && !n.owned) ? (
+                    <p className="muted list-hidden-note">
+                      GM content shown. <button type="button" className="link-button" onClick={() => setShowGm(false)}>Hide it</button>
+                    </p>
+                  ) : null}
                 </>
               ) : activeListId ? null : (
                 <p className="muted">{scopeInfo.about}</p>
@@ -1106,6 +1121,8 @@ export function BestiaryPage({ client, user, gear, onRequestLogin, onNavigate, o
           </ul>
           {activeListId ? (
             <ListHomebrew
+                gm={showGm}
+                onShowGm={() => setShowGm(true)}
               key={`${activeListId}:${contentsVersion}`}
               client={client}
               listId={activeListId}
@@ -1162,10 +1179,14 @@ function CardChips({ item, familySize }: { item: NpcSummary; familySize: number 
     item.visibility === "official"
       ? { label: "Official", title: "Published with the rules" }
       : !item.owned
-        ? { label: "Community", title: "Shared by someone else" }
+        ? item.visibility === "module"
+          ? { label: "For GMs", title: "Part of its author's modules, not in the community" }
+          : { label: "Community", title: "Shared by someone else" }
         : item.visibility === "public"
           ? { label: "Public", title: "Yours, shared in Community" }
-          : null;
+          : item.visibility === "module"
+            ? { label: CONTENT_VISIBILITY_LABEL.module, title: "Yours: GMs with your modules and places have it" }
+            : null;
   const chips = [
     owner && <span key="o" className="tag-chip" title={owner.title}>{owner.label}</span>,
     item.whisperTouched && <span key="w" className="tag-chip npc-whisper-chip">Whisper-Touched</span>,

@@ -44,18 +44,18 @@ export function HomebrewBulkActions({
     else await alertDialog({ title: "Done", message: `${done.replace("{n}", entries(count))}.` });
   };
 
-  const setVisibility = (visibility: "public" | "private") => {
+  const setVisibility = (visibility: "public" | "module" | "private") => {
     const items = selected.filter((i) => i.visibility !== visibility);
     const updates: Array<{ id: string; item: HomebrewItem | null }> = [];
     return each(
       items,
       async (item) => {
         const run = () => client.updateHomebrew(item.id, { kind: item.kind, entry: item.entry, description: item.description, visibility }, csrfToken());
-        const result = visibility === "public" ? await withDisplayName(run, "Shared homebrew is credited to your display name.") : await run();
+        const result = visibility !== "private" ? await withDisplayName(run, "Shared homebrew is credited to your display name.") : await run();
         if (result.ok) updates.push({ id: item.id, item: result.data.item });
         return result;
       },
-      visibility === "public" ? "Shared {n} with the community" : "Made {n} private"
+      visibility === "public" ? "Shared {n} with the community" : visibility === "module" ? "{n} now in your modules only" : "Made {n} private"
     ).then(() => onChanged(updates));
   };
 
@@ -88,6 +88,7 @@ export function HomebrewBulkActions({
       <span className="bulk-count">{busy ? "Working…" : `${entries(selected.length)} selected`}</span>
       <button type="button" className="ghost" disabled={busy} onClick={() => void openLists()}>Add to list…</button>
       {selected.some((i) => i.visibility !== "public") ? <button type="button" className="ghost" disabled={busy} onClick={() => void setVisibility("public")}>Make public</button> : null}
+      {selected.some((i) => i.visibility !== "module") ? <button type="button" className="ghost" disabled={busy} title="Not in the community; GMs with your modules and places have them" onClick={() => void setVisibility("module")}>Modules only</button> : null}
       {selected.some((i) => i.visibility !== "private") ? <button type="button" className="ghost" disabled={busy} onClick={() => void setVisibility("private")}>Make private</button> : null}
       <button type="button" className="ghost danger" disabled={busy} onClick={() => void remove()}>Delete</button>
       <button type="button" className="ghost icon-button bulk-clear" disabled={busy} onClick={onClear} aria-label="Clear selection" title="Clear selection">✕</button>

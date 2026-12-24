@@ -24,7 +24,7 @@ import { parseCsv, toCsv } from "../model/csv";
 import { contentsLookup, contentsTypeLabel, type ContentsEntry } from "../bestiary/contentsCsv";
 
 const COL = { section: "Section", part: "Part", text: "Text", to: "Leads to", id: "Id" } as const;
-const PART = { synopsis: "Synopsis", background: "Background", hook: "Hook", section: "Section", text: "Notes", readAloud: "Read aloud", clue: "Clue", lead: "Lead", file: "File" } as const;
+const PART = { synopsis: "Synopsis", background: "Background", hook: "Hook", section: "Section", text: "Notes", readAloud: "Read aloud", clue: "Clue", lead: "Lead", file: "File", shop: "Shop" } as const;
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 
 /** Does this header row look like a module CSV (Section and Part)? */
@@ -54,7 +54,7 @@ export function moduleToCsv(module: ModuleDetails, members: ContentsEntry[]): st
       else if (b.type === "file") {
         const file = files.get(b.fileId);
         rows.push([s.title, PART.file, file ? fileLabel(file) : "", "", b.fileId]);
-      }
+      } else if (b.type === "merchant") rows.push([s.title, PART.shop, "", "", b.merchantId]);
     }
     for (const lead of s.leads ?? []) rows.push([s.title, PART.lead, lead.if ?? "", title.get(lead.to) ?? "", ""]);
   }
@@ -97,6 +97,10 @@ export function tableToModule(table: string[][], module: ModuleDetails, members:
   const lookup = contentsLookup([...members, ...known]);
   const newMembers = new Map<string, ContentsEntry>();
   const files = module.files ?? [];
+  // What sections use from the module's places (and shops): a row with its id keeps it as it is.
+  const kept = new Map<string, ModuleBlock>(module.sections.flatMap((s) =>
+    s.blocks.flatMap((b): Array<[string, ModuleBlock]> => (b.type === "merchant" ? [[b.merchantId, b]] : b.type === "member" && b.place ? [[b.member.id, b]] : b.type === "file" && b.place ? [[b.fileId, b]] : []))
+  ));
 
   let synopsis: string | undefined;
   let background: string | undefined;
@@ -142,6 +146,10 @@ export function tableToModule(table: string[][], module: ModuleDetails, members:
     } else if (part === norm(PART.lead)) {
       if (!to) return fail('A lead needs the section it goes to, under "Leads to".');
       section.leads.push({ line, to, if: text || undefined });
+    } else if (kept.has(cell(COL.id))) {
+      section.blocks.push({ ...kept.get(cell(COL.id))!, id: newModuleId() });
+    } else if (part === norm(PART.shop)) {
+      fail("Shops are added in the module's editor.");
     } else if (part === norm(PART.file) || part === "picture" || part === "map") {
       const id = cell(COL.id);
       const file = files.find((f) => f.id === id) ?? files.find((f) => norm(fileLabel(f)) === norm(text) || norm(f.name) === norm(text));
@@ -234,7 +242,7 @@ export function tableToModule(table: string[][], module: ModuleDetails, members:
 /** The new blocks, each taking the id of an old block that's the same (so clue progress and links keep working). */
 function keepBlockIds(old: ModuleBlock[], blocks: ModuleBlock[]): ModuleBlock[] {
   const sig = (b: ModuleBlock) =>
-    b.type === "member" ? `member:${moduleMemberKey(b.member)}` : b.type === "file" ? `file:${b.fileId}` : `${b.type}:${norm(b.text)}`;
+    b.type === "member" ? `member:${moduleMemberKey(b.member)}` : b.type === "file" ? `file:${b.fileId}` : b.type === "merchant" ? `merchant:${b.merchantId}` : `${b.type}:${norm(b.text)}`;
   const free = new Map<string, ModuleBlock[]>();
   for (const b of old) free.set(sig(b), [...(free.get(sig(b)) ?? []), b]);
   return blocks.map((b) => {

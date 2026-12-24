@@ -45,7 +45,7 @@ export function EncounterField({
       // Your own NPCs, and the ones your copies stand in for ("my version"), aren't listed again.
       const known = new Set(own.data.items.flatMap((n) => (n.owned && n.sourceNpcId ? [n.id, n.sourceNpcId] : [n.id])));
       const all = lists.ok ? [...lists.data.items, ...(lists.data.following ?? [])] : [];
-      const results = await Promise.all(all.map((list) => client.listNpcs("default", { list: list.id })));
+      const results = await Promise.all(all.map((list) => client.listNpcs("default", { list: list.id, gm: true })));
       const out: Array<{ id: string; name: string; npcs: NpcSummary[] }> = [];
       all.forEach((list, i) => {
         const r = results[i];

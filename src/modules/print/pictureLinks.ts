@@ -15,8 +15,8 @@ export async function modulePictureLink(client: PlatformClient, listId: string, 
   return r.ok ? r.data.url : null;
 }
 
-/** Links for these pictures, fetched once each, a few at a time; and how many couldn't be had. */
-export function usePictureLinks(client: PlatformClient, listId: string, refs: string[]): { links: Map<string, string>; failed: number } {
+/** Links for these pictures, fetched once each, a few at a time (`from`: the list a picture is a file of, when not this one); and how many couldn't be had. */
+export function usePictureLinks(client: PlatformClient, listId: string, refs: string[], from?: Map<string, string>): { links: Map<string, string>; failed: number } {
   const [state, setState] = useState<{ links: Map<string, string>; failed: number }>({ links: new Map(), failed: 0 });
   const key = [...new Set(refs)].sort().join("\n");
   useEffect(() => {
@@ -25,7 +25,7 @@ export function usePictureLinks(client: PlatformClient, listId: string, refs: st
     void (async () => {
       const got: Array<[string, string | null]> = [];
       for (let i = 0; i < wanted.length; i += 6) {
-        got.push(...(await Promise.all(wanted.slice(i, i + 6).map(async (ref) => [ref, await modulePictureLink(client, listId, ref)] as [string, string | null]))));
+        got.push(...(await Promise.all(wanted.slice(i, i + 6).map(async (ref) => [ref, await modulePictureLink(client, from?.get(ref) ?? listId, ref)] as [string, string | null]))));
       }
       if (!active) return;
       setState({ links: new Map(got.flatMap(([ref, url]) => (url ? [[ref, url] as const] : []))), failed: got.filter(([, url]) => !url).length });
@@ -33,6 +33,7 @@ export function usePictureLinks(client: PlatformClient, listId: string, refs: st
     return () => {
       active = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, listId, key]);
   return state;
 }

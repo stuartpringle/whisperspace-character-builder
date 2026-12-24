@@ -9,9 +9,9 @@ export const npcEntry = (n: Pick<NpcSummary, "id" | "name" | "tier" | "visibilit
 export const homebrewEntry = (h: Pick<HomebrewItem, "id" | "name" | "kind" | "visibility">): ContentsEntry => ({ type: "homebrew", id: h.id, name: h.name, kind: h.kind, shared: h.visibility !== "private" });
 export const officialEntry = (e: OfficialEntry): ContentsEntry => ({ type: "official", id: e.key, name: e.name, kind: e.kind, shared: true });
 
-/** A list's NPCs and homebrew (as you can see them); null when they couldn't be loaded. */
+/** A list's NPCs and homebrew (as you can see them, GM content and all); null when they couldn't be loaded. */
 export async function fetchListMembers(client: PlatformClient, listId: string): Promise<{ npcs: NpcSummary[]; homebrew: HomebrewItem[] } | null> {
-  const [npcs, homebrew] = await Promise.all([client.listNpcs("default", { list: listId }), client.listHomebrew({ list: listId })]);
+  const [npcs, homebrew] = await Promise.all([client.listNpcs("default", { list: listId, gm: true }), client.listHomebrew({ list: listId, gm: true })]);
   return npcs.ok && homebrew.ok ? { npcs: npcs.data.items, homebrew: homebrew.data.items } : null;
 }
 

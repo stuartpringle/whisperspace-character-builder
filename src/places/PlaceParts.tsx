@@ -2,12 +2,14 @@
 // maps players may see, and the switch for its GM content (reader).
 import { useEffect, useState } from "react";
 import {
+  MODULE_PLACES_MAX,
   PLACE_KINDS,
   PLACE_KIND_HINT,
   PLACE_KIND_LABEL,
   moduleFileTitle,
   type CommunityNpcList,
   type ModuleFile,
+  type ModulePlaceRef,
   type NpcList,
   type PlaceDetails,
   type PlaceKind,
@@ -59,21 +61,42 @@ export function PlaceFields({ place, saved, places, self, set }: { place: PlaceD
   );
 }
 
-// ---- the page --------------------------------------------------------------------------------
-
-const GM_KEY = "whisperspace.places.gm";
-
-/** Whether this reader sees places' GM content: their choice, kept in this browser. */
-export function useShowGm(): [boolean, (on: boolean) => void] {
-  const [on, setOn] = useState(() => window.localStorage.getItem(GM_KEY) === "1");
-  return [
-    on,
-    (next) => {
-      setOn(next);
-      window.localStorage.setItem(GM_KEY, next ? "1" : "0");
-    },
-  ];
+/** The places a module uses: each opens in a new tab; add one of yours, or one you follow. */
+export function PlacesUsed({ used, choices, onAdd, onRemove, navigate }: { used: ModulePlaceRef[]; choices: Array<NpcList | CommunityNpcList>; onAdd: (place: ModulePlaceRef) => void; onRemove: (place: ModulePlaceRef) => void; navigate: BuilderApp["navigate"] }) {
+  const free = choices.filter((c) => !used.some((p) => p.id === c.id));
+  return (
+    <div className="stack">
+      {used.length ? (
+        <ul className="place-list">
+          {used.map((p) => {
+            const known = choices.find((c) => c.id === p.id);
+            return (
+              <li key={p.id} className="inline wrap">
+                <a href={placeHref(p.id)} target="_blank" rel="noopener">{p.name}</a>
+                {known?.module?.place ? <small className="muted">{PLACE_KIND_LABEL[known.module.place.kind]}{"author" in known && known.author ? `, by ${known.author}` : ""}</small> : null}
+                {known && known.visibility !== "public" ? <small className="balance-flag">private: share it before you publish this</small> : null}
+                <button type="button" className="ghost icon-button" aria-label={`Take ${p.name} out`} title="Take it out" onClick={() => onRemove(p)}>×</button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      {free.length && used.length < MODULE_PLACES_MAX ? (
+        <select className="place-add" value="" aria-label="Add a place" onChange={(e) => {
+          const picked = free.find((c) => c.id === e.target.value);
+          if (picked) onAdd({ id: picked.id, name: picked.name });
+        }}>
+          <option value="">+ Add a place you have or follow…</option>
+          {free.map((c) => <option key={c.id} value={c.id}>{c.name}{"author" in c && c.author ? ` (by ${c.author})` : ""}</option>)}
+        </select>
+      ) : !used.length ? (
+        <p className="muted">You have no places yet. <AppLink href={PLACES_PATH} navigate={navigate}>Make one, or find one to follow</AppLink>.</p>
+      ) : null}
+    </div>
+  );
 }
+
+// ---- the page --------------------------------------------------------------------------------
 
 export function usePlaceSurroundings(client: PlatformClient, listId: string, enabled: boolean): PlaceSurroundings | null {
   const [found, setFound] = useState<PlaceSurroundings | null>(null);

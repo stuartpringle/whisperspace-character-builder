@@ -31,10 +31,11 @@ import { alertDialog } from "../ui/dialogs";
 /** Opens one of a module's files in a new tab, through a fresh signed link. */
 export function useOpenModuleFile(client: PlatformClient, listId: string) {
   return useCallback(
-    async (file: ModuleFile) => {
+    /** `from`: the place it's a file of, when it isn't this list's own. */
+    async (file: ModuleFile, from?: string) => {
       // Opened before the request so the browser doesn't treat it as an unasked-for popup.
       const tab = window.open("", "_blank");
-      const result = await client.getModuleFileLink(listId, file.id);
+      const result = await client.getModuleFileLink(from ?? listId, file.id);
       if (result.ok && tab) {
         tab.opener = null;
         tab.location.href = result.data.url;

@@ -11,6 +11,7 @@ import {
   moduleStylePictures,
   printerFriendlyStyle,
   type ModuleDetails,
+  placeMembers,
   type ModuleDocHomebrew,
   type ModuleDocNpc,
 } from "@whisperspace/sdk/platform-client";
@@ -24,6 +25,7 @@ import { loadModuleFontFiles } from "./printFonts";
 import { Unavailable } from "../../ui/Unavailable";
 import { useOfficialEntries } from "../../catalog/officialEntries";
 import { modulePictureLink, usePictureLinks } from "./pictureLinks";
+import { useSetting } from "../../places/useSetting";
 
 /** What to print: your own module as saved, or someone else's as you see it (getCommunityList); official: its official rules entries' keys. */
 export type PrintSource = { name: string; author?: string | null; version?: string | null; module: ModuleDetails; official?: string[] };
@@ -81,31 +83,36 @@ export function ModulePrint({ app, listId, own }: { app: BuilderApp; listId: str
     };
   }, [client, listId, own, attempt]);
 
+  // Where it's set, and what its sections use from there.
+  const { setting, loading: settingLoading } = useSetting(client, source?.module.places);
   const gear = useMemo(() => ({ weapons: gearData?.weapons.weapons ?? [], armour: gearData?.armour.armor ?? [] }), [gearData]);
   useEffect(() => {
+    if (!source || settingLoading) return;
     let active = true;
     void (async () => {
-      const [npcList, hb] = await Promise.all([client.listNpcs("default", { list: listId }), client.listHomebrew({ list: listId })]);
-      const records = npcList.ok ? await inBatches(npcList.data.items, 6, async (n) => [n.id, await client.getNpc(n.id, { list: listId })] as const) : [];
+      const used = placeMembers(source.module);
+      const [npcList, hb] = await Promise.all([client.listNpcs("default", { list: listId, gm: true }), client.listHomebrew({ list: listId, gm: true })]);
+      const records = npcList.ok ? await inBatches([...npcList.data.items.map((n) => ({ id: n.id, list: listId })), ...used.filter((m) => m.type === "npc").map((m) => ({ id: m.id, list: m.place }))], 6, async (n) => [n.id, await client.getNpc(n.id, { list: n.list })] as const) : [];
       if (!active) return;
       const npcsMissing = records.filter(([, r]) => !r.ok).length;
       setGaps((g) => ({ ...g, npcs: npcsMissing, content: !npcList.ok || !hb.ok }));
       setNpcs(new Map(records.flatMap(([id, r]) => (r.ok ? [[id, { record: r.data.record, statBlock: npcToStatBlockText(r.data.record, gear) }] as const] : []))));
-      setHomebrew(new Map(hb.ok ? hb.data.items.map((h) => [h.id, { kind: h.kind, name: h.name, entry: h.entry as Record<string, unknown>, description: h.description }] as const) : []));
+      const fromPlaces = used.flatMap((m) => (m.type === "homebrew" ? setting.contents.get(m.place)?.homebrew.filter((h) => h.id === m.id) ?? [] : []));
+      setHomebrew(new Map(hb.ok ? [...hb.data.items, ...fromPlaces].map((h) => [h.id, { kind: h.kind, name: h.name, entry: h.entry as Record<string, unknown>, description: h.description }] as const) : []));
     })();
     return () => {
       active = false;
     };
-  }, [client, listId, gear]);
+  }, [client, listId, gear, source, setting, settingLoading]);
 
   // The core rules' entries it holds, from the rules data (no request).
   const officialEntries = useOfficialEntries(app);
   const official = useMemo(
-    () => new Map((source?.official ?? []).flatMap((key) => {
+    () => new Map([...(source?.official ?? []), ...(source ? placeMembers(source.module).filter((m) => m.type === "official").map((m) => m.id) : [])].flatMap((key) => {
       const e = officialEntries.get(key);
       return e ? [[key, { kind: e.kind, name: e.name, entry: e.entry, description: e.text }] as const] : [];
     })),
-    [source?.official, officialEntries]
+    [source, officialEntries]
   );
 
   const style = useMemo(
@@ -113,8 +120,8 @@ export function ModulePrint({ app, listId, own }: { app: BuilderApp; listId: str
     [styleChoice, source?.module.style]
   );
   const doc = useMemo(
-    () => (source && npcs && homebrew ? moduleDocument({ title: source.name, author: source.author, version: source.version, module: source.module, npcs, homebrew, official, notice: style.page.notice }) : null),
-    [source, npcs, homebrew, official, style.page.notice]
+    () => (source && npcs && homebrew ? moduleDocument({ title: source.name, author: source.author, version: source.version, module: source.module, setting: setting.places, npcs, homebrew, official, notice: style.page.notice }) : null),
+    [source, setting, npcs, homebrew, official, style.page.notice]
   );
 
   // Pictures (the document's, the style's page art and border pictures, the cover): links fetched once each.
@@ -122,7 +129,8 @@ export function ModulePrint({ app, listId, own }: { app: BuilderApp; listId: str
     () => (doc ? [...doc.blocks.flatMap((b) => (b.kind === "image" ? [b.fileId] : [])), ...moduleStylePictures(style), ...(style.page.coverPage && doc.cover ? [doc.cover] : [])] : []),
     [doc, style]
   );
-  const { links: images, failed: picturesMissing } = usePictureLinks(client, listId, pictureRefs);
+  const pictureFrom = useMemo(() => new Map((doc?.blocks ?? []).flatMap((b) => (b.kind === "image" && b.place ? [[b.fileId, b.place] as const] : []))), [doc]);
+  const { links: images, failed: picturesMissing } = usePictureLinks(client, listId, pictureRefs, pictureFrom);
   const hasArt = moduleStyleHasPageArt(style);
   useEffect(() => {
     let active = true;
@@ -143,7 +151,7 @@ export function ModulePrint({ app, listId, own }: { app: BuilderApp; listId: str
       </div>
     );
   }
-  const files = source?.module.files ?? [];
+  const files = [...(source?.module.files ?? []), ...setting.places.flatMap((p) => p.module.files ?? [])];
   /** Markdown alone, or (with pictures) a .zip of the Markdown and its pictures. */
   const markdown = async () => {
     if (!doc || !source || making) return;
@@ -165,7 +173,7 @@ export function ModulePrint({ app, listId, own }: { app: BuilderApp; listId: str
     setProblem(null);
     try {
       const pictures = await inBatches(pictureIds, 4, async (id) => {
-        const url = images.get(id) ?? (await client.getModuleFileLink(listId, id).then((r) => (r.ok ? r.data.url : null)));
+        const url = images.get(id) ?? (await client.getModuleFileLink(pictureFrom.get(id) ?? listId, id).then((r) => (r.ok ? r.data.url : null)));
         if (!url) return null;
         // Signed links: no cookies needed (and the file server allows any origin without them).
         const res = await fetch(url).catch(() => null);
@@ -192,7 +200,7 @@ export function ModulePrint({ app, listId, own }: { app: BuilderApp; listId: str
       const links = new Map(images);
       const link = async (ref: string) => {
         if (!links.has(ref)) {
-          const url = await modulePictureLink(client, listId, ref);
+          const url = await modulePictureLink(client, pictureFrom.get(ref) ?? listId, ref);
           if (url) links.set(ref, url);
         }
         return links.get(ref) ?? null;

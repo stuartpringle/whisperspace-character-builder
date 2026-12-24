@@ -5049,6 +5049,9 @@ label.inline-check { display: inline-flex; gap: 6px; align-items: center; text-t
 .campaign-lore dd p { margin: 0; }
 .module-lore { margin-top: 12px; }
 /* Places. */
+.place-add { justify-self: start; max-width: 100%; }
+.campaign-place { display: grid; gap: 6px; }
+.campaign-place p { margin: 0; }
 p.homebrew-field { display: block; }
 .place-path { margin-bottom: 4px; }
 .place-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }

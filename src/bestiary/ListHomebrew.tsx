@@ -19,6 +19,8 @@ export function ListHomebrew({
   official,
   officialEntries,
   owned,
+  gm,
+  onShowGm,
   onOpen,
   onChanged,
 }: {
@@ -28,20 +30,26 @@ export function ListHomebrew({
   official: string[];
   officialEntries?: Map<string, OfficialEntry>;
   owned: boolean;
+  /** With modules-only entries of someone else's module. */
+  gm: boolean;
+  onShowGm: () => void;
   onOpen: (path: string) => void;
   onChanged: () => void;
 }) {
   const [items, setItems] = useState<HomebrewItem[] | null>(null);
+  const [kept, setKept] = useState(0);
   useEffect(() => {
     let active = true;
     setItems(null);
-    client.listHomebrew({ list: listId }).then((result) => {
-      if (active) setItems(result.ok ? result.data.items : []);
+    client.listHomebrew({ list: listId, gm }).then((result) => {
+      if (!active) return;
+      setItems(result.ok ? result.data.items : []);
+      setKept(result.ok ? result.data.gmHidden ?? 0 : 0);
     });
     return () => {
       active = false;
     };
-  }, [client, listId]);
+  }, [client, listId, gm]);
 
   const remove = async (item: HomebrewItem) => {
     const result = await client.removeHomebrewFromList(listId, item.id, csrfToken());
@@ -71,10 +79,16 @@ export function ListHomebrew({
     .map((key) => ({ key, kind: parseOfficialKey(key)?.kind, entry: entries.get(key), name: officialEntryName(entries, key) }))
     .sort((a, b) => a.name.localeCompare(b.name));
 
-  if (!items?.length && !officialRows.length) return null;
+  const keptNote = kept ? (
+    <p className="muted list-hidden-note">
+      {kept === 1 ? "1 homebrew entry is" : `${kept} homebrew entries are`} for GMs: spoilers if you're playing it. <button type="button" className="link-button" onClick={onShowGm}>Show GM content</button>
+    </p>
+  ) : null;
+  if (!items?.length && !officialRows.length) return keptNote;
   return (
     <section className="list-homebrew" aria-label="Gear and feats in this list">
       <h3>{items?.length ? (officialRows.length ? "Gear and feats" : "Homebrew") : "Rules entries"}</h3>
+      {keptNote}
       <ul>
         {officialRows.map(({ key, kind, entry, name }) => (
           <li key={key}>
@@ -93,7 +107,7 @@ export function ListHomebrew({
               <span className="tag-chip">{HOMEBREW_KIND_LABEL[item.kind] ?? item.kind}</span>
               {path ? openLink(path, item.name) : <span>{item.name}</span>}
               <span className="muted">
-                {item.visibility === "official" ? "Official" : item.owned ? (item.hidden ? "Yours · hidden by a moderator" : item.visibility === "private" ? "Yours · private" : "Yours") : item.author ? `by ${item.author}` : "Homebrew"}
+                {item.visibility === "official" ? "Official" : item.owned ? (item.hidden ? "Yours · hidden by a moderator" : item.visibility === "private" ? "Yours · private" : item.visibility === "module" ? "Yours · modules only" : "Yours") : item.author ? `by ${item.author}` : "Homebrew"}
               </span>
               {owned ? (
                 <button type="button" className="link-button" onClick={() => void remove(item)}>Remove</button>

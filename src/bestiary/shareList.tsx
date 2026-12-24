@@ -17,8 +17,9 @@ export async function shareNpcList(client: PlatformClient, list: NpcList, share:
       title: `Share "${list.name}" publicly?`,
       message: (
         <>
-          Anyone can find it and follow it, credited to your display name. They see its public and official content; your private
-          NPCs and homebrew in it stay hidden.{list.hiddenCount ? ` (${list.hiddenCount} NPCs in it are private now.)` : ""}
+          Anyone can find it and follow it, credited to your display name. They see its public and official content{list.module ? ", and what you share in modules only" : ""}; your private
+          NPCs and homebrew in it stay hidden.{list.hiddenCount ? ` (${list.hiddenCount} in it ${list.hiddenCount === 1 ? "isn't" : "aren't"} shared now.)` : ""}
+          {list.module?.places?.length ? " Places it uses need sharing too: others don't get anything from a private one." : ""}
           <GuidelinesNote />
         </>
       ),

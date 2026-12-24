@@ -183,7 +183,7 @@ export function homebrewLabel(mark: HomebrewMark | undefined): string | null {
   if (mark.visibility === "official") return null;
   if (mark.owned && mark.versionOf)
     return `My version (of ${mark.versionOf})${mark.originalUpdated ? " · original updated since" : ""}${mark.lists?.length ? ` · in ${mark.lists.join(", ")}` : ""}`;
-  if (mark.owned) return mark.hidden ? "My homebrew · hidden by a moderator" : mark.visibility === "public" ? "My homebrew · shared" : "My homebrew";
+  if (mark.owned) return mark.hidden ? "My homebrew · hidden by a moderator" : mark.visibility === "public" ? "My homebrew · shared" : mark.visibility === "module" ? "My homebrew · modules only" : "My homebrew";
   const by = mark.author ? `Homebrew by ${mark.author}` : "Homebrew";
   return mark.lists?.length ? `${by} · in ${mark.lists.join(", ")}` : by;
 }

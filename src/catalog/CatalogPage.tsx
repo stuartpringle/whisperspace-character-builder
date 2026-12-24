@@ -402,7 +402,7 @@ export function CatalogPage({ app, config }: { app: BuilderApp; config: CatalogC
       </button>
     );
     if (item) {
-      const shared = item.visibility === "public" && !item.owned;
+      const shared = (item.visibility === "public" || item.visibility === "module") && !item.owned;
       const target = { client: platformClient, type: "homebrew" as const, id: item.id, name: item.name };
       return (
         <>

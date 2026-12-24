@@ -5,7 +5,7 @@
 /** Who made a homebrew catalog entry (absent on official rules gear). */
 export type HomebrewMark = {
   id: string;
-  visibility: "private" | "public" | "official";
+  visibility: "private" | "module" | "public" | "official";
   author: string | null;
   owned: boolean;
   /** Hidden from the community by a moderator (only its owner sees it). */

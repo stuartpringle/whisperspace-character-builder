@@ -24,6 +24,7 @@ import {
   type PlatformClient,
   findLore, missingLore,
   isModuleList,
+  withCampaignPlace,
 } from "@whisperspace/sdk/platform-client";
 import type { BuilderApp } from "../app/useBuilderApp";
 import { CAMPAIGNS_PATH, MODULES_PATH } from "../app/paths";
@@ -46,6 +47,7 @@ import { CampaignPartySection } from "./CampaignParty";
 import { CampaignDowntimeSection } from "./CampaignDowntime";
 import { CampaignJournalSection } from "./CampaignJournal";
 import { CampaignRecapsSection } from "./CampaignRecaps";
+import { CampaignPlacesEditor, CampaignPlacesView, type PlaceChange } from "./CampaignPlaces";
 import { MerchantsEditor, MerchantsView } from "./CampaignMerchants";
 import { LoreEditor, LoreView } from "../lore/LoreEditor";
 import { CampaignGms } from "./CampaignGms";
@@ -184,6 +186,12 @@ export function CampaignView({ app, campaignId, onChanged, onGone }: { app: Buil
     setDraft((d) => (d && changeCount ? d : draftOf(r.data.campaign)));
   };
 
+  const changePlace = async ({ listId, ...patch }: PlaceChange) => {
+    const r = await saveCampaign(client, campaign, (latest) => ({ state: { ...latest.state, places: withCampaignPlace(latest.state.places ?? [], listId, patch) } }));
+    if (!r.ok) return failed("Couldn't change that place", r);
+    adopt(r.data.campaign);
+  };
+
   const leave = async () => {
     if (!user) return;
     const message = gm ? "You stop GMing it. The owner can invite you again." : "You can join again with an invite code from the GM.";
@@ -203,8 +211,9 @@ export function CampaignView({ app, campaignId, onChanged, onGone }: { app: Buil
 
   const owner = campaign.isOwner ?? gm;
   const lore = gm ? draft.lore : campaign.state.lore ?? [];
-  // The modules' own lore: the campaign's entry of the same name comes first.
-  const moduleLore = (campaign.moduleLore ?? []).filter((m) => m.lore.length);
+  // Its modules' lore, then its places': the campaign's entry of the same name comes first.
+  const places = campaign.places ?? [];
+  const moduleLore = [...(campaign.moduleLore ?? []), ...places].filter((m) => m.lore.length);
   const allLore = [...lore, ...moduleLore.flatMap((m) => m.lore)];
   const missingNames = gm
     ? missingLore([draft.description, draft.notes, ...draft.quests.map((q) => q.notes), ...draft.log.map((e) => e.text), ...draft.factions.map((f) => f.notes), ...draft.lore.map((l) => l.text), ...draft.merchants.map((m) => m.notes)], allLore)
@@ -290,6 +299,14 @@ export function CampaignView({ app, campaignId, onChanged, onGone }: { app: Buil
             ))}
           </ul>
         </Section>
+      ) : null}
+
+      {gm ? (
+        <Section title="Places" description="Where it's set: your modules' places, what those are inside, and any you add. Tick Shown when the crew gets there: players then see its description, and the lore and shops its author lets players read.">
+          <CampaignPlacesEditor app={app} campaign={campaign} merchants={draft.merchants} onChange={(c) => void changePlace(c)} onAddMerchant={(m) => set({ merchants: [...draft.merchants, { ...m, id: newCampaignItemId(), shown: false }] })} />
+        </Section>
+      ) : places.length ? (
+        <Section title="Places"><CampaignPlacesView places={places} /></Section>
       ) : null}
 
       <Section title="Quests" description={gm ? "Ticked Shown: players see it." : undefined}>

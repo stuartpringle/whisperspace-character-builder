@@ -1,3 +1,4 @@
+import { CONTENT_VISIBILITY_HINT, CONTENT_VISIBILITY_LABEL } from "@whisperspace/sdk/platform-client";
 import { cloneElement, isValidElement, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import {
   NPC_COMPETENCY_IDS,
@@ -74,11 +75,6 @@ const SPECIAL_KIND_LABELS: Record<NpcSpecialKind, string> = {
   greater: "Greater Manifestation",
 };
 
-const VISIBILITY_LABELS: Record<NpcVisibility, string> = {
-  private: "Private (only you)",
-  public: "Public (anyone with the link, listed under Community)",
-  official: "Official (shown to everyone)",
-};
 
 type Props = {
   client: PlatformClient;
@@ -733,8 +729,8 @@ export function NpcEditor({ client, initial, initialMeta, gear, tables, isAdmin,
     <div className="stack">
       <Field label="Visibility">
         <select value={visibility} onChange={(e) => setVisibility(e.target.value as NpcVisibility)}>
-          {(["private", ...(meta?.hidden && !isAdmin ? [] : ["public"]), ...(isAdmin || visibility === "official" ? ["official"] : [])] as NpcVisibility[]).map((v) => (
-            <option key={v} value={v}>{VISIBILITY_LABELS[v]}</option>
+          {(["private", ...(meta?.hidden && !isAdmin ? [] : ["module", "public"]), ...(isAdmin || visibility === "official" ? ["official"] : [])] as NpcVisibility[]).map((v) => (
+            <option key={v} value={v}>{CONTENT_VISIBILITY_LABEL[v]} ({CONTENT_VISIBILITY_HINT[v]})</option>
           ))}
         </select>
       </Field>

@@ -114,7 +114,7 @@ export function BulkActions({ client, selected, isAdmin, lists, activeList, view
       return { message: `Copied ${plural(done, "NPC")} to your NPCs.`, failures };
     });
 
-  const setVisibility = (visibility: "public" | "private") =>
+  const setVisibility = (visibility: "public" | "module" | "private") =>
     act(visibility, async () => {
       const targets = ownedShared.filter((n) => n.visibility !== visibility);
       const { done, failures } = await eachNpc(targets, async (n) => {
@@ -122,7 +122,7 @@ export function BulkActions({ client, selected, isAdmin, lists, activeList, view
         if (!got.ok) return got;
         return client.updateNpc(n.id, got.data.record, { csrfToken: csrfToken(), visibility, ifUnmodifiedSince: got.data.record.updatedAt });
       });
-      return { message: `Made ${plural(done, "NPC")} ${visibility === "public" ? "public (community)" : "private"}.`, failures };
+      return { message: `Made ${plural(done, "NPC")} ${visibility === "public" ? "public (community)" : visibility === "module" ? "part of your modules only" : "private"}.`, failures };
     });
 
   // One of each selected NPC (their stat blocks as they are now), as a new private encounter to tune.
@@ -213,6 +213,7 @@ export function BulkActions({ client, selected, isAdmin, lists, activeList, view
           { label: "Make an encounter", hint: selected.length > ENCOUNTER_MAX_GROUPS ? `From the first ${ENCOUNTER_MAX_GROUPS}` : "One of each, to tune", onSelect: () => void makeEncounter() },
           notOwned.length > 0 && { label: `Make my versions${of(notOwned.length)}`, hint: "Copies in your NPCs to change", onSelect: () => void copy() },
           ownedShared.some((n) => n.visibility !== "public") && { label: "Make public", hint: "Share in Community", onSelect: () => void setVisibility("public") },
+          ownedShared.some((n) => n.visibility !== "module") && { label: "Share in modules only", hint: "Not in Community; GMs with your modules and places have them", onSelect: () => void setVisibility("module") },
           ownedShared.some((n) => n.visibility !== "private") && { label: "Make private", hint: "Only you can see them", onSelect: () => void setVisibility("private") },
           drafts.length > 0 && { label: `Mark checked${of(drafts.length)}`, hint: "Clears the AI draft label", onSelect: () => void markChecked() },
           isAdmin && missingPictures.length > 0 && {

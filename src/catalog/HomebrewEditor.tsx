@@ -1,3 +1,4 @@
+import { CONTENT_VISIBILITY_HINT, CONTENT_VISIBILITY_LABEL } from "@whisperspace/sdk/platform-client";
 import { useMemo, useState } from "react";
 import type { PlatformClient } from "@whisperspace/sdk/platform-client";
 import { csrfToken, withDisplayName } from "../bestiary/client";
@@ -86,7 +87,7 @@ export function HomebrewEditor({
   const [effects, setEffects] = useState<string[]>(() => (Array.isArray(initialEntry?.gameplayEffects) ? initialEntry.gameplayEffects.filter((x): x is string => typeof x === "string") : []));
   const [description, setDescription] = useState(start.existing?.description ?? "");
   const [ai, setAi] = useState<{ aiUse?: "some"; aiNote?: string }>({ aiUse: start.existing?.aiUse, aiNote: start.existing?.aiNote });
-  const [share, setShare] = useState(start.existing?.visibility === "public");
+  const [share, setShare] = useState<"private" | "module" | "public">(start.existing?.visibility === "public" || start.existing?.visibility === "module" ? start.existing.visibility : "private");
   const [errors, setErrors] = useState<string[]>([]);
   // Loot tables: the rows (structured, so kept apart from the form text).
   const [lootRows, setLootRows] = useState<LootTableRow[]>(() => (initialEntry ? lootTableFromEntry(initialEntry).rows : []));
@@ -172,10 +173,10 @@ export function HomebrewEditor({
     }
     setErrors([]);
     setSaving(true);
-    const visibility = isOfficial ? ("official" as const) : share ? ("public" as const) : ("private" as const);
+    const visibility = isOfficial ? ("official" as const) : share;
     const input = { kind, entry: parsed.entry, description: description.trim() || null, visibility, aiUse: ai.aiUse ?? null, aiNote: ai.aiUse ? ai.aiNote?.trim() || null : null };
     const run = () => (start.existing ? client.updateHomebrew(start.existing.id, input, csrfToken()) : client.createHomebrew(input, csrfToken()));
-    const result = visibility === "public" ? await withDisplayName(run, "Shared homebrew is credited to your display name.") : await run();
+    const result = visibility === "public" || visibility === "module" ? await withDisplayName(run, "Shared homebrew is credited to your display name.") : await run();
     setSaving(false);
     if (!result.ok) {
       setErrors([describeHomebrewError(result)]);
@@ -341,9 +342,11 @@ export function HomebrewEditor({
             <span>Official <span className="muted">(admins: part of the game, listed for everyone as Official)</span></span>
           </label>
         ) : null}
-        {isOfficial ? null : start.existing?.hidden ? <p className="muted">A moderator hid this from the community, so it can't be shared.</p> : <label className="inline homebrew-share">
-          <input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} />
-          <span>Share with the community <span className="muted">(anyone can see and copy it, credited to your display name)</span></span>
+        {isOfficial ? null : start.existing?.hidden ? <p className="muted">A moderator hid this from the community, so it can't be shared.</p> : <label className="homebrew-field">
+          <span>Shared with</span>
+          <select value={share} onChange={(e) => setShare(e.target.value as typeof share)}>
+            {(["private", "module", "public"] as const).map((v) => <option key={v} value={v}>{CONTENT_VISIBILITY_LABEL[v]} ({CONTENT_VISIBILITY_HINT[v]})</option>)}
+          </select>
         </label>}
         {errors.length ? (
           <ul className="npc-error homebrew-errors" role="alert">

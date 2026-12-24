@@ -43,7 +43,7 @@ export function ModulesPage({ app }: { app: BuilderApp }) {
   if (id && (!loaded || ownList)) {
     return (
       <PageShell app={app}>
-        {ownList ? <ModuleEditor app={app} list={ownList} onChanged={load} /> : <p className="muted page-loading">Loading…</p>}
+        {ownList ? <ModuleEditor app={app} list={ownList} places={[...own, ...following].filter(isPlaceList)} onChanged={load} /> : <p className="muted page-loading">Loading…</p>}
       </PageShell>
     );
   }

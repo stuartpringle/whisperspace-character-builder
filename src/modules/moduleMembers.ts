@@ -10,7 +10,7 @@ import { fetchListMembers } from "../bestiary/listContents";
 import type { ContentsEntry } from "../bestiary/contentsCsv";
 
 /** A list member as a module shows it (an official rules entry's id is its key). */
-export type ModuleMember = { type: "npc" | "homebrew" | "official"; id: string; name: string; kindLabel: string; kind?: HomebrewKind; tier?: number; href: string | null; shared: boolean };
+export type ModuleMember = { type: "npc" | "homebrew" | "official"; id: string; name: string; kindLabel: string; kind?: HomebrewKind; tier?: number; href: string | null; shared: boolean; /** Not the module's own: from this place it uses. */ place?: { id: string; name: string } };
 
 export const memberKey = moduleMemberKey;
 
