@@ -1,4 +1,5 @@
 import { useDocumentTitle } from "../../ui/useDocumentTitle";
+import { CheckRoller } from "../CheckRoller";
 import { PageShell } from "../chrome/PageShell";
 import { PageHeader } from "../../ui/PageHeader";
 import { Modal } from "../../ui/Modal";
@@ -210,6 +211,7 @@ export function ViewPage({ app }: { app: BuilderApp }) {
           <p className="muted">Loading character…</p>
         )}
       </section>
+      {viewSheet ? <CheckRoller key={viewId} sheet={viewSheet} /> : null}
       {viewExportOpen && viewSheet ? (
         <Modal title="Export Character" onClose={() => setViewExportOpen(false)}>
           <div className="stack">

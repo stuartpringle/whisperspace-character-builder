@@ -1469,6 +1469,19 @@ button:disabled {
   justify-content: flex-end;
 }
 
+.roll-penalty {
+  margin-top: 12px;
+}
+.roll-outcome {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(120, 170, 255, 0.35);
+}
+.roll-outcome p {
+  margin: 0 0 6px;
+}
+
 .gear-row-interactive {
   border-radius: 10px;
   padding: 6px 8px;
