@@ -131,7 +131,7 @@ export function ModuleView({ app, listId, onChanged, preview = false }: { app: B
     await onChanged();
   };
   const showChanges = async (from: ModuleVersion, to: ModuleVersion) => {
-    const result = await client.getModuleChanges(listId, from.id, to.id);
+    const result = await client.getModuleChanges(listId, from.id, to.id, { gm: !isPlace || gmShown });
     if (!result.ok) return void alertDialog({ title: "Couldn't load the changes", message: "Try again in a moment." });
     setChanges({ from, to, changes: result.data });
   };
@@ -335,6 +335,7 @@ function ChangesDialog(props: {
         {group("New", changes.added)}
         {group("Changed", changes.changed)}
         {group("Removed", changes.removed)}
+        {changes.gmHidden ? <p className="muted">{changes.gmHidden === 1 ? "One more thing" : `${changes.gmHidden} more things`} for GMs changed. Show GM content to see {changes.gmHidden === 1 ? "it" : "them"}.</p> : null}
         {changes.sectionsChanged ? <p className="muted">The module itself changed: its details, story, clocks or sections.</p> : null}
         {yours.length ? (
           <p className="notice">
