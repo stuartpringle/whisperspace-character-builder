@@ -47,15 +47,23 @@ export function BuyPage({ app }: { app: BuilderApp }) {
   }, [client, sessionChecked, supporter, what, userId]);
   useEffect(() => void load(), [load]);
 
-  /** Stripe took the payment; ask our side until it knows (a moment, or longer for a slow way of paying). */
+  const onPage = useRef(true);
+  useEffect(() => {
+    onPage.current = true;
+    return () => {
+      onPage.current = false;
+    };
+  }, []);
+  /** Stripe took the payment; ask our side until it knows: often at first, then less, for as long as the page is open. */
   const settle = useCallback(async (id: string) => {
-    for (let i = 0; i < 6; i++) {
+    for (let tries = 0; onPage.current; tries++) {
       const r = await client.getPurchase(id);
+      if (!onPage.current) return;
       if (r.ok) {
         setDone(r.data.purchase);
         if (r.data.purchase.status !== "open") return void load();
       }
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await new Promise((resolve) => setTimeout(resolve, tries < 6 ? 1500 : tries < 20 ? 6000 : 60000));
     }
   }, [client, load]);
   useEffect(() => {
