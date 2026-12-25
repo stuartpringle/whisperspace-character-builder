@@ -26,6 +26,7 @@ export function ModuleCard({ list, byline, navigate }: { list: NpcList | Communi
       {details?.cover ? <img src={details.cover} alt="" /> : <div className="module-card-cover-empty" aria-hidden="true" />}
       <div>
         <strong>{list.name}</strong>
+        {"product" in list && list.product ? <span><span className="tag-chip">{list.product.have ? "You have it" : "owned" in list && list.owned ? "Locked: yours" : "Locked"}</span></span> : null}
         <small className="muted">{[byline, details ? moduleFacts(details) : "", list.version ? `v${list.version.label}` : list.latestVersion ? `v${list.latestVersion.label}` : "Not published"].filter(Boolean).join(" · ")}</small>
         {updated ? <p className="module-updated">{updated}</p> : null}
         {details?.blurb ? <p>{details.blurb.length > 160 ? `${details.blurb.slice(0, 160)}…` : details.blurb}</p> : null}

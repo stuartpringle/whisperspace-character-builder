@@ -20,6 +20,7 @@ import { SectionLeadsView, StoryView, WaysIn } from "./ModuleStory";
 import { SectionBlocksView } from "./SectionBlocks";
 import { SectionOnMaps } from "./MapKey";
 import { ModuleFilesView, useOpenModuleFile } from "./ModuleFiles";
+import { LockedModuleView } from "./ModuleAccess";
 import { hiddenNote, moderationItems } from "../ui/reportDialog";
 import { Menu } from "../ui/Menu";
 import { copyLink } from "../ui/copyLink";
@@ -36,7 +37,7 @@ export function ModuleView({ app, listId, onChanged, preview = false }: { app: B
   const [missing, setMissing] = useState<number | null>(null); // the failed load's status
   const [versions, setVersions] = useState<ModuleVersion[]>([]);
   const officialEntries = useOfficialEntries(app);
-  const { members, reload: reloadMembers } = useModuleMembers(client, list && !list.gmHidden ? listId : null, list?.official, officialEntries);
+  const { members, reload: reloadMembers } = useModuleMembers(client, list && !list.gmHidden && !list.locked ? listId : null, list?.official, officialEntries);
   const [changes, setChanges] = useState<{ from: ModuleVersion; to: ModuleVersion; changes: ModuleChanges } | null>(null);
   const [busy, setBusy] = useState(false);
   const [running, setRunning] = useState(false);
@@ -153,10 +154,10 @@ export function ModuleView({ app, listId, onChanged, preview = false }: { app: B
                 {gmShown ? "Hide GM content" : "Show GM content"}
               </button>
             ) : null}
-            {module && gmShown ? <a className="button ghost" href={`${base}/${encodeURIComponent(listId)}/print`} target="_blank" rel="noopener">Export (PDF, Markdown)</a> : null}
+            {module && gmShown && !list.locked ? <a className="button ghost" href={`${base}/${encodeURIComponent(listId)}/print`} target="_blank" rel="noopener">Export (PDF, Markdown)</a> : null}
             {preview ? null : list.following ? (
               <button type="button" className="ghost" onClick={() => void unfollow()}>Unfollow</button>
-            ) : list.visibility === "public" ? (
+            ) : list.visibility === "public" && !list.locked ? (
               <button type="button" disabled={busy} onClick={() => void follow()}>Follow</button>
             ) : null}
             <Menu
@@ -166,7 +167,7 @@ export function ModuleView({ app, listId, onChanged, preview = false }: { app: B
               align="end"
               items={[
                 { label: "Copy link", hint: list.visibility === "public" ? undefined : "Private: only you can open it", onSelect: () => void copyLink(`${window.location.origin}${base}/${encodeURIComponent(listId)}`, `Link to this ${noun}`).then((ok) => ok && flashCopied()) },
-                module && !isPlace && { label: "Run in a campaign…", hint: "Track the sections played and clues found", onSelect: () => (user ? setRunning(true) : setAuthDialogOpen(true)) },
+                module && !isPlace && !list.locked && { label: "Run in a campaign…", hint: "Track the sections played and clues found", onSelect: () => (user ? setRunning(true) : setAuthDialogOpen(true)) },
                 ...(preview ? [] : moderationItems(list.hidden ? null : reportTarget, user, () => void load(), () => setAuthDialogOpen(true))),
               ]}
             />
@@ -204,9 +205,12 @@ export function ModuleView({ app, listId, onChanged, preview = false }: { app: B
         </p>
       ) : null}
       {place?.about ? <LoreText text={place.about} className="module-notes" /> : null}
-      {!isPlace && !preview && !list.following && list.visibility === "public" ? <p className="muted">Open anything below to look it over. Follow it to use its NPCs, encounters, handouts and loot in the builder and in Owlbear. {automatic ? "New versions reach you by themselves, with a note on what changed." : "You stay on the version you follow until you update it."}</p> : null}
+      {!isPlace && !preview && !list.following && !list.locked && list.visibility === "public" ? <p className="muted">Open anything below to look it over. Follow it to use its NPCs, encounters, handouts and loot in the builder and in Owlbear. {automatic ? "New versions reach you by themselves, with a note on what changed." : "You stay on the version you follow until you update it."}</p> : null}
 
-      {module ? (
+      {list.product?.have ? <p><span className="tag-chip">You have this module</span></p> : null}
+      {list.locked ? <LockedModuleView list={list} /> : null}
+
+      {module && !list.locked ? (
         <StoryView
           module={module}
           handoutLink={(id) => {
@@ -228,7 +232,7 @@ export function ModuleView({ app, listId, onChanged, preview = false }: { app: B
         </Section>
       ) : null}
 
-      {(module?.sections ?? []).map((section) => (
+      {(list.locked ? [] : module?.sections ?? []).map((section) => (
         <Section key={section.id} title={section.title}>
           {paths ? <WaysIn links={flow.links.get(section.id)} /> : null}
           {module && moduleHasTool(module, "mapkey") ? <SectionOnMaps module={module} sectionId={section.id} /> : null}
