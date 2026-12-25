@@ -64,6 +64,7 @@ export function useBuilderApp() {
     if (path === "/admin/characters") return "adminCharacters";
     if (path === "/connect") return "connect";
     if (path === "/owlbear") return "owlbear";
+    if (/^\/buy\/[^/]+\/?$/.test(path)) return "buy";
     if (path === "/redeem" || path === "/redeem/") return "redeem";
     return "notFound";
   };

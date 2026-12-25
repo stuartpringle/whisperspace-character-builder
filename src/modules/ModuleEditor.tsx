@@ -750,7 +750,7 @@ export function ModuleEditor({ app, list, places = [], onChanged }: { app: Build
           <ToolsEditor module={draft} set={set} />
         </Section>
 
-        {app.user?.isAdmin && !place ? <ModuleAccess client={client} list={list} sections={savedModule.sections} /> : null}
+        {app.user?.isAdmin && !place ? <ModuleAccess client={client} list={list} sections={savedModule.sections} length={savedModule.length} navigate={app.navigate} /> : null}
 
         <Section title="Versions" description="Followers get each new one with what you say changed, unless they chose to stay on the one they have.">
           {versions.length ? (

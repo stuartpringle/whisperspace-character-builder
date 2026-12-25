@@ -18,6 +18,9 @@ export const HANDOUTS_PATH = "/handouts";
 export const TABLES_PATH = "/tables";
 export const OWLBEAR_PATH = "/owlbear";
 export const CONNECT_PATH = "/connect";
+/** Buying a module (/buy/:id) or the supporter unlock. */
+export const BUY_PATH = "/buy";
+export const buyPath = (what: string) => `${BUY_PATH}/${encodeURIComponent(what)}`;
 /** Using a code for a module; the code itself comes after a #. */
 export const REDEEM_PATH = "/redeem";
 /** The Whisperspace extension for Owlbear Rodeo: the address to add it by. */

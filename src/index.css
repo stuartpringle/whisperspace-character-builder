@@ -4447,6 +4447,39 @@ p.notice.module-update {
   .intro-concept { min-height: 220px; }
   .intro-credits { min-height: 80px; }
 }
+/* Buying (shop/): the price, Stripe's form (theirs, in a frame), and an author's price. */
+.buy-price strong {
+  font-size: 1.6rem;
+}
+.buy-form {
+  min-height: 200px;
+  border-radius: 14px;
+  overflow: hidden;
+}
+.inline.wrap > .price-field {
+  flex: 0 0 180px;
+}
+.inline.wrap:has(> .price-field) {
+  align-items: end;
+}
+.price-suggestions {
+  margin: 10px 0 16px;
+}
+.price-suggestions summary {
+  cursor: pointer;
+  color: #93c5fd;
+}
+.price-suggestions table {
+  border-collapse: collapse;
+  margin: 8px 0;
+}
+.price-suggestions :is(th, td) {
+  padding: 5px 16px 5px 0;
+  text-align: left;
+}
+.price-suggestions tr[aria-current] td {
+  font-weight: 600;
+}
 /* Codes for a locked module (modules/ModuleCodes.tsx, RedeemPage.tsx). */
 .inline input.module-code-input {
   flex: 0 1 24ch;

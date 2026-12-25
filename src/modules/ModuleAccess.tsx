@@ -1,6 +1,6 @@
 // Locked modules (rules-api products.php): what those without one see of it, and for its owner, who may open it.
 import { useCallback, useEffect, useState } from "react";
-import { lockedContents, type CommunityNpcList, type EntitlementHow, type ModuleAccess as Access, type ModuleSection, type NpcList, type NpcResult, type PlatformClient } from "@whisperspace/sdk/platform-client";
+import { lockedContents, priceText, type CommunityNpcList, type EntitlementHow, type ModuleAccess as Access, type ModuleLength, type ModuleSection, type NpcList, type NpcResult, type PlatformClient } from "@whisperspace/sdk/platform-client";
 import { readCsrfCookie } from "../platform/characterApi";
 import { describeNpcError } from "../bestiary/client";
 import { alertDialog, confirmDialog } from "../ui/dialogs";
@@ -8,8 +8,9 @@ import { LoadError } from "../ui/LoadError";
 import { Section } from "../ui/Section";
 import { SectionBlocksView } from "./SectionBlocks";
 import { ModuleCodes } from "./ModuleCodes";
+import { ModulePrice } from "../shop/ModulePrice";
 import { AppLink } from "../ui/AppLink";
-import { REDEEM_PATH } from "../app/paths";
+import { REDEEM_PATH, buyPath } from "../app/paths";
 import type { BuilderApp } from "../app/useBuilderApp";
 
 /** What anyone sees of a module they don't have, under its cover and blurb. */
@@ -33,12 +34,19 @@ export function LockedModuleView({ list, navigate }: { list: CommunityNpcList; n
   );
 }
 
+/** The way to buy it, for whoever can and hasn't (admins too, who can open it regardless). */
+export function BuyModuleLink({ list, navigate }: { list: CommunityNpcList; navigate: BuilderApp["navigate"] }) {
+  const price = list.product?.price;
+  if (!price || list.owned || list.product?.have) return null;
+  return <p className="inline wrap"><AppLink className="button" href={buyPath(list.id)} navigate={navigate}>Buy it: {priceText(price.usd, "usd")} or {priceText(price.cad, "cad")}</AppLink></p>;
+}
+
 const HOW: Record<EntitlementHow, string> = { gift: "You let them in", had: "Had it before it was locked", bought: "Bought it", code: "Used a code" };
 
 const HOLDERS_SHOWN = 30;
 
 /** Its owner's side: lock it, pick the sample, let people in. */
-export function ModuleAccess({ client, list, sections }: { client: PlatformClient; list: NpcList; sections: ModuleSection[] }) {
+export function ModuleAccess({ client, list, sections, length, navigate }: { client: PlatformClient; list: NpcList; sections: ModuleSection[]; length?: ModuleLength; navigate: BuilderApp["navigate"] }) {
   const [access, setAccess] = useState<Access | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -90,7 +98,7 @@ export function ModuleAccess({ client, list, sections }: { client: PlatformClien
   };
   const takeBack = async (h: Access["holders"][number]) => {
     const name = h.name ?? (h.code ? `whoever used ${h.code}` : "this person");
-    if (!(await confirmDialog({ title: `Take it back from ${name}?`, message: "They can't open it any more, nor can the campaigns they run. Copies they made of its NPCs and gear stay theirs.", confirmLabel: "Take it back", danger: true }))) return;
+    if (!(await confirmDialog({ title: `Take it back from ${name}?`, message: `${h.how === "bought" ? "This doesn't give them their money back: to do that, refund the payment in Stripe instead, which takes the module back by itself. " : ""}They can't open it any more, nor can the campaigns they run. Copies they made of its NPCs and gear stay theirs.`, confirmLabel: "Take it back", danger: true }))) return;
     await run(client.takeModuleBack(list.id, h.userId, readCsrfCookie()), "Couldn't take it back");
   };
   const sought = find.trim().toLowerCase();
@@ -105,6 +113,7 @@ export function ModuleAccess({ client, list, sections }: { client: PlatformClien
       {access.public.length ? (
         <p className="notice">Public of themselves, so anyone can still find them: {access.public.map((p) => p.name).join(", ")}. Set them to "Modules only" to keep them for people who have the module.</p>
       ) : null}
+      {list.visibility === "public" ? <ModulePrice access={access} listId={list.id} length={length} busy={busy} navigate={navigate} onSave={(price) => run(client.lockModule(list.id, { price }, readCsrfCookie()), "Couldn't save the price")} /> : null}
       <h3>Let someone in</h3>
       {list.visibility === "public" ? (
         <form className="inline wrap" onSubmit={(e) => { e.preventDefault(); void give(); }}>

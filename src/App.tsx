@@ -25,6 +25,7 @@ const ModerationPage = named(() => import("./moderation/ModerationPage"), "Moder
 const AdminCharactersPage = named(() => import("./moderation/AdminCharactersPage"), "AdminCharactersPage");
 const ConnectPage = named(() => import("./app/pages/ConnectPage"), "ConnectPage");
 const OwlbearPage = named(() => import("./app/pages/OwlbearPage"), "OwlbearPage");
+const BuyPage = named(() => import("./shop/BuyPage"), "BuyPage");
 const RedeemPage = named(() => import("./modules/RedeemPage"), "RedeemPage");
 const NotFoundPage = named(() => import("./app/pages/NotFoundPage"), "NotFoundPage");
 
@@ -55,6 +56,7 @@ export default function App() {
   if (page === "characters") return lazyPage(<CharactersPage app={app} />);
   if (page === "connect") return lazyPage(<ConnectPage app={app} />);
   if (page === "owlbear") return lazyPage(<OwlbearPage app={app} />);
+  if (page === "buy") return lazyPage(<BuyPage app={app} />);
   if (page === "redeem") return lazyPage(<RedeemPage app={app} />);
   if (page === "notFound") return lazyPage(<NotFoundPage app={app} />);
   return <BuilderPage app={app} />;

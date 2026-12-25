@@ -3,6 +3,7 @@ import { PageShell } from "../chrome/PageShell";
 import { PageHeader } from "../../ui/PageHeader";
 import { chooseDisplayName } from "../../ui/displayName";
 import { Section } from "../../ui/Section";
+import { PurchasesSection } from "../../shop/PurchasesSection";
 import { ConnectionsSection } from "./ConnectionsSection";
 import { useAccountDialogs } from "./AccountDialogs";
 import { SaveBar } from "../../ui/SaveBar";
@@ -112,6 +113,7 @@ export function SettingsPage({ app }: { app: BuilderApp }) {
           </div>
         </div>
       </Section>
+      <PurchasesSection client={platformClient} navigate={app.navigate} />
       {user ? <ConnectionsSection client={platformClient} canSell={!!user.isAdmin} /> : null}
       <Section title="Delete account">
         <p className="inline wrap">
