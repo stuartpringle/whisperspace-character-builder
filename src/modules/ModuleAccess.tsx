@@ -7,15 +7,19 @@ import { alertDialog, confirmDialog } from "../ui/dialogs";
 import { LoadError } from "../ui/LoadError";
 import { Section } from "../ui/Section";
 import { SectionBlocksView } from "./SectionBlocks";
+import { ModuleCodes } from "./ModuleCodes";
+import { AppLink } from "../ui/AppLink";
+import { REDEEM_PATH } from "../app/paths";
+import type { BuilderApp } from "../app/useBuilderApp";
 
 /** What anyone sees of a module they don't have, under its cover and blurb. */
-export function LockedModuleView({ list }: { list: CommunityNpcList }) {
+export function LockedModuleView({ list, navigate }: { list: CommunityNpcList; navigate: BuilderApp["navigate"] }) {
   const sections = list.module?.sections ?? [];
   const sample = new Set(list.locked!.sample);
   const read = sections.filter((s) => sample.has(s.id) && s.blocks.length);
   return (
     <>
-      <p className="notice">You don't have this module{list.product?.offered ? " yet: this is what's in it" : ", and it isn't offered to new people any more"}.</p>
+      <p className="notice">You don't have this module{list.product?.offered ? " yet: this is what's in it" : ", and it isn't offered to new people any more"}. <AppLink href={REDEEM_PATH} navigate={navigate}>Got a code for it?</AppLink></p>
       <Section title="What's in it">
         <p>{lockedContents(list.locked!) || "Its writing."}</p>
         {sections.length ? <ol>{sections.map((s) => <li key={s.id}>{s.title}</li>)}</ol> : null}
@@ -31,12 +35,15 @@ export function LockedModuleView({ list }: { list: CommunityNpcList }) {
 
 const HOW: Record<EntitlementHow, string> = { gift: "You let them in", had: "Had it before it was locked", bought: "Bought it", code: "Used a code" };
 
+const HOLDERS_SHOWN = 30;
+
 /** Its owner's side: lock it, pick the sample, let people in. */
 export function ModuleAccess({ client, list, sections }: { client: PlatformClient; list: NpcList; sections: ModuleSection[] }) {
   const [access, setAccess] = useState<Access | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [who, setWho] = useState("");
+  const [find, setFind] = useState("");
   const [sample, setSample] = useState<string[]>([]);
   const show = (a: Access) => {
     setAccess(a);
@@ -82,10 +89,12 @@ export function ModuleAccess({ client, list, sections }: { client: PlatformClien
     if (await run(client.giveModule(list.id, to.includes("@") ? { email: to } : { displayName: to }, readCsrfCookie()), "Couldn't let them in")) setWho("");
   };
   const takeBack = async (h: Access["holders"][number]) => {
-    const name = h.name ?? "this person";
+    const name = h.name ?? (h.code ? `whoever used ${h.code}` : "this person");
     if (!(await confirmDialog({ title: `Take it back from ${name}?`, message: "They can't open it any more, nor can the campaigns they run. Copies they made of its NPCs and gear stay theirs.", confirmLabel: "Take it back", danger: true }))) return;
     await run(client.takeModuleBack(list.id, h.userId, readCsrfCookie()), "Couldn't take it back");
   };
+  const sought = find.trim().toLowerCase();
+  const shown = sought ? holders.filter((h) => [h.name, h.code, h.reference].some((v) => v?.toLowerCase().includes(sought))) : holders;
   const sampleChanged = JSON.stringify([...sample].sort()) !== JSON.stringify([...product.sample].sort());
   return (
     <Section
@@ -103,11 +112,19 @@ export function ModuleAccess({ client, list, sections }: { client: PlatformClien
           <button type="submit" disabled={busy || !who.trim()}>Let them in</button>
         </form>
       ) : <p className="muted">Share the module first (top of the page): nobody else can open a private one.</p>}
+      {list.visibility === "public" ? <ModuleCodes client={client} list={list} batches={access.codes} onChanged={show} /> : null}
+      <h3>Who has it</h3>
+      {holders.length > HOLDERS_SHOWN ? (
+        <p className="inline wrap">
+          <input type="search" value={find} placeholder="Name, code or order" aria-label="Find someone who has it" onChange={(e) => setFind(e.target.value)} />
+          <span className="muted">{shown.length > HOLDERS_SHOWN ? `The latest ${HOLDERS_SHOWN} of ${shown.length.toLocaleString()}` : `${shown.length} of ${holders.length.toLocaleString()}`}</span>
+        </p>
+      ) : null}
       {holders.length ? (
         <ul className="module-versions">
-          {holders.map((h) => (
+          {shown.slice(0, HOLDERS_SHOWN).map((h) => (
             <li key={h.userId}>
-              <strong>{h.name ?? "Someone without a display name"}</strong> <small className="muted">{HOW[h.how] ?? h.how} · {new Date(h.since).toLocaleDateString()}</small>{" "}
+              <strong>{h.name ?? "Someone without a display name"}</strong> <small className="muted">{[h.code ? `Used ${h.code}` : HOW[h.how] ?? h.how, h.reference ? `order ${h.reference}` : "", new Date(h.since).toLocaleDateString()].filter(Boolean).join(" · ")}</small>{" "}
               <button type="button" className="ghost small danger" disabled={busy} onClick={() => void takeBack(h)}>Take back…</button>
             </li>
           ))}

@@ -4447,6 +4447,25 @@ p.notice.module-update {
   .intro-concept { min-height: 220px; }
   .intro-credits { min-height: 80px; }
 }
+/* Codes for a locked module (modules/ModuleCodes.tsx, RedeemPage.tsx). */
+.inline input.module-code-input {
+  flex: 0 1 24ch;
+  font-size: 1.15rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.connection-key.module-code {
+  flex: 0 1 auto;
+}
+.module-code-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  columns: 22ch;
+}
+.module-code-list code {
+  user-select: all;
+}
 .connect-code-input {
   display: block;
   font-size: 1.5rem;

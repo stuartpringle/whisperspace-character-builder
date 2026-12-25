@@ -112,7 +112,7 @@ export function SettingsPage({ app }: { app: BuilderApp }) {
           </div>
         </div>
       </Section>
-      {user ? <ConnectionsSection client={platformClient} /> : null}
+      {user ? <ConnectionsSection client={platformClient} canSell={!!user.isAdmin} /> : null}
       <Section title="Delete account">
         <p className="inline wrap">
           <span className="muted">Deletes your account and everything you made with it. It can&apos;t be undone.</span>

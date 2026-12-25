@@ -208,7 +208,7 @@ export function ModuleView({ app, listId, onChanged, preview = false }: { app: B
       {!isPlace && !preview && !list.following && !list.locked && list.visibility === "public" ? <p className="muted">Open anything below to look it over. Follow it to use its NPCs, encounters, handouts and loot in the builder and in Owlbear. {automatic ? "New versions reach you by themselves, with a note on what changed." : "You stay on the version you follow until you update it."}</p> : null}
 
       {list.product?.have ? <p><span className="tag-chip">You have this module</span></p> : null}
-      {list.locked ? <LockedModuleView list={list} /> : null}
+      {list.locked ? <LockedModuleView list={list} navigate={navigate} /> : null}
 
       {module && !list.locked ? (
         <StoryView

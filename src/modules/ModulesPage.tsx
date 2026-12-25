@@ -1,7 +1,7 @@
 import { useState, type MouseEvent } from "react";
 import { isModuleList, isPlaceList } from "@whisperspace/sdk/platform-client";
 import type { BuilderApp } from "../app/useBuilderApp";
-import { MODULES_PATH, HANDOUTS_PATH } from "../app/paths";
+import { MODULES_PATH, HANDOUTS_PATH, REDEEM_PATH } from "../app/paths";
 import { PageShell } from "../app/chrome/PageShell";
 import { PageHeader } from "../ui/PageHeader";
 import { Section } from "../ui/Section";
@@ -15,7 +15,7 @@ import { ModuleCard, ModuleCards, authorByline, modulePath, ownByline } from "./
 import { useListRoute, useModuleLists } from "./useModuleLists";
 import { Redirect } from "../ui/Redirect";
 import { LoadError } from "../ui/LoadError";
-import { plainClick } from "../ui/AppLink";
+import { AppLink, plainClick } from "../ui/AppLink";
 
 // /modules: adventures and campaigns. A module is one of your lists with a cover, blurb, sections
 // and published versions (rules-api modules.php). /modules/:id edits your own, or reads someone
@@ -80,6 +80,7 @@ export function ModulesPage({ app }: { app: BuilderApp }) {
           </Section>
           {loadError ? null : <Section title="Modules you follow">
             <ModuleCards lists={following.filter(isModuleList)} byline={authorByline} none="None yet: find one below." navigate={navigate} />
+            <p><AppLink href={REDEEM_PATH} navigate={navigate}>Got a code for a module?</AppLink></p>
           </Section>}
         </>
       )}

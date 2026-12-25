@@ -18,5 +18,7 @@ export const HANDOUTS_PATH = "/handouts";
 export const TABLES_PATH = "/tables";
 export const OWLBEAR_PATH = "/owlbear";
 export const CONNECT_PATH = "/connect";
+/** Using a code for a module; the code itself comes after a #. */
+export const REDEEM_PATH = "/redeem";
 /** The Whisperspace extension for Owlbear Rodeo: the address to add it by. */
 export const OWLBEAR_MANIFEST_URL = "https://obr.whisperspace.com/manifest.json";
