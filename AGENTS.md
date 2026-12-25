@@ -8,6 +8,7 @@ For this repo:
 - Check before committing: `npx tsc --noEmit -p . && npm test`
 - Reaching users: `npm run builder:deploy` from the root, after Stuart says go (dist/ is the live docroot: never build into it by hand)
 - Commit and push: `/hdd/sites/whisperspace/scripts/commit-push.sh /hdd/sites/whisperspace/character-builder "<message>"`
+- Codex reviews this repo: work on a branch, open a pull request, and merge once its review is complete with nothing open (workspace policy, step 4). The deploy scripts check.
 - Keep `README.md` short and about integration (endpoints, schemas, build and run); update the workspace `PROJECT-OVERVIEW.md` when contracts or release steps change.
 
 ## Repo notes

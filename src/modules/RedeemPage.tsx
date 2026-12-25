@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import type { ModuleCodeCheck } from "@whisperspace/sdk/platform-client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { redeemPath, type ModuleCodeCheck } from "@whisperspace/sdk/platform-client";
 import type { BuilderApp } from "../app/useBuilderApp";
 import { MODULES_PATH, REDEEM_PATH } from "../app/paths";
 import { PageShell } from "../app/chrome/PageShell";
@@ -25,7 +25,10 @@ export function RedeemPage({ app }: { app: BuilderApp }) {
   const { user, sessionChecked, platformClient: client, setAuthDialogOpen, setAuthPostLoginAction, navigate } = app;
   useDocumentTitle("Use a code");
   const [code, setCode] = useState(codeInAddress);
-  const [found, setFound] = useState<ModuleCodeCheck | null>(null);
+  /** What a code opens, with that code: it's the one that's used, whatever is in the box by then. */
+  const [found, setFound] = useState<(ModuleCodeCheck & { code: string }) | null>(null);
+  /** The latest check: an earlier one's answer, or one for a code since changed, is dropped. */
+  const asking = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [added, setAdded] = useState(false);
@@ -33,13 +36,15 @@ export function RedeemPage({ app }: { app: BuilderApp }) {
   const [addAfterLogin, setAddAfterLogin] = useState(false);
 
   const check = useCallback(async (typed: string) => {
+    const turn = ++asking.current;
     setBusy(true);
     setError(null);
     setFound(null);
     setAdded(false);
     const r = await client.checkModuleCode(typed);
+    if (turn !== asking.current) return;
     setBusy(false);
-    if (r.ok) setFound(r.data);
+    if (r.ok) setFound({ ...r.data, code: typed });
     else setError(r.error === "rate_limited" ? "That's a lot of codes. Try again in an hour." : describeNpcError(r));
   }, [client]);
 
@@ -57,14 +62,17 @@ export function RedeemPage({ app }: { app: BuilderApp }) {
   }, [check, sessionChecked]);
 
   const add = async () => {
+    if (!found) return;
     if (!user) {
+      // Logging in with Google leaves the page and comes back to this address: the code waits in it.
+      window.history.replaceState(window.history.state, "", redeemPath(found.code));
       setAddAfterLogin(true);
       setAuthPostLoginAction("none");
       return setAuthDialogOpen(true);
     }
     setBusy(true);
     setError(null);
-    const r = await client.redeemModuleCode(code, readCsrfCookie());
+    const r = await client.redeemModuleCode(found.code, readCsrfCookie());
     setBusy(false);
     if (!r.ok) {
       // Logged in to an account that has it: say so, with the way to it.
@@ -73,7 +81,7 @@ export function RedeemPage({ app }: { app: BuilderApp }) {
     }
     // It's spent: a reload or a bookmark needn't try it again.
     window.history.replaceState(window.history.state, "", REDEEM_PATH);
-    setFound(r.data);
+    setFound({ ...r.data, code: found.code });
     setAdded(true);
   };
   const userId = user?.id;
@@ -99,6 +107,8 @@ export function RedeemPage({ app }: { app: BuilderApp }) {
             autoComplete="off"
             spellCheck={false}
             onChange={(e) => {
+              asking.current++;
+              setBusy(false);
               setCode(e.target.value.toUpperCase());
               setFound(null);
               setError(null);
