@@ -1,6 +1,6 @@
 // What a locked module costs, for its owner: a price in each currency, what it's sold, and suggestions for pricing.
 import { useState } from "react";
-import { MODULE_LENGTHS, MODULE_LENGTH_LABEL, PRICE_SUGGESTIONS, priceText, type Currency, type ModuleAccess, type ModuleLength, type Price } from "@whisperspace/sdk/platform-client";
+import { MODULE_LENGTHS, MODULE_LENGTH_LABEL, PRICE_SUGGESTIONS, priceText, priceToReceive, receivedFromSale, type Currency, type ModuleAccess, type ModuleLength, type Price } from "@whisperspace/sdk/platform-client";
 import { AppLink } from "../ui/AppLink";
 import { buyPath } from "../app/paths";
 
@@ -15,6 +15,10 @@ export function ModulePrice({ access, listId, length, busy, onSave, navigate }: 
   const [text, setText] = useState<Record<Currency, string>>({ usd: typed(price?.usd), cad: typed(price?.cad) });
   const usd = cents(text.usd);
   const cad = cents(text.cad);
+  const [want, setWant] = useState("");
+  const [wantIn, setWantIn] = useState<Currency>("cad");
+  const wanted = cents(want);
+  const suggested = wanted ? priceToReceive(wanted, wantIn) : null;
   const good = usd !== null && cad !== null && Math.min(usd, cad) >= 100 && Math.max(usd, cad) <= 50000;
   const changed = usd !== (price?.usd ?? null) || cad !== (price?.cad ?? null);
   return (
@@ -33,6 +37,25 @@ export function ModulePrice({ access, listId, length, busy, onSave, navigate }: 
         {price ? <AppLink href={buyPath(listId)} navigate={navigate}>See its buying page</AppLink> : null}
       </form>
       {(text.usd || text.cad) && !good ? <p className="muted">Both prices, from $1 to $500.</p> : null}
+      {good ? (
+        <p className="muted">
+          Buyers pay exactly this, tax included. After tax and fees you'd get about {priceText(receivedFromSale(cad!, "cad", 0.13), "cad")} from a sale in Ontario, {priceText(receivedFromSale(usd!, "usd", 0), "usd")} where there's no sales tax and {priceText(receivedFromSale(usd!, "usd", 0.2), "usd")} in the UK.
+        </p>
+      ) : null}
+      <form className="inline wrap price-want" onSubmit={(e) => { e.preventDefault(); if (suggested) setText({ usd: typed(suggested.usd), cad: typed(suggested.cad) }); }}>
+        <div className="price-field">
+          <label htmlFor="price-want">What I want to receive</label>
+          <input id="price-want" inputMode="decimal" value={want} maxLength={6} placeholder="0" onChange={(e) => setWant(e.target.value)} />
+        </div>
+        <div className="price-field">
+          <label htmlFor="price-want-in">In</label>
+          <select id="price-want-in" value={wantIn} onChange={(e) => setWantIn(e.target.value as Currency)}>
+            <option value="cad">{LABEL.cad}</option>
+            <option value="usd">{LABEL.usd}</option>
+          </select>
+        </div>
+        <button type="submit" className="ghost" disabled={!suggested || Math.max(suggested.usd, suggested.cad) > 50000}>{suggested ? `Use ${dollars(suggested.usd)} US and ${dollars(suggested.cad)} Canadian` : "Work out the prices"}</button>
+      </form>
       <details className="price-suggestions">
         <summary>Suggestions for pricing</summary>
         <p>Price the evenings of play rather than the pages. By length, a place to start:</p>
@@ -57,7 +80,7 @@ export function ModulePrice({ access, listId, length, busy, onSave, navigate }: 
           <li><strong>Higher in the range:</strong> battle maps, commissioned art, a laid-out PDF, handouts, NPCs and gear ready for the tabletop.</li>
           <li><strong>Lower:</strong> mostly text, few maps, art used elsewhere.</li>
           <li><strong>Under $4 US,</strong> card fees take a large share: consider giving a short one away instead.</li>
-          <li><strong>Tax comes out of the price:</strong> buyers pay exactly what you set, and where there's sales tax it's taken from that (13% in Ontario, around 20% in much of Europe).</li>
+          <li><strong>Tax comes out of the price:</strong> where there's sales tax it's taken from what the buyer pays (13% in Ontario, around 20% in much of Europe). "What I want to receive" allows for a usual amount.</li>
           <li>One price covers everything: PDF, maps, Owlbear, Foundry and the GM's whole table.</li>
         </ul>
       </details>

@@ -29,7 +29,7 @@ export function readCsrfCookie(): string | undefined {
  * displayName: the public name shared content is credited to (null until chosen).
  * emailVerified: false until the address is confirmed (undefined from older APIs: treat as fine).
  */
-export type AuthUser = { id: string; email: string; emailVerified?: boolean; isAdmin?: boolean; displayName?: string | null; hasPassword?: boolean; preferences?: Record<string, unknown> };
+export type AuthUser = { id: string; email: string; emailVerified?: boolean; isAdmin?: boolean; displayName?: string | null; hasPassword?: boolean; preferences?: Record<string, unknown>; characterLimit?: number };
 type ErrorPayload = { ok?: boolean; error?: string; email?: string };
 
 export async function getAuthSession(): Promise<{ user: AuthUser | null; csrfToken?: string }> {
