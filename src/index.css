@@ -11,6 +11,12 @@ html {
   min-height: 100%;
 }
 
+/* Links in text, clicked before or not: the main site's and rulebook's link blue. :where() adds no
+   weight, so anything with its own colour keeps it. */
+:where(a) {
+  color: var(--ws-label, #93c5fd);
+}
+
 * {
   box-sizing: border-box;
 }
@@ -3399,6 +3405,8 @@ button.bulk-list-choice {
 .settings-facts {
   display: grid;
   grid-template-columns: max-content 1fr;
+  /* Some rows are as tall as their button: label and value share the text's baseline, not the row's top. */
+  align-items: baseline;
   gap: 8px 20px;
   margin: 0;
 }
