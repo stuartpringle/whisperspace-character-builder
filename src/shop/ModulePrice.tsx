@@ -32,7 +32,7 @@ export function ModulePrice({ access, listId, length, busy, onSave, navigate }: 
         {price ? <button type="button" className="ghost" disabled={busy} onClick={() => void onSave(null).then((ok) => ok && setText({ usd: "", cad: "" }))}>Stop selling it</button> : null}
         {price ? <AppLink href={buyPath(listId)} navigate={navigate}>See its buying page</AppLink> : null}
       </form>
-      {(text.usd || text.cad) && !good ? <p className="muted">Both prices, from $1 to $500. Tax is added on top where it's due.</p> : null}
+      {(text.usd || text.cad) && !good ? <p className="muted">Both prices, from $1 to $500.</p> : null}
       <details className="price-suggestions">
         <summary>Suggestions for pricing</summary>
         <p>Price the evenings of play rather than the pages. By length, a place to start:</p>
@@ -57,11 +57,12 @@ export function ModulePrice({ access, listId, length, busy, onSave, navigate }: 
           <li><strong>Higher in the range:</strong> battle maps, commissioned art, a laid-out PDF, handouts, NPCs and gear ready for the tabletop.</li>
           <li><strong>Lower:</strong> mostly text, few maps, art used elsewhere.</li>
           <li><strong>Under $4 US,</strong> card fees take a large share: consider giving a short one away instead.</li>
+          <li><strong>Tax comes out of the price:</strong> buyers pay exactly what you set, and where there's sales tax it's taken from that (13% in Ontario, around 20% in much of Europe).</li>
           <li>One price covers everything: PDF, maps, Owlbear, Foundry and the GM's whole table.</li>
         </ul>
       </details>
       {access.sales.length ? (
-        <p>{access.sales.map((s) => `${s.test ? "Tests: " : ""}${s.count} sold, ${priceText(s.amount, s.currency)}`).join(" · ")} <span className="muted">before tax and fees</span></p>
+        <p>{access.sales.map((s) => `${s.test ? "Tests: " : ""}${s.count} sold, ${priceText(s.amount, s.currency)}`).join(" · ")} <span className="muted">as paid, before tax and fees come out</span></p>
       ) : null}
     </>
   );

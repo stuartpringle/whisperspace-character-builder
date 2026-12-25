@@ -133,7 +133,7 @@ export function BuyPage({ app }: { app: BuilderApp }) {
           </>
         )}
         <p className="buy-price">
-          <strong>{priceText(price[currency], currency)}</strong> <span className="muted">once, plus any sales tax where you live</span>
+          <strong>{priceText(price[currency], currency)}</strong> <span className="muted">once, tax included</span>
         </p>
         <p className="inline wrap">
           <button type="button" className="primary" disabled={busy} onClick={() => void buy()}>{busy ? "Opening the payment form…" : user ? "Buy it" : "Log in or sign up to buy it"}</button>
