@@ -1,3 +1,4 @@
+import { isInstalledImplant, isRunningImplant } from "@whisperspace/sdk";
 import { EMPATHIC_ABILITIES, empathPathKeyLabel, isWhisperspaceMediaUrl } from "@whisperspace/sdk";
 import type { AttributeKey, CharacterSheet } from "../model/character";
 import { ATTRIBUTE_FULL_LABELS, ATTRIBUTE_LABELS } from "../model/labels";
@@ -69,7 +70,7 @@ export function CharacterSummaryCards({ sheet, skillLabelById }: { sheet: Charac
         rows={[
           ...armours.map((armour, i) => ({ key: `a-${armour.id ?? i}`, label: armour.name || "Armour", value: equippedArmour?.id === armour.id ? "Armour (Equipped)" : "Armour" })),
           ...(sheet.weapons ?? []).map((weapon, i) => ({ key: `w-${weapon.id ?? i}`, label: weapon.name || "Unnamed Weapon", value: isEquipped(weapon) ? "Weapon (Equipped)" : "Weapon" })),
-          ...(sheet.inventory ?? []).map((item, i) => ({ key: `i-${item.id ?? i}`, label: item.name || "Unnamed Item", value: item.type })),
+          ...(sheet.inventory ?? []).map((item, i) => ({ key: `i-${item.id ?? i}`, label: item.name || "Unnamed Item", value: isInstalledImplant(item) ? `cyberware (installed${isRunningImplant(item) ? "" : ", shut down"})` : item.type })),
         ]}
       />
       <Rows

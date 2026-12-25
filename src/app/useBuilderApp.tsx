@@ -1,3 +1,4 @@
+import { isRunningImplant } from "@whisperspace/sdk";
 import { normalizeImportedCharacterRecord } from "@whisperspace/sdk";
 import { useSave } from "./useSave";
 import { empathPathsFor } from "../model/empathy";
@@ -472,6 +473,7 @@ export function useBuilderApp() {
         items: (sheet.inventory ?? []).map((item, idx) => ({
           key: item.id ?? idx,
           gameplayEffects: item.gameplayEffects ?? "",
+          running: isRunningImplant(item),
         })),
         feats: (sheet.feats ?? []).map((feat, idx) => ({
           key: feat.name ?? idx,
@@ -1415,6 +1417,7 @@ export function useBuilderApp() {
     reloadWeaponAmmo,
     removeArmourById,
     removeInventoryItem,
+    setImplantInstalled,
     removeWeapon,
     reorder,
     reorderInventory,
@@ -1680,6 +1683,7 @@ export function useBuilderApp() {
     weaponRowKey,
     updateInventoryItem,
     removeInventoryItem,
+    setImplantInstalled,
     adjustInventoryQuantity,
     reorder,
     reorderInventory,

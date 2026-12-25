@@ -1,3 +1,4 @@
+import type { CyberState } from "@whisperspace/sdk";
 import type { CustomEmpathicAbility, NanomancyEffect } from "@whisperspace/sdk";
 export type AttributeKey = "phys" | "ref" | "soc" | "ment";
 
@@ -59,6 +60,8 @@ export type InventoryItem =
       cost?: number;
       statusEffects?: string;
       gameplayEffects?: string[];
+      /** Installed, booted, damaged (sdk CyberState); absent: carried. */
+      cyber?: CyberState;
     }
   | {
       id?: string;

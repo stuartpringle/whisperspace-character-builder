@@ -35,3 +35,12 @@ test("armour sent is the equipped one, even without the legacy armour field", ()
   assert.equal(p.normalizedArmour?.name, "Flak Jacket");
   assert.equal(p.normalizedArmour?.gameplayEffects, "evade-1");
 });
+
+test("an implant's effects count only once it's installed and running", () => {
+  const implant = (name: string, cyber?: object) => ({ type: "cyberware", name, tier: 1, gameplayEffects: ["phys+1"], ...(cyber ? { cyber } : {}) });
+  const sheet = {
+    ...createBlankCharacter(),
+    inventory: [implant("Boxed"), implant("Off", { installed: true }), implant("Broken", { installed: true, booted: true, damage: 2 }), implant("On", { installed: true, booted: true })],
+  } as CharacterSheet;
+  assert.deepEqual(buildDerivedCalcPayloads(sheet, skillsData).normalizedItems.map((i) => i.name), ["On"]);
+});

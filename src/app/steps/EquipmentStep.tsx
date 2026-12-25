@@ -5,6 +5,7 @@ import { useDragReorder } from "../../ui/useDragReorder";
 import { GameplayEffectEditor } from "../../ui/GameplayEffectEditor";
 import { type GearType } from "../../model/gearCatalog";
 import type { BuilderApp } from "../useBuilderApp";
+import { cyberwareLoad, isInstalledImplant } from "@whisperspace/sdk";
 import { LoadError } from "../../ui/LoadError";
 
 /** Equipment: weapons, armour and items, bought from the catalog or added by hand. */
@@ -40,6 +41,7 @@ export function EquipmentStep({ app }: { app: BuilderApp }) {
     weaponRowKey,
     updateInventoryItem,
     removeInventoryItem,
+    setImplantInstalled,
     adjustInventoryQuantity,
     reorderInventory,
     addCatalogGear,
@@ -69,6 +71,7 @@ export function EquipmentStep({ app }: { app: BuilderApp }) {
   } = app;
   const weaponDrag = useDragReorder(reorderWeapons);
   const inventoryDrag = useDragReorder(reorderInventory);
+  const load = cyberwareLoad(sheet);
   return (
     <div className="stack">
       {gearStatus === "loading" ? (
@@ -551,6 +554,11 @@ export function EquipmentStep({ app }: { app: BuilderApp }) {
                   </button>
                 </div>
               </div>
+              {load.total > load.rank ? (
+                <p className="error" role="status">
+                  Cyberware Overload: a total cyberware value of {load.total} is above a Cybernetics rank of {load.rank}. The character rolls Cybernetics every round, for stress or worse.
+                </p>
+              ) : null}
               {inventoryRows.length === 0 ? (
                 <p className="muted">
                   No items yet.
@@ -584,7 +592,14 @@ export function EquipmentStep({ app }: { app: BuilderApp }) {
                             setInventoryExpanded((prev) => ({ ...prev, [key]: !expanded }));
                           }}
                         >
-                          <span className="gear-name">{gear.name || "Unnamed"}</span>
+                          <span className="gear-name">
+                            {gear.name || "Unnamed"}
+                            {gear.type === "cyberware" ? (
+                              <label className="inline muted" data-no-expand="true">
+                                <input type="checkbox" checked={isInstalledImplant(gear)} onChange={(e) => setImplantInstalled(inventoryIndex, e.target.checked)} /> Installed
+                              </label>
+                            ) : null}
+                          </span>
                           <span data-label="Type">{gear.type}</span>
                           <span data-label="Bulk">{gear.bulk ?? 0}</span>
                           <div className="inline row-controls" data-no-expand="true" data-label="Qty">

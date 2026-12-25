@@ -51,6 +51,7 @@ import { canBeWhisperTouched, cleanNpc, isUntouchedIntegrationDraft, npcFingerpr
 import { NpcStatBlock } from "./StatBlock";
 import { Stepper } from "../ui/Stepper";
 import { NpcImagePanel } from "./NpcImages";
+import { splitList } from "@whisperspace/sdk";
 import { confirmLeave } from "../ui/leaveGuard";
 import { SaveBar } from "../ui/SaveBar";
 import { countChanges } from "../ui/countChanges";
@@ -90,9 +91,6 @@ type Props = {
   onDiscard?: () => Promise<boolean>;
 };
 
-function splitList(value: string): string[] {
-  return value.split(",").map((v) => v.trim()).filter(Boolean);
-}
 
 function numberOrUndefined(value: string): number | undefined {
   if (value.trim() === "") return undefined;

@@ -1,3 +1,4 @@
+import { isRunningImplant } from "@whisperspace/sdk";
 import type { PlatformClient } from "@whisperspace/sdk/platform-client";
 import type { CharacterSheet } from "../model/character";
 import type { SkillsData } from "../model/skills";
@@ -43,7 +44,8 @@ export function buildDerivedCalcPayloads(sheet: CharacterSheet, skillsData: Skil
   });
   const equipped = activeArmour(sheet);
   const normalizedWeapons = (sheet.weapons ?? []).map(withEffects);
-  const normalizedItems = (sheet.inventory ?? []).map(withEffects);
+  // "Shut Down cyberware provides no benefits", nor does an implant that isn't installed.
+  const normalizedItems = (sheet.inventory ?? []).filter((item) => item.type !== "cyberware" || isRunningImplant(item)).map(withEffects);
   const normalizedArmour = equipped ? withEffects(equipped) : undefined;
   const normalizedFeats = (sheet.feats ?? []).map(withEffects);
   /** Effects not tied to an entry (none today; kept for the request shape). */

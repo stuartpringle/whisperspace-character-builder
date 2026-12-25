@@ -1,3 +1,4 @@
+import { isInstalledImplant } from "@whisperspace/sdk";
 import { useMemo, useState } from "react";
 import { armourFromCatalog, inventoryFromCatalog, weaponFromCatalog } from "../model/catalogGear";
 import type { AttributeKey, CharacterSheet } from "../model/character";
@@ -30,7 +31,7 @@ export function useGear(deps: {
     const weapons = sheet.weapons ?? [];
     const armour = sheet.armour;
     const invBulk = inventory.reduce((sum, item) => {
-      const bulk = typeof item.bulk === "number" ? item.bulk : 0;
+      const bulk = typeof item.bulk === "number" && !isInstalledImplant(item) ? item.bulk : 0;
       const qty = typeof item.quantity === "number" ? item.quantity : 1;
       return sum + bulk * Math.max(1, qty);
     }, 0);
@@ -134,6 +135,25 @@ export function useGear(deps: {
     if (!current) return;
     nextInventory[index] = { ...current, ...next } as CharacterSheet["inventory"][number];
     updateSheet({ ...sheet, inventory: nextInventory });
+  };
+
+  /** Put an implant in the body, running (one of a stack is split off), or take it out again. */
+  const setImplantInstalled = (index: number, installed: boolean) => {
+    const inventory = sheet.inventory ?? [];
+    const item = inventory[index];
+    if (item?.type !== "cyberware") return;
+    if (installed && inventory.some((other) => other !== item && isInstalledImplant(other) && other.name === item.name)) {
+      setGearActionError(`${item.name} is already installed: a character can only have one of each implant.`);
+      return;
+    }
+    setGearActionError("");
+    const { cyber, ...carried } = item;
+    const kept = { ...(cyber?.damage ? { damage: cyber.damage } : {}), ...(cyber?.glitchy ? { glitchy: true } : {}) };
+    const quantity = Math.max(1, item.quantity ?? 1);
+    const changed: CharacterSheet["inventory"] = !installed
+      ? [Object.keys(kept).length ? { ...carried, cyber: kept } : carried]
+      : [...(quantity > 1 ? [{ ...item, quantity: quantity - 1 }] : []), { ...item, ...(quantity > 1 ? { id: crypto.randomUUID() } : {}), quantity: 1, cyber: { ...kept, installed: true, booted: true } }];
+    updateSheet({ ...sheet, inventory: inventory.flatMap((entry, i) => (i === index ? changed : [entry])) });
   };
 
   const removeInventoryItem = (index: number, options?: { sell?: boolean }) => {
@@ -613,5 +633,5 @@ export function useGear(deps: {
     [armourCollection]
   );
 
-  return { addCatalogArmour, addCatalogGear, addCatalogWeapon, addCustomGear, adjustCredits, adjustInventoryQuantity, armourExpanded, armourRows, canAffordCost, catalogEntries, creditsAdjustAmount, customGearType, gearAcquisitionMode, gearActionError, gearPickType, gearTotals, getWeaponAmmoCap, inventoryExpanded, inventoryRowKey, inventoryRows, isWeaponAmmoEditable, isWeaponEquipped, nudgeWeaponAmmo, reloadWeaponAmmo, removeArmourById, removeInventoryItem, removeWeapon, reorder, reorderInventory, reorderWeapons, setArmourExpanded, setArmourGameplayEffectsById, setCreditsAdjustAmount, setCustomGearType, setEquippedArmourById, setGearAcquisitionMode, setGearActionError, setGearPickType, setInventoryExpanded, setInventoryGameplayEffects, setWeaponExpanded, setWeaponGameplayEffects, toggleWeaponEquip, unitCost, updateArmourById, updateInventoryItem, updateWeapon, weaponExpanded, weaponRowKey, weaponRows };
+  return { addCatalogArmour, addCatalogGear, addCatalogWeapon, addCustomGear, adjustCredits, adjustInventoryQuantity, armourExpanded, armourRows, canAffordCost, catalogEntries, creditsAdjustAmount, customGearType, gearAcquisitionMode, gearActionError, gearPickType, gearTotals, getWeaponAmmoCap, inventoryExpanded, inventoryRowKey, inventoryRows, isWeaponAmmoEditable, isWeaponEquipped, nudgeWeaponAmmo, reloadWeaponAmmo, removeArmourById, removeInventoryItem, removeWeapon, reorder, reorderInventory, reorderWeapons, setArmourExpanded, setArmourGameplayEffectsById, setCreditsAdjustAmount, setCustomGearType, setEquippedArmourById, setGearAcquisitionMode, setGearActionError, setGearPickType, setImplantInstalled, setInventoryExpanded, setInventoryGameplayEffects, setWeaponExpanded, setWeaponGameplayEffects, toggleWeaponEquip, unitCost, updateArmourById, updateInventoryItem, updateWeapon, weaponExpanded, weaponRowKey, weaponRows };
 }
