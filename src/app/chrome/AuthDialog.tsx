@@ -133,6 +133,11 @@ export function AuthDialog({ app }: { app: BuilderApp }) {
               >
                 Continue with Google
               </button>
+              {/* Google makes an account for someone new from either tab, so it's always said. */}
+              <p className="muted small">
+                By signing up you agree to our <a href="https://whisperspace.com/terms" target="_blank" rel="noopener">terms</a> and{" "}
+                <a href="https://whisperspace.com/privacy" target="_blank" rel="noopener">privacy policy</a>, and that you're 16 or over.
+              </p>
               <button
                 type="button"
                 className="ghost"
