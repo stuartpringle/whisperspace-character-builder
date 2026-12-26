@@ -159,6 +159,7 @@ export function BuyPage({ app }: { app: BuilderApp }) {
     <PageShell app={app}>
       <PageHeader title={title || "Buy"} subtitle={list?.author ? `By ${list.author}` : undefined} />
       {shop?.mode === "test" ? <p className="notice">Test mode: only admins see this, and no money moves. Pay with card 4242 4242 4242 4242, any future date and any CVC.</p> : null}
+      {shop?.mode === "live" && shop.adminsOnly ? <p className="notice">Only admins can buy for now, but this is real: your card is charged.</p> : null}
       <Section title={paying ? "Pay" : supporter ? "One payment, no subscription" : "Buy this module"}>
         {body}
         {error ? <p className="error" role="alert">{error}</p> : null}
