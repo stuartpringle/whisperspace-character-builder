@@ -132,7 +132,7 @@ export function BuyPage({ app }: { app: BuilderApp }) {
       <>
         {supporter ? (
           <ul>
-            <li>Up to 50 characters saved to your account, instead of 20.</li>
+            <li>Up to 30 characters saved to your account, instead of 10.</li>
             <li>Up to 48 seats in each campaign you run, instead of 12.</li>
             <li>2 GB for your modules' files instead of 200 MB, and PDFs up to 300 MB.</li>
             <li>You help pay for the art and the servers.</li>
