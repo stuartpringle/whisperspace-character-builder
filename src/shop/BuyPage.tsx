@@ -147,6 +147,7 @@ export function BuyPage({ app }: { app: BuilderApp }) {
         <p className="buy-price">
           <strong>{priceText(price[currency], currency)}</strong> <span className="muted">once, tax included</span>
         </p>
+        <p className="muted">Full refund within 14 days, no questions asked: <a href="https://whisperspace.com/refunds">how refunds work</a>. Sold through Link, part of Stripe. By buying you agree to our <a href="https://whisperspace.com/terms">terms</a>.</p>
         <p className="inline wrap">
           <button type="button" className="primary" disabled={busy} onClick={() => void buy()}>{busy ? "Opening the payment form…" : user ? "Buy it" : "Log in or sign up to buy it"}</button>
           <button type="button" className="link-button" onClick={() => setCurrency(currency === "usd" ? "cad" : "usd")}>Pay in {currency === "usd" ? "Canadian" : "US"} dollars ({priceText(price[currency === "usd" ? "cad" : "usd"], currency === "usd" ? "cad" : "usd")})</button>
