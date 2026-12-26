@@ -32,7 +32,7 @@ export function initialBuilderStep(): BuilderStep {
 
 /** Characters per account (and on this device). The API doesn't report a limit. */
 /** Characters saved on this device. An account's limit comes with it (user.characterLimit; supporters have more). */
-export const CHARACTER_LIMIT = 20;
+export const CHARACTER_LIMIT = 10;
 
 export const CHARACTER_VISIBILITY_PREFS_KEY = "ws_character_visibility_preferences_v1";
 
