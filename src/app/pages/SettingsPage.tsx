@@ -113,7 +113,7 @@ export function SettingsPage({ app }: { app: BuilderApp }) {
           </div>
         </div>
       </Section>
-      <PurchasesSection client={platformClient} navigate={app.navigate} />
+      <PurchasesSection client={platformClient} navigate={app.navigate} onRefunded={() => void app.refreshSession()} />
       {user ? <ConnectionsSection client={platformClient} canSell={!!user.isAdmin} /> : null}
       <Section title="Delete account">
         <p className="inline wrap">
