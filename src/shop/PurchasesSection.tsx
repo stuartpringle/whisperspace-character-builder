@@ -19,7 +19,7 @@ export function PurchasesSection({ client, navigate }: { client: PlatformClient;
       {supporter.have ? (
         <p>You're a Whisperspace supporter: your higher limits are on.</p>
       ) : shop.mode ? (
-        <p>Whisperspace supporters get more seats in their campaigns and more room for files. <AppLink href={buyPath(SUPPORTER)} navigate={navigate}>Become a supporter</AppLink></p>
+        <p>Whisperspace supporters can save more characters, and get more seats in their campaigns and more room for files. <AppLink href={buyPath(SUPPORTER)} navigate={navigate}>Become a supporter</AppLink></p>
       ) : null}
       {items.length ? (
         <ul className="module-versions">

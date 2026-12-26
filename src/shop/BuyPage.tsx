@@ -19,7 +19,7 @@ export const SUPPORTER = "supporter";
 const inAddress = () => ({ what: decodeURIComponent(window.location.pathname.split("/")[2] ?? ""), purchase: new URLSearchParams(window.location.search).get("purchase") });
 
 export function BuyPage({ app }: { app: BuilderApp }) {
-  const { user, sessionChecked, platformClient: client, setAuthDialogOpen, setAuthPostLoginAction, navigate } = app;
+  const { user, sessionChecked, platformClient: client, setAuthDialogOpen, setAuthPostLoginAction, refreshSession, navigate } = app;
   const [{ what, purchase: returned }] = useState(inAddress);
   const supporter = what === SUPPORTER;
   const [shop, setShop] = useState<Shop | null>(null);
@@ -61,7 +61,10 @@ export function BuyPage({ app }: { app: BuilderApp }) {
       if (!onPage.current) return;
       if (r.ok) {
         setDone(r.data.purchase);
-        if (r.data.purchase.status !== "open") return void load();
+        if (r.data.purchase.status !== "open") {
+          void refreshSession(); // a supporter's limits come with the account
+          return void load();
+        }
       }
       await new Promise((resolve) => setTimeout(resolve, tries < 6 ? 1500 : tries < 20 ? 6000 : 60000));
     }
@@ -129,6 +132,7 @@ export function BuyPage({ app }: { app: BuilderApp }) {
       <>
         {supporter ? (
           <ul>
+            <li>Up to 50 characters saved to your account, instead of 20.</li>
             <li>Up to 48 seats in each campaign you run, instead of 12.</li>
             <li>2 GB for your modules' files instead of 200 MB, and PDFs up to 300 MB.</li>
             <li>You help pay for the art and the servers.</li>

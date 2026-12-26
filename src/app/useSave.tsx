@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import type { CharacterSheet } from "../model/character";
 import { loadLocalSaves, cloudRevision, rememberCloudRevision, saveDraft, saveLastSaved, saveLocalSaves } from "../storage/local";
 import { fetchCharacter, listCharacters, saveCharacter, type AuthUser } from "../platform/characterApi";
-import { clampInt, describeCharacterSaveError, type SaveTarget, type EditorAction } from "./constants";
+import { CHARACTER_LIMIT, clampInt, describeCharacterSaveError, type SaveTarget, type EditorAction } from "./constants";
 import type { Dispatch, SetStateAction } from "react";
 import { confirmDialog } from "../ui/dialogs";
 
@@ -13,7 +13,7 @@ export function useSave(deps: {
   setSheet: Dispatch<SetStateAction<CharacterSheet>>;
   user: AuthUser | null;
   setAuthError: Dispatch<SetStateAction<string>>;
-  characterLimit: 20;
+  characterLimit: number;
   pendingEditorAction: EditorAction | null;
   setPendingEditorAction: Dispatch<SetStateAction<EditorAction | null>>;
   setBaselineSheetJson: Dispatch<SetStateAction<string>>;
@@ -266,8 +266,8 @@ export function useSave(deps: {
     }
     if (saveNew || !saveExistingRecord) {
       const used = Object.keys(loadLocalSaves()).length;
-      if (used >= characterLimit) {
-        setSaveError(`Character limit reached (${characterLimit}). Delete one under My Characters → Saved on this device, then try again.`);
+      if (used >= CHARACTER_LIMIT) {
+        setSaveError(`Character limit reached (${CHARACTER_LIMIT}). Delete one under My Characters → Saved on this device, then try again.`);
         return;
       }
     }

@@ -4459,6 +4459,9 @@ p.notice.module-update {
 .inline.wrap > .price-field {
   flex: 0 0 180px;
 }
+.price-want > .price-field {
+  flex-basis: 220px;
+}
 .inline.wrap:has(> .price-field) {
   align-items: end;
 }

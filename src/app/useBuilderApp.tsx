@@ -167,7 +167,7 @@ export function useBuilderApp() {
   });
   const [importDialogOpen, setImportDialogOpen] = useState<boolean>(false);
   const [importDragActive, setImportDragActive] = useState<boolean>(false);
-  const characterLimit = CHARACTER_LIMIT;
+  const characterLimit = user?.characterLimit ?? CHARACTER_LIMIT;
   const [unsavedPromptOpen, setUnsavedPromptOpen] = useState<boolean>(false);
   const [pendingEditorAction, setPendingEditorAction] = useState<
     null | EditorAction
