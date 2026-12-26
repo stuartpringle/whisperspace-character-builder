@@ -32,7 +32,7 @@ export function RefundDialog({ client, purchase: p, onClose, onRefunded }: { cli
         </div>
       ) : (
         <form className="stack" onSubmit={(e) => { e.preventDefault(); void refund(); }}>
-          <p>You get all {amount} back. You can do this once for each thing you buy.</p>
+          <p>You get all {amount} back.</p>
           <p>
             {p.item === "supporter"
               ? "Your account goes back to the free limits. Nothing you've made is deleted: if you have more than 10 characters you keep them all, but can't add another until you're under 10."
